@@ -1,0 +1,24 @@
+pluginManagement {
+    repositories {
+        maven {
+            url = uri('../sdk/build/demo-maven')
+            content { includeGroup('dev.ble2wifi'); includeGroup('dev.ble2wifi.hook') }
+        }
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositories {
+        maven {
+            url = uri('../sdk/build/demo-maven')
+            content { includeModule('dev.ble2wifi', 'runtime') }
+        }
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = 'ble2wifi-android-demo'

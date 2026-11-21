@@ -1,0 +1,428 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		61C7DA8849165F4F305A7E4C /* Pods_BLE2WiFiDemos_BLE2WiFiObjCDemo.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 71324E51E3F8F69872FBF462 /* Pods_BLE2WiFiDemos_BLE2WiFiObjCDemo.framework */; };
+		A70100000000000000000010 /* DemoApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7010000000000000000000C /* DemoApp.swift */; };
+		A70100000000000000000011 /* EchoRun.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7010000000000000000000D /* EchoRun.swift */; };
+		A70200000000000000000010 /* ObjCDemoApp.m in Sources */ = {isa = PBXBuildFile; fileRef = A7020000000000000000000C /* ObjCDemoApp.m */; };
+		A70200000000000000000011 /* ObjCEchoRun.m in Sources */ = {isa = PBXBuildFile; fileRef = A7020000000000000000000D /* ObjCEchoRun.m */; };
+		AF6C2F32D8FE77F331750356 /* Pods_BLE2WiFiDemos_BLE2WiFiDemo.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = D689809157A28EDEE44C6282 /* Pods_BLE2WiFiDemos_BLE2WiFiDemo.framework */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		1A9256AA4FE897D1040B233E /* Pods-BLE2WiFiDemos-BLE2WiFiDemo.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-BLE2WiFiDemos-BLE2WiFiDemo.release.xcconfig"; path = "Target Support Files/Pods-BLE2WiFiDemos-BLE2WiFiDemo/Pods-BLE2WiFiDemos-BLE2WiFiDemo.release.xcconfig"; sourceTree = "<group>"; };
+		71324E51E3F8F69872FBF462 /* Pods_BLE2WiFiDemos_BLE2WiFiObjCDemo.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_BLE2WiFiDemos_BLE2WiFiObjCDemo.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		A70100000000000000000007 /* BLE2WiFiDemo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BLE2WiFiDemo.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A7010000000000000000000C /* DemoApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoApp.swift; sourceTree = "<group>"; };
+		A7010000000000000000000D /* EchoRun.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EchoRun.swift; sourceTree = "<group>"; };
+		A7010000000000000000000E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A70200000000000000000007 /* BLE2WiFiObjCDemo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BLE2WiFiObjCDemo.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A7020000000000000000000C /* ObjCDemoApp.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = ObjCDemoApp.m; sourceTree = "<group>"; };
+		A7020000000000000000000D /* ObjCEchoRun.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = ObjCEchoRun.m; sourceTree = "<group>"; };
+		A7020000000000000000000E /* ObjCEchoRun.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ObjCEchoRun.h; sourceTree = "<group>"; };
+		A7020000000000000000000F /* BLEMode.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = BLEMode.h; sourceTree = "<group>"; };
+		AAF88C6DABC4A62A8B72CF72 /* Pods-BLE2WiFiDemos-BLE2WiFiObjCDemo.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-BLE2WiFiDemos-BLE2WiFiObjCDemo.release.xcconfig"; path = "Target Support Files/Pods-BLE2WiFiDemos-BLE2WiFiObjCDemo/Pods-BLE2WiFiDemos-BLE2WiFiObjCDemo.release.xcconfig"; sourceTree = "<group>"; };
+		B2C2219D48E6DD5184E52E21 /* Pods-BLE2WiFiDemos-BLE2WiFiObjCDemo.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-BLE2WiFiDemos-BLE2WiFiObjCDemo.debug.xcconfig"; path = "Target Support Files/Pods-BLE2WiFiDemos-BLE2WiFiObjCDemo/Pods-BLE2WiFiDemos-BLE2WiFiObjCDemo.debug.xcconfig"; sourceTree = "<group>"; };
+		C31D0AB988B89269D0EE3B64 /* Pods-BLE2WiFiDemos-BLE2WiFiDemo.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-BLE2WiFiDemos-BLE2WiFiDemo.debug.xcconfig"; path = "Target Support Files/Pods-BLE2WiFiDemos-BLE2WiFiDemo/Pods-BLE2WiFiDemos-BLE2WiFiDemo.debug.xcconfig"; sourceTree = "<group>"; };
+		D689809157A28EDEE44C6282 /* Pods_BLE2WiFiDemos_BLE2WiFiDemo.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_BLE2WiFiDemos_BLE2WiFiDemo.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		A7010000000000000000000A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AF6C2F32D8FE77F331750356 /* Pods_BLE2WiFiDemos_BLE2WiFiDemo.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A7020000000000000000000A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				61C7DA8849165F4F305A7E4C /* Pods_BLE2WiFiDemos_BLE2WiFiObjCDemo.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		070EB5272F4E3384BAE53982 /* Pods */ = {
+			isa = PBXGroup;
+			children = (
+				C31D0AB988B89269D0EE3B64 /* Pods-BLE2WiFiDemos-BLE2WiFiDemo.debug.xcconfig */,
+				1A9256AA4FE897D1040B233E /* Pods-BLE2WiFiDemos-BLE2WiFiDemo.release.xcconfig */,
+				B2C2219D48E6DD5184E52E21 /* Pods-BLE2WiFiDemos-BLE2WiFiObjCDemo.debug.xcconfig */,
+				AAF88C6DABC4A62A8B72CF72 /* Pods-BLE2WiFiDemos-BLE2WiFiObjCDemo.release.xcconfig */,
+			);
+			name = Pods;
+			path = Pods;
+			sourceTree = "<group>";
+		};
+		A70100000000000000000003 = {
+			isa = PBXGroup;
+			children = (
+				A70100000000000000000006 /* BLE2WiFiDemo */,
+				A70200000000000000000006 /* BLE2WiFiObjCDemo */,
+				A7010000000000000000000E /* Info.plist */,
+				A70100000000000000000004 /* Products */,
+				070EB5272F4E3384BAE53982 /* Pods */,
+				CBA3B2DD7D09C883B439CF41 /* Frameworks */,
+			);
+			sourceTree = "<group>";
+		};
+		A70100000000000000000004 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A70100000000000000000007 /* BLE2WiFiDemo.app */,
+				A70200000000000000000007 /* BLE2WiFiObjCDemo.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		A70100000000000000000006 /* BLE2WiFiDemo */ = {
+			isa = PBXGroup;
+			children = (
+				A7010000000000000000000C /* DemoApp.swift */,
+				A7010000000000000000000D /* EchoRun.swift */,
+			);
+			path = BLE2WiFiDemo;
+			sourceTree = "<group>";
+		};
+		A70200000000000000000006 /* BLE2WiFiObjCDemo */ = {
+			isa = PBXGroup;
+			children = (
+				A7020000000000000000000C /* ObjCDemoApp.m */,
+				A7020000000000000000000D /* ObjCEchoRun.m */,
+				A7020000000000000000000E /* ObjCEchoRun.h */,
+				A7020000000000000000000F /* BLEMode.h */,
+			);
+			path = BLE2WiFiObjCDemo;
+			sourceTree = "<group>";
+		};
+		CBA3B2DD7D09C883B439CF41 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				D689809157A28EDEE44C6282 /* Pods_BLE2WiFiDemos_BLE2WiFiDemo.framework */,
+				71324E51E3F8F69872FBF462 /* Pods_BLE2WiFiDemos_BLE2WiFiObjCDemo.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A70100000000000000000005 /* BLE2WiFiDemo */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A70100000000000000000008 /* Build configuration list for PBXNativeTarget "BLE2WiFiDemo" */;
+			buildPhases = (
+				B41118E12A1DCE1C3C138274 /* [CP] Check Pods Manifest.lock */,
+				A70100000000000000000009 /* Sources */,
+				A7010000000000000000000A /* Frameworks */,
+				A7010000000000000000000B /* Resources */,
+				CF259545603D4A2A735A5F6D /* [CP] Embed Pods Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = BLE2WiFiDemo;
+			productName = BLE2WiFiDemo;
+			productReference = A70100000000000000000007 /* BLE2WiFiDemo.app */;
+			productType = "com.apple.product-type.application";
+		};
+		A70200000000000000000005 /* BLE2WiFiObjCDemo */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A70200000000000000000008 /* Build configuration list for PBXNativeTarget "BLE2WiFiObjCDemo" */;
+			buildPhases = (
+				E30CBE94E5732747F76CAE8B /* [CP] Check Pods Manifest.lock */,
+				A70200000000000000000009 /* Sources */,
+				A7020000000000000000000A /* Frameworks */,
+				A7020000000000000000000B /* Resources */,
+				5D02BDD0EF1414C39F53EA09 /* [CP] Embed Pods Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = BLE2WiFiObjCDemo;
+			productName = BLE2WiFiObjCDemo;
+			productReference = A70200000000000000000007 /* BLE2WiFiObjCDemo.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A70100000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			buildConfigurationList = A70100000000000000000002 /* Build configuration list for PBXProject "BLE2WiFiDemo" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = A70100000000000000000003;
+			productRefGroup = A70100000000000000000004 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A70100000000000000000005 /* BLE2WiFiDemo */,
+				A70200000000000000000005 /* BLE2WiFiObjCDemo */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		A7010000000000000000000B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A7020000000000000000000B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		5D02BDD0EF1414C39F53EA09 /* [CP] Embed Pods Frameworks */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+				"${PODS_ROOT}/Target Support Files/Pods-BLE2WiFiDemos-BLE2WiFiObjCDemo/Pods-BLE2WiFiDemos-BLE2WiFiObjCDemo-frameworks-${CONFIGURATION}-input-files.xcfilelist",
+			);
+			name = "[CP] Embed Pods Frameworks";
+			outputFileListPaths = (
+				"${PODS_ROOT}/Target Support Files/Pods-BLE2WiFiDemos-BLE2WiFiObjCDemo/Pods-BLE2WiFiDemos-BLE2WiFiObjCDemo-frameworks-${CONFIGURATION}-output-files.xcfilelist",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"${PODS_ROOT}/Target Support Files/Pods-BLE2WiFiDemos-BLE2WiFiObjCDemo/Pods-BLE2WiFiDemos-BLE2WiFiObjCDemo-frameworks.sh\"\n";
+			showEnvVarsInLog = 0;
+		};
+		B41118E12A1DCE1C3C138274 /* [CP] Check Pods Manifest.lock */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"${PODS_PODFILE_DIR_PATH}/Podfile.lock",
+				"${PODS_ROOT}/Manifest.lock",
+			);
+			name = "[CP] Check Pods Manifest.lock";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(DERIVED_FILE_DIR)/Pods-BLE2WiFiDemos-BLE2WiFiDemo-checkManifestLockResult.txt",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "diff \"${PODS_PODFILE_DIR_PATH}/Podfile.lock\" \"${PODS_ROOT}/Manifest.lock\" > /dev/null\nif [ $? != 0 ] ; then\n    # print error to STDERR\n    echo \"error: The sandbox is not in sync with the Podfile.lock. Run 'pod install' or update your CocoaPods installation.\" >&2\n    exit 1\nfi\n# This output is used by Xcode 'outputs' to avoid re-running this script phase.\necho \"SUCCESS\" > \"${SCRIPT_OUTPUT_FILE_0}\"\n";
+			showEnvVarsInLog = 0;
+		};
+		CF259545603D4A2A735A5F6D /* [CP] Embed Pods Frameworks */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+				"${PODS_ROOT}/Target Support Files/Pods-BLE2WiFiDemos-BLE2WiFiDemo/Pods-BLE2WiFiDemos-BLE2WiFiDemo-frameworks-${CONFIGURATION}-input-files.xcfilelist",
+			);
+			name = "[CP] Embed Pods Frameworks";
+			outputFileListPaths = (
+				"${PODS_ROOT}/Target Support Files/Pods-BLE2WiFiDemos-BLE2WiFiDemo/Pods-BLE2WiFiDemos-BLE2WiFiDemo-frameworks-${CONFIGURATION}-output-files.xcfilelist",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"${PODS_ROOT}/Target Support Files/Pods-BLE2WiFiDemos-BLE2WiFiDemo/Pods-BLE2WiFiDemos-BLE2WiFiDemo-frameworks.sh\"\n";
+			showEnvVarsInLog = 0;
+		};
+		E30CBE94E5732747F76CAE8B /* [CP] Check Pods Manifest.lock */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"${PODS_PODFILE_DIR_PATH}/Podfile.lock",
+				"${PODS_ROOT}/Manifest.lock",
+			);
+			name = "[CP] Check Pods Manifest.lock";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(DERIVED_FILE_DIR)/Pods-BLE2WiFiDemos-BLE2WiFiObjCDemo-checkManifestLockResult.txt",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "diff \"${PODS_PODFILE_DIR_PATH}/Podfile.lock\" \"${PODS_ROOT}/Manifest.lock\" > /dev/null\nif [ $? != 0 ] ; then\n    # print error to STDERR\n    echo \"error: The sandbox is not in sync with the Podfile.lock. Run 'pod install' or update your CocoaPods installation.\" >&2\n    exit 1\nfi\n# This output is used by Xcode 'outputs' to avoid re-running this script phase.\necho \"SUCCESS\" > \"${SCRIPT_OUTPUT_FILE_0}\"\n";
+			showEnvVarsInLog = 0;
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A70100000000000000000009 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A70100000000000000000010 /* DemoApp.swift in Sources */,
+				A70100000000000000000011 /* EchoRun.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A70200000000000000000009 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A70200000000000000000010 /* ObjCDemoApp.m in Sources */,
+				A70200000000000000000011 /* ObjCEchoRun.m in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		A70100000000000000000012 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 13.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		A70100000000000000000013 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 13.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = Release;
+		};
+		A70100000000000000000014 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = C31D0AB988B89269D0EE3B64 /* Pods-BLE2WiFiDemos-BLE2WiFiDemo.debug.xcconfig */;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEMO_DISPLAY_NAME = "BLE2WiFi Swift";
+				DEMO_SCENE_DELEGATE = "$(PRODUCT_MODULE_NAME).DemoSceneDelegate";
+				INFOPLIST_FILE = Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.ble2wifi.iosdemo;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) BLE2WIFI";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A70100000000000000000015 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 1A9256AA4FE897D1040B233E /* Pods-BLE2WiFiDemos-BLE2WiFiDemo.release.xcconfig */;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEMO_DISPLAY_NAME = "BLE2WiFi Swift";
+				DEMO_SCENE_DELEGATE = "$(PRODUCT_MODULE_NAME).DemoSceneDelegate";
+				INFOPLIST_FILE = Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.ble2wifi.iosdemo;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		A70200000000000000000014 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = B2C2219D48E6DD5184E52E21 /* Pods-BLE2WiFiDemos-BLE2WiFiObjCDemo.debug.xcconfig */;
+			buildSettings = {
+				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_STYLE = Automatic;
+				DEMO_DISPLAY_NAME = "BLE2WiFi OC";
+				DEMO_SCENE_DELEGATE = ObjCDemoSceneDelegate;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"BLE2WIFI=1",
+				);
+				INFOPLIST_FILE = Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.ble2wifi.iosobjcdemo;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A70200000000000000000015 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = AAF88C6DABC4A62A8B72CF72 /* Pods-BLE2WiFiDemos-BLE2WiFiObjCDemo.release.xcconfig */;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_STYLE = Automatic;
+				DEMO_DISPLAY_NAME = "BLE2WiFi OC";
+				DEMO_SCENE_DELEGATE = ObjCDemoSceneDelegate;
+				INFOPLIST_FILE = Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.ble2wifi.iosobjcdemo;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A70100000000000000000002 /* Build configuration list for PBXProject "BLE2WiFiDemo" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A70100000000000000000012 /* Debug */,
+				A70100000000000000000013 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A70100000000000000000008 /* Build configuration list for PBXNativeTarget "BLE2WiFiDemo" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A70100000000000000000014 /* Debug */,
+				A70100000000000000000015 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A70200000000000000000008 /* Build configuration list for PBXNativeTarget "BLE2WiFiObjCDemo" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A70200000000000000000014 /* Debug */,
+				A70200000000000000000015 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = A70100000000000000000001 /* Project object */;
+}

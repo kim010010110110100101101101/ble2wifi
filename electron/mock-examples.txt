@@ -1,0 +1,30 @@
+[COMMAND]
+
+Group: "连通检查"
+Match: TEXT
+Response: TEXT
+
+Name: "连通检查"
+Req: "PING"
+Ans: "PONG"
+
+Group: "设备查询"
+Match: JSON
+Response: TEXT
+
+Name: "查询状态"
+Req: {"cmd":"status"}
+Ans: "{\"online\":true,\"level\":86}"
+
+Name: "查询名称"
+Req: {"cmd":"name"}
+Ans: "{\"name\":\"BLE2WiFi\"}"
+
+Group: "二进制指令"
+Match: HEX
+Response: HEX
+
+Name: "二进制两帧响应"
+Req: AA 10
+Ans: AA 11
+Ans: AA 12 00

@@ -1,0 +1,23 @@
+plugins { id 'java-gradle-plugin'; id 'maven-publish' }
+
+group = 'dev.ble2wifi'
+version = '0.1.0'
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+dependencies {
+    compileOnly 'com.android.tools.build:gradle-api:8.9.2'
+    implementation 'org.ow2.asm:asm-commons:9.7'
+}
+
+gradlePlugin {
+    plugins {
+        bridge {
+            id = 'dev.ble2wifi.hook'
+            implementationClass = 'dev.ble2wifi.hook.BleHookPlugin'
+        }
+    }
+}

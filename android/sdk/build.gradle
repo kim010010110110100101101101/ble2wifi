@@ -1,0 +1,12 @@
+plugins {
+    id 'com.android.library' version '8.9.2' apply false
+}
+
+subprojects {
+    plugins.withId('maven-publish') {
+        publishing.repositories.maven {
+            name = 'demo'
+            url = rootProject.layout.buildDirectory.dir('demo-maven')
+        }
+    }
+}

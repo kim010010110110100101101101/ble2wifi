@@ -1,0 +1,9 @@
+platform :ios, '13.0'
+project 'BLE2WiFiDemo.xcodeproj'
+use_frameworks!
+
+abstract_target 'BLE2WiFiDemos' do
+  pod 'BLE2WiFi', :path => '../sdk', :configurations => ['Debug']
+  target 'BLE2WiFiDemo'
+  target 'BLE2WiFiObjCDemo'
+end

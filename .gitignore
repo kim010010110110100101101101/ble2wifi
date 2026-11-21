@@ -1,0 +1,12 @@
+.DS_Store
+.build/
+.gradle/
+.swiftpm/
+build/
+local.properties
+node_modules/
+Pods/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+electron/out/

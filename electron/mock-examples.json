@@ -1,0 +1,29 @@
+{
+  "groups": [
+    {
+      "name": "设备状态",
+      "matchType": "text",
+      "responseTypes": ["text"],
+      "rules": [
+        { "name": "查询设备状态", "request": "GET_STATUS", "responses": ["{\"online\":true,\"battery\":86}"] }
+      ]
+    },
+    {
+      "name": "设备信息",
+      "matchType": "json",
+      "responseTypes": ["text"],
+      "rules": [
+        { "name": "管理员设备信息", "request": { "cmd": "info", "role": "admin" }, "responses": ["{\"device\":\"BLE2WiFi\",\"mode\":\"admin\"}"] },
+        { "name": "普通设备信息", "request": { "cmd": "info" }, "responses": ["{\"device\":\"BLE2WiFi\",\"mode\":\"guest\"}"] }
+      ]
+    },
+    {
+      "name": "二进制指令",
+      "matchType": "hex",
+      "responseTypes": ["hex"],
+      "rules": [
+        { "name": "二进制握手", "request": "AA 01", "responses": ["AA 81 00"] }
+      ]
+    }
+  ]
+}
