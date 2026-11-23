@@ -2,6 +2,7 @@ import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { WebSocket, WebSocketServer } from 'ws';
+import { createVciReplay } from './vci-replay.mjs';
 
 export const device = {
   deviceId: '1d65cb91-f6ab-441a-891d-dfccc6c53061',
@@ -10,7 +11,7 @@ export const device = {
 };
 const [service] = device.serviceUuids;
 const characteristic = '0000fff1-0000-1000-8000-00805f9b34fb';
-const services = [{ uuid: service, characteristics: [{ uuid: characteristic, properties: 30 }] }];
+const vciWrite = '0000fff2-0000-1000-8000-00805f9b34fb';
 const path = '/ble';
 const limit = 64 * 1024;
 const prefix = { serviceUuid: service, characteristicUuid: characteristic };
@@ -19,13 +20,27 @@ const normalize = (value) => typeof value !== 'string' ? null :
   /^[\da-f]{4}$/i.test(value) ? `0000${value.toLowerCase()}-0000-1000-8000-00805f9b34fb` :
   value.toLowerCase();
 
-export function startSimulator({ host = '127.0.0.1', port = 8765, bearerToken, onActivity = () => {}, matchWrite } = {}) {
+export function startSimulator({ host = '127.0.0.1', port = 8765, bearerToken, onActivity = () => {}, matchWrite, vci } = {}) {
   if (host !== '127.0.0.1' && !bearerToken) throw new Error('LAN listening requires a Bearer token');
+  const peripheral = vci ? { ...device, name: vci.name, address: vci.address ?? device.address } : device;
+  const services = [{ uuid: service, characteristics: vci ?
+    [{ uuid: characteristic, properties: 18 }, { uuid: vciWrite, properties: 4 }] :
+    [{ uuid: characteristic, properties: 30 }] }];
   const authorization = bearerToken ? Buffer.from(`Bearer ${bearerToken}`) : null;
   const server = createServer((_request, response) => response.writeHead(404).end());
   const sockets = new WebSocketServer({ noServer: true, maxPayload: limit });
   const peers = new Map();
   let echo = true;
+
+  server.on('connection', (socket) => {
+    onActivity({ direction: 'system', action: 'tcp.open',
+      frame: { address: socket.remoteAddress, port: socket.remotePort } });
+  });
+  server.on('clientError', (error, socket) => {
+    onActivity({ direction: 'system', action: 'http.rejected',
+      frame: { address: socket.remoteAddress, reason: error.code ?? 'Invalid HTTP request' } });
+    socket.destroy();
+  });
 
   server.on('upgrade', (request, socket, head) => {
     const provided = Buffer.from(request.headers.authorization ?? '');
@@ -33,7 +48,14 @@ export function startSimulator({ host = '127.0.0.1', port = 8765, bearerToken, o
     const status = request.url !== path ? '404 Not Found' :
       request.headers.origin ? '403 Forbidden' : !accepted ? '401 Unauthorized' :
       peers.size >= 32 ? '503 Service Unavailable' : null;
-    if (status) return socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+    if (status) {
+      onActivity({ direction: 'system', action: 'ws.rejected', frame: { address: socket.remoteAddress,
+        status: Number(status.slice(0, 3)), reason: request.url !== path ? 'Expected /ble' :
+          request.headers.origin ? 'Browser origin is not allowed' :
+          !accepted ? 'Missing or invalid Bearer token' : 'Session limit reached',
+        authorizationPresent: provided.length > 0 } });
+      return socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+    }
     sockets.handleUpgrade(request, socket, head, (client) => sockets.emit('connection', client, request));
   });
 
@@ -103,7 +125,7 @@ export function startSimulator({ host = '127.0.0.1', port = 8765, bearerToken, o
         peer.scanId = scanId;
         reply();
         if (!filters.length || filters.some((filter) => normalize(filter) === service)) {
-          event('scan.result', { scanId, ...device });
+          event('scan.result', { scanId, ...peripheral });
         }
         return;
       }
@@ -112,11 +134,11 @@ export function startSimulator({ host = '127.0.0.1', port = 8765, bearerToken, o
         return reply();
       }
       if (op === 'connect') {
-        if (request.deviceId !== device.deviceId && request.address !== device.address) return fail('Unknown device');
+        if (request.deviceId !== peripheral.deviceId && request.address !== peripheral.address) return fail('Unknown device');
         if (typeof connectionId !== 'string' || connectionId.length > 64 || links.has(connectionId) || links.size >= 16) {
           return fail('Invalid connection');
         }
-        links.set(connectionId, { value: '', subscribed: false });
+        links.set(connectionId, { value: '', subscribed: false, replay: vci && createVciReplay(vci.trace) });
         return reply();
       }
       const link = links.get(connectionId);
@@ -126,7 +148,8 @@ export function startSimulator({ host = '127.0.0.1', port = 8765, bearerToken, o
         return reply();
       }
       if (op === 'discover') return reply({ services });
-      if (normalize(request.serviceUuid) !== service || normalize(request.characteristicUuid) !== characteristic) {
+      const target = vci && op === 'write' ? vciWrite : characteristic;
+      if (normalize(request.serviceUuid) !== service || normalize(request.characteristicUuid) !== target) {
         return fail('Unknown characteristic');
       }
       if (op === 'read') return reply({ value: link.value });
@@ -136,7 +159,24 @@ export function startSimulator({ host = '127.0.0.1', port = 8765, bearerToken, o
       }
       if (op === 'write') {
         if (!validValue(request.value)) return fail('Invalid value');
-        const mock = matchWrite?.(Buffer.from(request.value, 'base64'));
+        const bytes = Buffer.from(request.value, 'base64');
+        if (link.replay) {
+          if (!bytes.length) return fail('Invalid value');
+          reply();
+          for (const { name, values, line, error } of link.replay(bytes)) {
+            if (error) {
+              record('system', 'mock.miss', { requestId: id, connectionId, line, fallback: error }, id);
+              continue;
+            }
+            record('system', 'mock.hit', { requestId: id, connectionId, rule: name, noResponse: !values.length }, id);
+            for (const value of values) {
+              link.value = value;
+              if (link.subscribed) event('notification', { connectionId, ...prefix, value });
+            }
+          }
+          return;
+        }
+        const mock = matchWrite?.(bytes);
         const values = mock?.values ?? [request.value];
         link.value = values.at(-1);
         reply();

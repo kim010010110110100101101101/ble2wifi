@@ -48,6 +48,7 @@ public final class CBCharacteristic: NSObject {
 public final class CBPeripheral: NSObject {
     @objc public let identifier: UUID
     @objc public internal(set) var name: String?
+    @objc public internal(set) var bridgeAddress: String?
     @objc public internal(set) var state: CBPeripheralState = .disconnected
     @objc public internal(set) var services: [CBService]?
     @objc public weak var delegate: CBPeripheralDelegate?

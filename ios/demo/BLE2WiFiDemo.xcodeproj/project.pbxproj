@@ -9,9 +9,13 @@
 /* Begin PBXBuildFile section */
 		61C7DA8849165F4F305A7E4C /* Pods_BLE2WiFiDemos_BLE2WiFiObjCDemo.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 71324E51E3F8F69872FBF462 /* Pods_BLE2WiFiDemos_BLE2WiFiObjCDemo.framework */; };
 		A70100000000000000000010 /* DemoApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7010000000000000000000C /* DemoApp.swift */; };
-		A70100000000000000000011 /* EchoRun.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7010000000000000000000D /* EchoRun.swift */; };
+		A70100000000000000000011 /* VCIRun.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7010000000000000000000D /* VCIRun.swift */; };
+		A70100000000000000000020 /* SwiftBLESession.swift in Sources */ = {isa = PBXBuildFile; fileRef = A70100000000000000000021 /* SwiftBLESession.swift */; };
+		A70100000000000000000022 /* BLEConsole.m in Sources */ = {isa = PBXBuildFile; fileRef = A70300000000000000000002 /* BLEConsole.m */; };
 		A70200000000000000000010 /* ObjCDemoApp.m in Sources */ = {isa = PBXBuildFile; fileRef = A7020000000000000000000C /* ObjCDemoApp.m */; };
-		A70200000000000000000011 /* ObjCEchoRun.m in Sources */ = {isa = PBXBuildFile; fileRef = A7020000000000000000000D /* ObjCEchoRun.m */; };
+		A70200000000000000000011 /* ObjCVCIRun.m in Sources */ = {isa = PBXBuildFile; fileRef = A7020000000000000000000D /* ObjCVCIRun.m */; };
+		A70200000000000000000020 /* ObjCBLESession.m in Sources */ = {isa = PBXBuildFile; fileRef = A70200000000000000000021 /* ObjCBLESession.m */; };
+		A70200000000000000000023 /* BLEConsole.m in Sources */ = {isa = PBXBuildFile; fileRef = A70300000000000000000002 /* BLEConsole.m */; };
 		AF6C2F32D8FE77F331750356 /* Pods_BLE2WiFiDemos_BLE2WiFiDemo.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = D689809157A28EDEE44C6282 /* Pods_BLE2WiFiDemos_BLE2WiFiDemo.framework */; };
 /* End PBXBuildFile section */
 
@@ -20,13 +24,18 @@
 		71324E51E3F8F69872FBF462 /* Pods_BLE2WiFiDemos_BLE2WiFiObjCDemo.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_BLE2WiFiDemos_BLE2WiFiObjCDemo.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		A70100000000000000000007 /* BLE2WiFiDemo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BLE2WiFiDemo.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A7010000000000000000000C /* DemoApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoApp.swift; sourceTree = "<group>"; };
-		A7010000000000000000000D /* EchoRun.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EchoRun.swift; sourceTree = "<group>"; };
+		A7010000000000000000000D /* VCIRun.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VCIRun.swift; sourceTree = "<group>"; };
+		A70100000000000000000021 /* SwiftBLESession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwiftBLESession.swift; sourceTree = "<group>"; };
 		A7010000000000000000000E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A70200000000000000000007 /* BLE2WiFiObjCDemo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BLE2WiFiObjCDemo.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A7020000000000000000000C /* ObjCDemoApp.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = ObjCDemoApp.m; sourceTree = "<group>"; };
-		A7020000000000000000000D /* ObjCEchoRun.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = ObjCEchoRun.m; sourceTree = "<group>"; };
-		A7020000000000000000000E /* ObjCEchoRun.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ObjCEchoRun.h; sourceTree = "<group>"; };
+		A7020000000000000000000D /* ObjCVCIRun.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = ObjCVCIRun.m; sourceTree = "<group>"; };
+		A7020000000000000000000E /* ObjCVCIRun.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ObjCVCIRun.h; sourceTree = "<group>"; };
 		A7020000000000000000000F /* BLEMode.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = BLEMode.h; sourceTree = "<group>"; };
+		A70200000000000000000021 /* ObjCBLESession.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = ObjCBLESession.m; sourceTree = "<group>"; };
+		A70200000000000000000022 /* ObjCBLESession.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ObjCBLESession.h; sourceTree = "<group>"; };
+		A70300000000000000000001 /* BLEConsole.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = BLEConsole.h; sourceTree = "<group>"; };
+		A70300000000000000000002 /* BLEConsole.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = BLEConsole.m; sourceTree = "<group>"; };
 		AAF88C6DABC4A62A8B72CF72 /* Pods-BLE2WiFiDemos-BLE2WiFiObjCDemo.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-BLE2WiFiDemos-BLE2WiFiObjCDemo.release.xcconfig"; path = "Target Support Files/Pods-BLE2WiFiDemos-BLE2WiFiObjCDemo/Pods-BLE2WiFiDemos-BLE2WiFiObjCDemo.release.xcconfig"; sourceTree = "<group>"; };
 		B2C2219D48E6DD5184E52E21 /* Pods-BLE2WiFiDemos-BLE2WiFiObjCDemo.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-BLE2WiFiDemos-BLE2WiFiObjCDemo.debug.xcconfig"; path = "Target Support Files/Pods-BLE2WiFiDemos-BLE2WiFiObjCDemo/Pods-BLE2WiFiDemos-BLE2WiFiObjCDemo.debug.xcconfig"; sourceTree = "<group>"; };
 		C31D0AB988B89269D0EE3B64 /* Pods-BLE2WiFiDemos-BLE2WiFiDemo.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-BLE2WiFiDemos-BLE2WiFiDemo.debug.xcconfig"; path = "Target Support Files/Pods-BLE2WiFiDemos-BLE2WiFiDemo/Pods-BLE2WiFiDemos-BLE2WiFiDemo.debug.xcconfig"; sourceTree = "<group>"; };
@@ -70,6 +79,7 @@
 			children = (
 				A70100000000000000000006 /* BLE2WiFiDemo */,
 				A70200000000000000000006 /* BLE2WiFiObjCDemo */,
+				A70300000000000000000003 /* Shared */,
 				A7010000000000000000000E /* Info.plist */,
 				A70100000000000000000004 /* Products */,
 				070EB5272F4E3384BAE53982 /* Pods */,
@@ -90,7 +100,8 @@
 			isa = PBXGroup;
 			children = (
 				A7010000000000000000000C /* DemoApp.swift */,
-				A7010000000000000000000D /* EchoRun.swift */,
+				A7010000000000000000000D /* VCIRun.swift */,
+				A70100000000000000000021 /* SwiftBLESession.swift */,
 			);
 			path = BLE2WiFiDemo;
 			sourceTree = "<group>";
@@ -99,11 +110,22 @@
 			isa = PBXGroup;
 			children = (
 				A7020000000000000000000C /* ObjCDemoApp.m */,
-				A7020000000000000000000D /* ObjCEchoRun.m */,
-				A7020000000000000000000E /* ObjCEchoRun.h */,
+				A7020000000000000000000D /* ObjCVCIRun.m */,
+				A7020000000000000000000E /* ObjCVCIRun.h */,
 				A7020000000000000000000F /* BLEMode.h */,
+				A70200000000000000000021 /* ObjCBLESession.m */,
+				A70200000000000000000022 /* ObjCBLESession.h */,
 			);
 			path = BLE2WiFiObjCDemo;
+			sourceTree = "<group>";
+		};
+		A70300000000000000000003 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				A70300000000000000000001 /* BLEConsole.h */,
+				A70300000000000000000002 /* BLEConsole.m */,
+			);
+			path = Shared;
 			sourceTree = "<group>";
 		};
 		CBA3B2DD7D09C883B439CF41 /* Frameworks */ = {
@@ -283,7 +305,9 @@
 			buildActionMask = 2147483647;
 			files = (
 				A70100000000000000000010 /* DemoApp.swift in Sources */,
-				A70100000000000000000011 /* EchoRun.swift in Sources */,
+				A70100000000000000000011 /* VCIRun.swift in Sources */,
+				A70100000000000000000020 /* SwiftBLESession.swift in Sources */,
+				A70100000000000000000022 /* BLEConsole.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -292,7 +316,9 @@
 			buildActionMask = 2147483647;
 			files = (
 				A70200000000000000000010 /* ObjCDemoApp.m in Sources */,
-				A70200000000000000000011 /* ObjCEchoRun.m in Sources */,
+				A70200000000000000000011 /* ObjCVCIRun.m in Sources */,
+				A70200000000000000000020 /* ObjCBLESession.m in Sources */,
+				A70200000000000000000023 /* BLEConsole.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -331,6 +357,8 @@
 				PRODUCT_BUNDLE_IDENTIFIER = dev.ble2wifi.iosdemo;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) BLE2WIFI";
+				CLANG_ENABLE_OBJC_ARC = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = Shared/BLEConsole.h;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -346,6 +374,8 @@
 				INFOPLIST_FILE = Info.plist;
 				PRODUCT_BUNDLE_IDENTIFIER = dev.ble2wifi.iosdemo;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				CLANG_ENABLE_OBJC_ARC = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = Shared/BLEConsole.h;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};

@@ -1,6 +1,10 @@
 import Foundation
+#if DEBUG
+import Network
+#endif
 
 public enum BLE2WiFiConfiguration {
+    public static let configurationRequiredNotification = Notification.Name("BLE2WiFiConfigurationRequired")
     private static let lock = NSLock()
     private static var request: URLRequest?
 
@@ -60,12 +64,22 @@ final class BridgeSocket {
     private var ready = false
     private let onEvent: (Frame) -> Void
     private let onClose: (Error) -> Void
+    #if DEBUG
+    private let endpoint: String
+    private let startedAt = Date()
+    #endif
 
     init(request: URLRequest, queue: DispatchQueue, onEvent: @escaping (Frame) -> Void,
          onClose: @escaping (Error) -> Void) {
         self.queue = queue
         self.onEvent = onEvent
         self.onClose = onClose
+        #if DEBUG
+        let url = request.url
+        endpoint = "\(url?.scheme ?? "?")://\(url?.host ?? "?"):\(url?.port ?? (url?.scheme == "wss" ? 443 : 80))\(url?.path ?? "")"
+        NSLog("[BLE2WiFi] WS opening %@ auth=%@", endpoint,
+              request.value(forHTTPHeaderField: "Authorization") == nil ? "absent" : "present")
+        #endif
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpShouldSetCookies = false
         session = URLSession(configuration: configuration, delegate: BridgeSessionDelegate(), delegateQueue: nil)
@@ -85,6 +99,10 @@ final class BridgeSocket {
                 if let error = error { self.fail(error) }
                 else {
                     self.ready = true
+                    #if DEBUG
+                    NSLog("[BLE2WiFi] WS ready %@ HTTP=%ld", self.endpoint,
+                          (self.task.response as? HTTPURLResponse)?.statusCode ?? 0)
+                    #endif
                     onReady()
                 }
             }
@@ -159,6 +177,27 @@ final class BridgeSocket {
     private func fail(_ error: Error) {
         guard !closed else { return }
         closed = true
+        #if DEBUG
+        NSLog("[BLE2WiFi] WS failed %@ phase=%@ elapsed=%.2fs HTTP=%ld", endpoint,
+              ready ? "connected" : "handshake", Date().timeIntervalSince(startedAt),
+              (task.response as? HTTPURLResponse)?.statusCode ?? 0)
+        var cause: NSError? = error as NSError
+        for depth in 0..<4 {
+            guard let failure = cause else { break }
+            NSLog("[BLE2WiFi] WS cause[%ld] %@ %ld", depth, failure.domain, failure.code)
+            for key in ["_NSURLErrorNWPathKey", "_NSURLErrorNetworkUnavailableReasonKey",
+                        "_kCFStreamErrorDomainKey", "_kCFStreamErrorCodeKey"] {
+                if let value = failure.userInfo[key] {
+                    NSLog("[BLE2WiFi] WS %@=%@", key, String(describing: value))
+                }
+            }
+            cause = failure.userInfo[NSUnderlyingErrorKey] as? NSError
+        }
+        let failure = error as NSError
+        if failure.domain == NSURLErrorDomain && [-1001, -1004, -1009].contains(failure.code) {
+            diagnoseTCPRoute()
+        }
+        #endif
         session.invalidateAndCancel()
         let outstanding = pending.values
         pending.removeAll()
@@ -168,4 +207,38 @@ final class BridgeSocket {
         }
         onClose(error)
     }
+
+    #if DEBUG
+    private func diagnoseTCPRoute() {
+        guard let url = task.originalRequest?.url, let host = url.host,
+              let portNumber = UInt16(exactly: url.port ?? (url.scheme == "wss" ? 443 : 80)),
+              let port = NWEndpoint.Port(rawValue: portNumber) else { return }
+        let connection = NWConnection(host: NWEndpoint.Host(host.trimmingCharacters(in: CharacterSet(charactersIn: "[]"))),
+                                      port: port, using: .tcp)
+        let endpoint = self.endpoint
+        connection.stateUpdateHandler = { state in
+            switch state {
+            case .ready:
+                NSLog("[BLE2WiFi] TCP probe reached %@", endpoint)
+                connection.cancel()
+            case .waiting(let error), .failed(let error):
+                let failure = error as NSError
+                NSLog("[BLE2WiFi] TCP probe failed %@ (%@ %ld)", endpoint, failure.domain, failure.code)
+                if let path = connection.currentPath {
+                    NSLog("[BLE2WiFi] TCP route %@", String(describing: path))
+                    if #available(iOS 14.2, macOS 11.0, *) {
+                        NSLog("[BLE2WiFi] TCP route reason=%@", String(describing: path.unsatisfiedReason))
+                    }
+                }
+                connection.cancel()
+            default: break
+            }
+        }
+        connection.start(queue: queue)
+        queue.asyncAfter(deadline: .now() + 3) {
+            connection.stateUpdateHandler = nil
+            connection.cancel()
+        }
+    }
+    #endif
 }

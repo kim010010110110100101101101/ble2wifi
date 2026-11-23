@@ -11,20 +11,20 @@ struct DemoError: LocalizedError {
     init(_ message: String) { self.message = message }
 }
 
-final class EchoRun: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
+final class VCIRun: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     private let serviceID = CBUUID(string: "FFF0")
     private let characteristicID = CBUUID(string: "FFF1")
+    private let writeID = CBUUID(string: "FFF2")
     private let payload: Data
     private let expected: Data
     private let trace: (String) -> Void
     private let finished: (Result<Void, Error>) -> Void
     private var central: CBCentralManager?
     private var peripheral: CBPeripheral?
+    private var writeCharacteristic: CBCharacteristic?
+    private var receivedBytes = 0
     private var timeout: DispatchWorkItem?
-    private var wrote = false
-    private var notified = false
-    private var reading = false
-    private var read = false
+    private var verified = false
     private var done = false
 
     init(payload: Data, expected: Data, trace: @escaping (String) -> Void, finished: @escaping (Result<Void, Error>) -> Void) {
@@ -64,6 +64,9 @@ final class EchoRun: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         central.stopScan()
         self.peripheral = peripheral
         trace("Found  \(peripheral.name ?? peripheral.identifier.uuidString) [\(RSSI) dBm]")
+        #if BLE2WIFI
+        if let address = peripheral.bridgeAddress { trace("MAC  \(address)") }
+        #endif
         central.connect(peripheral, options: nil)
     }
 
@@ -80,7 +83,7 @@ final class EchoRun: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
         guard !done else { return }
-        guard read, error == nil else { fail(error?.localizedDescription ?? "Unexpected disconnect"); return }
+        guard verified, error == nil else { fail(error?.localizedDescription ?? "Unexpected disconnect"); return }
         trace("Disconnected")
         finish(.success(()))
     }
@@ -91,7 +94,7 @@ final class EchoRun: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
             fail(error?.localizedDescription ?? "Service FFF0 not found"); return
         }
         trace("Service  FFF0")
-        peripheral.discoverCharacteristics([characteristicID], for: service)
+        peripheral.discoverCharacteristics([characteristicID, writeID], for: service)
     }
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
@@ -99,43 +102,42 @@ final class EchoRun: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         guard error == nil, let characteristic = service.characteristics?.first(where: { $0.uuid == characteristicID }) else {
             fail(error?.localizedDescription ?? "Characteristic FFF1 not found"); return
         }
-        trace("Characteristic  FFF1")
+        guard let writer = service.characteristics?.first(where: { $0.uuid == writeID }),
+              writer.properties.contains(.writeWithoutResponse), characteristic.properties.contains(.notify) else {
+            fail("VCI requires FFF2 write without response and FFF1 notify"); return
+        }
+        writeCharacteristic = writer
+        trace("Characteristics  FFF2 write / FFF1 notify")
         peripheral.setNotifyValue(true, for: characteristic)
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?) {
         guard !done else { return }
-        guard error == nil, characteristic.isNotifying else { fail(error?.localizedDescription ?? "Subscription failed"); return }
+        guard error == nil, characteristic.isNotifying, let writer = writeCharacteristic else {
+            fail(error?.localizedDescription ?? "Subscription failed"); return
+        }
         trace("Subscribed")
-        peripheral.writeValue(payload, for: characteristic, type: .withResponse)
-    }
-
-    func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
-        guard !done else { return }
-        guard error == nil else { fail(error?.localizedDescription ?? "Write failed"); return }
-        wrote = true
-        trace("Write ACK  \(payload.count) B")
-        readWhenReady(peripheral, characteristic)
+        for offset in stride(from: 0, to: payload.count, by: 20) {
+            peripheral.writeValue(payload.subdata(in: offset..<min(offset + 20, payload.count)), for: writer, type: .withoutResponse)
+        }
+        trace("Write  FFF2 · \(payload.count) B / \((payload.count + 19) / 20) fragments")
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
-        guard !done, !read else { return }
-        guard error == nil, characteristic.value == expected else { fail(error?.localizedDescription ?? "Response bytes did not match"); return }
-        if reading {
-            read = true
-            trace("Read matched  \(expected.count) B")
-            central?.cancelPeripheralConnection(peripheral)
-        } else {
-            notified = true
-            trace("Notification matched  \(expected.count) B")
-            readWhenReady(peripheral, characteristic)
+        guard !done, !verified, characteristic.uuid == characteristicID else { return }
+        guard error == nil, let fragment = characteristic.value, (1...20).contains(fragment.count) else {
+            fail(error?.localizedDescription ?? "Invalid VCI notification fragment"); return
         }
-    }
-
-    private func readWhenReady(_ peripheral: CBPeripheral, _ characteristic: CBCharacteristic) {
-        guard wrote, notified, !reading else { return }
-        reading = true
-        peripheral.readValue(for: characteristic)
+        let end = receivedBytes + fragment.count
+        guard end <= expected.count, expected[receivedBytes..<end].elementsEqual(fragment) else {
+            fail("VCI notification does not match at fragment offset \(receivedBytes)"); return
+        }
+        receivedBytes = end
+        if receivedBytes == expected.count {
+            verified = true
+            trace("Notification matched  FFF1 · \(receivedBytes) B")
+            central?.cancelPeripheralConnection(peripheral)
+        }
     }
 
     private func fail(_ message: String) { finish(.failure(DemoError(message))) }

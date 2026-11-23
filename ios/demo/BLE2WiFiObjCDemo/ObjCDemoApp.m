@@ -1,5 +1,6 @@
 #import <UIKit/UIKit.h>
-#import "ObjCEchoRun.h"
+#import "ObjCVCIRun.h"
+#import "ObjCBLESession.h"
 
 @interface ObjCDemoViewController : UIViewController
 @property (nonatomic, strong) UITextField *endpoint;
@@ -9,9 +10,8 @@
 @property (nonatomic, strong) UILabel *state;
 @property (nonatomic, strong) UITextView *output;
 @property (nonatomic, strong) UIButton *runButton;
-@property (nonatomic, strong) ObjCEchoRun *activeRun;
+@property (nonatomic, strong) ObjCVCIRun *activeRun;
 @property (nonatomic) BOOL started;
-@property (nonatomic) BOOL customResponse;
 @end
 
 @implementation ObjCDemoViewController
@@ -37,13 +37,14 @@
 #else
     self.endpoint.enabled = NO;
 #endif
-    self.payload = [self field:NSProcessInfo.processInfo.environment[@"BLE2WIFI_DEMO_PAYLOAD"] ?: @"BLE2WiFi" accessibility:@"UTF-8 payload"];
-    self.expected = [self field:NSProcessInfo.processInfo.environment[@"BLE2WIFI_DEMO_EXPECTED"] ?: @"" accessibility:@"Expected UTF-8 response"];
-    self.expected.placeholder = @"Expected response (optional)";
+    self.payload = [self field:NSProcessInfo.processInfo.environment[@"BLE2WIFI_DEMO_PAYLOAD"] ?: @"" accessibility:@"VCI request Hex"];
+    self.payload.placeholder = @"VCI request Hex";
+    self.expected = [self field:NSProcessInfo.processInfo.environment[@"BLE2WIFI_DEMO_EXPECTED"] ?: @"" accessibility:@"Expected VCI response Hex"];
+    self.expected.placeholder = @"Expected VCI response Hex";
     self.runButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    [self.runButton setTitle:@"Run BLE test" forState:UIControlStateNormal];
+    [self.runButton setTitle:@"Run VCI test" forState:UIControlStateNormal];
     self.runButton.titleLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
-    [self.runButton addTarget:self action:@selector(runEcho) forControlEvents:UIControlEventTouchUpInside];
+    [self.runButton addTarget:self action:@selector(runVCI) forControlEvents:UIControlEventTouchUpInside];
     self.state = [self label:@"Ready"];
     self.state.font = [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
     self.state.textColor = UIColor.secondaryLabelColor;
@@ -58,7 +59,7 @@
     self.output.accessibilityLabel = @"Test trace";
 
     UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[
-        title, subtitle, [self label:@"WS endpoint"], self.endpoint, [self label:@"UTF-8 payload"],
+        title, subtitle, [self label:@"WS endpoint"], self.endpoint,
         self.payload, self.expected, self.runButton, self.state, self.output
     ]];
     stack.axis = UILayoutConstraintAxisVertical;
@@ -86,9 +87,10 @@
 
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
-    if (!self.started && [NSProcessInfo.processInfo.arguments containsObject:@"--smoke"]) {
+    NSArray<NSString *> *arguments = NSProcessInfo.processInfo.arguments;
+    if (!self.started && ([arguments containsObject:@"--smoke"] || [arguments containsObject:@"--vci-smoke"])) {
         self.started = YES;
-        [self runEcho];
+        [self runVCI];
     }
 }
 
@@ -110,23 +112,22 @@
     return field;
 }
 
-- (void)runEcho {
+- (void)runVCI {
     if (self.activeRun) return;
     [self.view endEditing:YES];
     self.output.text = @"";
-    NSData *bytes = [self.payload.text dataUsingEncoding:NSUTF8StringEncoding];
-    NSData *expectedBytes = [self.expected.text dataUsingEncoding:NSUTF8StringEncoding];
-    if (bytes.length < 1 || bytes.length > 512 || expectedBytes.length > 512) {
+    NSData *bytes = DemoHexData(self.payload.text);
+    NSData *expectedBytes = DemoHexData(self.expected.text);
+    if (!bytes || !expectedBytes) {
         [self report:[NSError errorWithDomain:@"BLE2WiFiObjCDemo" code:2
-                                     userInfo:@{NSLocalizedDescriptionKey: @"Payload must be 1-512 bytes; expected response up to 512 bytes"}]];
+                                     userInfo:@{NSLocalizedDescriptionKey: @"Enter complete Hex byte pairs for both VCI fields"}]];
         return;
     }
-    self.customResponse = expectedBytes.length > 0;
     self.runButton.enabled = NO;
     self.state.text = @"Running";
     self.state.textColor = UIColor.labelColor;
     __weak ObjCDemoViewController *weakSelf = self;
-    ObjCEchoRun *run = [[ObjCEchoRun alloc] initWithPayload:bytes expected:self.customResponse ? expectedBytes : bytes trace:^(NSString *line) {
+    ObjCVCIRun *run = [[ObjCVCIRun alloc] initWithPayload:bytes expected:expectedBytes trace:^(NSString *line) {
         [weakSelf append:line];
     } finished:^(NSError *error) {
         [weakSelf report:error];
@@ -148,8 +149,7 @@
     self.runButton.enabled = YES;
     self.state.text = error ? @"FAIL" : @"PASS";
     self.state.textColor = error ? UIColor.systemRedColor : UIColor.systemGreenColor;
-    NSString *success = self.customResponse ? @"PASS: BLE response matched" : @"PASS: BLE echo matched";
-    [self append:error ? [@"FAIL: " stringByAppendingString:error.localizedDescription] : success];
+    [self append:error ? [@"FAIL: " stringByAppendingString:error.localizedDescription] : @"PASS: VCI notification matched"];
 }
 @end
 
@@ -161,7 +161,25 @@
 - (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
     if (![scene isKindOfClass:UIWindowScene.class]) return;
     self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
-    self.window.rootViewController = [[ObjCDemoViewController alloc] init];
+    ObjCDemoViewController *automatic = [[ObjCDemoViewController alloc] init];
+    NSArray<NSString *> *arguments = NSProcessInfo.processInfo.arguments;
+    if ([arguments containsObject:@"--smoke"] || [arguments containsObject:@"--vci-smoke"]) {
+        self.window.rootViewController = automatic;
+    } else {
+#if BLE2WIFI
+        BOOL usesBridge = YES;
+#else
+        BOOL usesBridge = NO;
+#endif
+        BLEConsole *console = [[BLEConsole alloc] initWithSession:[[ObjCBLESession alloc] init]
+                                                          title:@"Objective-C 蓝牙联调" usesBridge:usesBridge];
+        UINavigationController *manual = [[UINavigationController alloc] initWithRootViewController:console];
+        manual.tabBarItem = [[UITabBarItem alloc] initWithTitle:@"手动联调" image:[UIImage systemImageNamed:@"antenna.radiowaves.left.and.right"] tag:0];
+        automatic.tabBarItem = [[UITabBarItem alloc] initWithTitle:@"自动测试" image:[UIImage systemImageNamed:@"checkmark.circle"] tag:1];
+        UITabBarController *tabs = [[UITabBarController alloc] init];
+        tabs.viewControllers = @[manual, automatic];
+        self.window.rootViewController = tabs;
+    }
     [self.window makeKeyAndVisible];
 }
 @end

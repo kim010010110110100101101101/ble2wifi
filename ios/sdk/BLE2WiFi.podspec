@@ -7,6 +7,6 @@ Pod::Spec.new do |spec|
   spec.source = { :git => spec.homepage + '.git', :tag => spec.version.to_s }
   spec.ios.deployment_target = '13.0'
   spec.swift_version = '5.0'
-  spec.frameworks = 'CoreBluetooth'
+  spec.frameworks = 'CoreBluetooth', 'Network'
   spec.source_files = 'Sources/BLE2WiFi/*.swift'
 end

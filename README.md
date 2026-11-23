@@ -24,7 +24,7 @@ npm ci
 npm start
 ```
 
-点击 **启动监听**。iOS 模拟器使用 `ws://127.0.0.1:8765/ble`，Android 默认地址相同，但需先执行 `adb reverse tcp:8765 tcp:8765`。局域网真机联调时，在桌面端选择电脑的 LAN 接口，再把地址和 Bearer Token 填入 Debug Demo。
+在 Electron 导入 VCI 明文日志，填写模拟外设的蓝牙名称和 MAC 地址，再点击 **启动监听**。iOS 模拟器默认使用 `ws://127.0.0.1:8765/ble`，可按 [iOS Demo 联调说明](ios/demo/README.md) 运行 VCI 测试。
 
 不需要界面时，也可以从项目根目录运行独立模拟器（同一个端口不能同时启动）：
 
@@ -34,7 +34,7 @@ npm ci
 npm start
 ```
 
-模拟外设为 `BLE2WiFi Echo`，服务 `FFF0`、特征 `FFF1`。原生 Demo 将 **Expected response (optional)** 留空并点击 **Run BLE test**，显示 `PASS: BLE echo matched` 表示写入已确认、通知和读回均与发送字节匹配，且正常断开。
+独立模拟器提供 `BLE2WiFi Echo` 外设，服务为 `FFF0`，特征为 `FFF1`，可运行 [Android Echo 测试](android/README.md)。
 
 - [Electron Mock 规则与示例](electron/README.md#mock-规则)：可按文本、JSON 字段或 Hex 匹配写入并返回指定数据。
 - [iOS Demo 与 CocoaPods 接入](ios/README.md)

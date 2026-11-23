@@ -6,6 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
   <title>BLE2WiFi · 联调台</title>
   <link rel="stylesheet" href="styles.css">
+  <script defer src="mock-directory.js"></script>
   <script defer src="mock.js"></script>
   <script defer src="history.js"></script>
   <script defer src="app.js"></script>
@@ -26,7 +27,7 @@
       <form id="listener-form" class="listener-form">
         <label class="field interface">网络接口<select id="host"></select></label>
         <label class="field port">端口<input id="port" type="number" min="1024" max="65535" value="8765" required></label>
-        <button class="primary" id="start" type="submit"><img class="icon" src="../node_modules/lucide-static/icons/play.svg" alt="">启动监听</button>
+        <button class="primary" id="start" type="submit" disabled><img class="icon" src="../node_modules/lucide-static/icons/play.svg" alt="">启动监听</button>
         <button id="stop" type="button" hidden><img class="icon" src="../node_modules/lucide-static/icons/square.svg" alt="">停止监听</button>
         <div class="field endpoint">WebSocket 地址<div class="input-group"><output id="endpoint">ws://127.0.0.1:8765/ble</output><button data-copy="endpoint" type="button" class="icon-btn" title="复制地址" aria-label="复制地址" disabled><img class="icon" src="../node_modules/lucide-static/icons/copy.svg" alt=""></button></div></div>
         <div id="token-field" class="field token" hidden>Bearer Token<div class="input-group"><output>••••••••••••</output><button data-copy="token" type="button" class="icon-btn" title="复制 Token" aria-label="复制 Token"><img class="icon" src="../node_modules/lucide-static/icons/copy.svg" alt=""></button></div></div>
@@ -60,7 +61,15 @@
       <aside class="inspector">
         <section class="panel" aria-labelledby="fixture-heading">
           <div class="panel-header"><h2 id="fixture-heading"><img class="icon" src="../node_modules/lucide-static/icons/bluetooth.svg" alt="">模拟外设</h2><span class="tag">BLE</span></div>
-          <div class="panel-body fixture"><strong>BLE2WiFi Echo</strong><span class="muted mono">02:00:00:00:00:01 <span>·</span> −42 dBm</span><dl><div><dt>服务</dt><dd>FFF0</dd></div><div><dt>特征</dt><dd>FFF1</dd></div></dl><label class="echo"><span>未命中时自动回显</span><input type="checkbox" id="echo" checked></label><button id="open-mock" type="button"><img class="icon" src="../node_modules/lucide-static/icons/list-checks.svg" alt="">Mock 规则<span id="mock-status" class="tag">未启用</span></button></div>
+          <div class="panel-body fixture">
+            <dl><div><dt>服务</dt><dd>FFF0</dd></div><div><dt>写入 / 通知</dt><dd>FFF2 / FFF1</dd></div></dl>
+            <label class="field">蓝牙名称<input id="vci-name" form="listener-form" maxlength="64" value="BLE2WiFi VCI" required></label>
+            <label class="field">MAC 地址<input id="vci-address" class="mono" form="listener-form" maxlength="17" pattern="([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}" title="XX:XX:XX:XX:XX:XX" value="02:00:00:00:00:01" spellcheck="false" required></label>
+            <label class="field">VCI 回放来源<select id="vci-source"></select></label>
+            <button id="pick-vci" type="button"><img class="icon" src="../node_modules/lucide-static/icons/file-up.svg" alt="">打开 VCI 日志文件</button>
+            <input id="vci-file" type="file" hidden>
+            <output id="vci-summary" aria-live="polite" hidden></output>
+          </div>
         </section>
         <section class="panel" aria-labelledby="sessions-heading">
           <div class="panel-header"><h2 id="sessions-heading"><img class="icon" src="../node_modules/lucide-static/icons/smartphone.svg" alt="">客户端会话</h2><span id="online" class="tag">0 在线</span></div>
@@ -102,21 +111,25 @@
               <button id="mock-group-up" class="icon-btn" type="button" title="上移分组" aria-label="上移分组"><img class="icon" src="../node_modules/lucide-static/icons/arrow-up.svg" alt=""></button>
               <button id="mock-group-down" class="icon-btn" type="button" title="下移分组" aria-label="下移分组"><img class="icon" src="../node_modules/lucide-static/icons/arrow-down.svg" alt=""></button>
               <button id="mock-remove-group" type="button">删除分组</button>
+              <button id="mock-add-child" type="button"><img class="icon" src="../node_modules/lucide-static/icons/folder-plus.svg" alt="">添加子分组</button>
               <button id="mock-import-tooling" type="button">导入工装 TXT</button>
               <button id="mock-import-directory" type="button">导入工装目录</button>
+              <button id="mock-import-vci" type="button"><img class="icon" src="../node_modules/lucide-static/icons/file-up.svg" alt="">导入 VCI 日志</button>
               <input id="mock-tooling-files" type="file" accept=".txt,.ini" multiple hidden>
               <input id="mock-tooling-directory" type="file" webkitdirectory hidden>
+              <input id="mock-vci-files" type="file" multiple hidden>
               <button id="mock-add" type="button">添加 Mock 文本</button>
             </div>
           </header>
           <div class="panel-body rule-fields">
             <label class="field rule-name">分组名称<input id="mock-group-name" maxlength="64"></label>
-            <p class="muted rule-name" id="mock-tooling-current" hidden></p>
-            <div class="rule-section">
+            <div class="toolbar rule-name" id="mock-group-inheritance" hidden><p class="muted" id="mock-group-path"></p><button id="mock-root-settings" type="button">一级分组规则</button></div>
+            <p class="muted rule-name" id="mock-tooling-current" data-mock-root-only hidden></p>
+            <div class="rule-section" data-mock-root-only>
               <label class="field">匹配方式<select id="mock-match-type"><option value="text">UTF-8 文本</option><option value="json">JSON 字段</option><option value="hex">Hex 字节</option></select></label>
               <p class="muted" id="mock-group-match-hint"></p>
             </div>
-            <div class="rule-section">
+            <div class="rule-section" data-mock-root-only>
               <div id="mock-group-response-types"></div>
               <button id="mock-add-response-type" type="button">添加响应格式</button>
               <p class="muted">更多响应沿用最后一种格式。</p>
@@ -159,7 +172,7 @@
           </header>
           <div class="panel-body mock-file-fields">
             <p class="muted" id="mock-tooling-status"></p>
-            <label class="field">完整工装文本<textarea id="mock-tooling-text" rows="14" wrap="off" spellcheck="false" readonly></textarea></label>
+            <label class="field"><span id="mock-file-label">完整工装文本</span><textarea id="mock-tooling-text" rows="14" wrap="off" spellcheck="false" readonly></textarea></label>
           </div>
         </section>
         <p class="panel empty" id="mock-editor-empty">暂无 Mock 分组</p>
@@ -177,21 +190,42 @@
   </main>
   <main id="page-history" class="workspace-grid" hidden>
     <aside class="catalog" aria-labelledby="history-heading">
-      <header class="catalog-heading"><h2 id="history-heading">请求历史</h2><button id="history-clear" class="icon-btn" type="button" title="清空请求历史" aria-label="清空请求历史" disabled><img class="icon" src="../node_modules/lucide-static/icons/trash-2.svg" alt=""></button></header>
-      <label class="search"><img class="icon" src="../node_modules/lucide-static/icons/search.svg" alt=""><input id="history-search" type="search" aria-label="搜索历史" placeholder="搜索载荷、规则或会话"></label>
-      <div class="history-filter"><div class="field"><label for="history-operation">操作</label><select id="history-operation"><option value="">全部操作</option></select></div><span id="history-count" class="tag"></span></div>
+      <header class="catalog-heading">
+        <h2 id="history-heading">请求历史</h2>
+        <span id="history-count" class="tag"></span>
+        <button id="history-clear" class="icon-btn" type="button" title="清空请求历史" aria-label="清空请求历史" disabled><img class="icon" src="../node_modules/lucide-static/icons/trash-2.svg" alt=""></button>
+      </header>
+      <label class="search"><img class="icon" src="../node_modules/lucide-static/icons/search.svg" alt=""><input id="history-search" type="search" aria-label="搜索历史" placeholder="搜索文本名、载荷或会话"></label>
       <ul id="history-entries" class="entry-list" aria-label="历史记录"></ul>
-      <p id="history-empty" class="catalog-empty">暂无蓝牙交互记录</p>
+      <p id="history-empty" class="catalog-empty">暂无监听记录</p>
       <button id="history-more" type="button" class="history-more" hidden>加载更多</button>
-      <p class="catalog-footer muted">本机保留最近 1,000 条交互</p>
+      <p class="catalog-footer muted">本机保留最近 1,000 条记录</p>
     </aside>
     <section class="editor" aria-labelledby="history-detail-heading">
-      <header class="editor-heading"><div><h2 id="history-detail-heading">交互详情</h2><p id="history-time" class="muted"></p></div><span id="history-status" class="tag" hidden></span></header>
+      <header class="editor-heading"><div><h2 id="history-detail-heading">记录详情</h2><p id="history-time" class="muted"></p></div><span id="history-status" class="tag" hidden></span></header>
       <p id="history-warning" class="feedback error editor-feedback" role="status" hidden></p>
+      <div id="history-frame-toolbar" class="history-frame-toolbar" hidden>
+        <div class="toolbar history-find">
+          <label class="search"><img class="icon" src="../node_modules/lucide-static/icons/search.svg" alt=""><input id="history-frame-search" type="search" aria-label="在本条记录中搜索" placeholder="在本条记录中搜索" maxlength="2048"></label>
+          <span id="history-frame-match-count" class="muted" role="status"></span>
+          <button id="history-previous-match" type="button" title="上一个匹配（Shift+Enter）" disabled>上一个</button>
+          <button id="history-next-match" type="button" title="下一个匹配（Enter）" disabled>下一个</button>
+        </div>
+        <div class="toolbar history-view-controls">
+          <div class="toolbar" role="group" aria-label="消息显示方式">
+            <button type="button" data-history-format="content" aria-pressed="true">消息内容</button>
+            <button type="button" data-history-format="hex" aria-pressed="false">Hex</button>
+            <button type="button" data-history-format="json" aria-pressed="false">原始 JSON</button>
+          </div>
+          <div id="history-frame-pages" class="toolbar" role="group" aria-label="消息分页" hidden>
+            <button id="history-previous-page" type="button">上一页</button><span id="history-frame-page" class="muted"></span><button id="history-next-page" type="button">下一页</button>
+          </div>
+        </div>
+      </div>
       <div class="editor-body">
-        <p id="history-placeholder" class="panel empty">选择一条记录查看请求、响应与通知。</p>
+        <p id="history-placeholder" class="panel empty">选择一条记录查看消息。</p>
         <dl id="history-meta" class="history-meta panel" hidden></dl>
-        <ol id="history-frames" class="history-frames" aria-label="交互帧"></ol>
+        <ol id="history-frames" class="history-frames" aria-label="消息列表"></ol>
       </div>
     </section>
   </main>
@@ -206,9 +240,24 @@
     </div>
     <div class="modal-footer"><button id="mock-json-cancel" type="button">取消</button><button id="mock-export" type="button">导出文件</button><button id="mock-json-apply" type="button" class="primary">应用到草稿</button></div>
   </dialog>
+  <div id="mock-context-menu" class="mock-context-menu" role="menu" aria-label="Mock 目录操作" hidden></div>
+  <dialog id="mock-move-dialog" class="modal confirmation" aria-labelledby="mock-move-heading">
+    <form method="dialog">
+      <div class="panel-header"><h2 id="mock-move-heading">移动到分组</h2></div>
+      <div class="panel-body"><label class="field">目标分组<select id="mock-move-destination" autofocus></select></label></div>
+      <div class="modal-footer"><button value="cancel">取消</button><button value="move" class="primary">移动</button></div>
+    </form>
+  </dialog>
+  <dialog id="mock-remove-dialog" class="modal confirmation" aria-labelledby="mock-remove-heading">
+    <form method="dialog">
+      <div class="panel-header"><h2 id="mock-remove-heading"></h2></div>
+      <p class="panel-body" id="mock-remove-summary"></p>
+      <div class="modal-footer"><button value="cancel" autofocus>取消</button><button id="mock-confirm-action" value="confirm" class="danger"></button></div>
+    </form>
+  </dialog>
   <dialog id="history-dialog" class="modal confirmation" aria-labelledby="history-clear-heading">
     <div class="panel-header"><h2 id="history-clear-heading">清空请求历史？</h2></div>
-    <p class="panel-body">这会删除本机保存的蓝牙交互记录。</p>
+    <p id="history-clear-detail" class="panel-body">这会删除本机保存的历史记录。</p>
     <div class="modal-footer"><button id="history-cancel" type="button" autofocus>取消</button><button id="history-confirm" type="button" class="danger">清空历史</button></div>
   </dialog>
 </body>

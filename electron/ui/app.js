@@ -4,6 +4,13 @@ const bridge = window.bleBridge;
 const get = (id) => document.getElementById(id);
 const host = get('host');
 const port = get('port');
+port.value = localStorage.getItem('listener-port') ?? port.value;
+const vciFile = get('vci-file');
+const vciSource = get('vci-source');
+const vciName = get('vci-name');
+const vciAddress = get('vci-address');
+vciName.value = localStorage.getItem('vci-name') ?? vciName.value;
+vciAddress.value = localStorage.getItem('vci-address') ?? vciAddress.value;
 const link = get('link');
 const rows = get('rows');
 const filters = Array.from(document.querySelectorAll('[data-filter]'));
@@ -14,6 +21,8 @@ let state;
 let filter = 'all';
 let selected;
 let pending = false;
+let restoredHost = false;
+let selectedVci = localStorage.getItem('vci-source') ?? '';
 let renderedFrames;
 const openMock = installMock({ get, bridge, element, applyState });
 const refreshHistory = installHistory({ get, bridge, element, applyState });
@@ -75,19 +84,34 @@ function render() {
   if (!state) return;
   const running = Boolean(state.endpoint);
   options(host, state.interfaces.map(({ address, name }) => [address,
-    address === '127.0.0.1' ? '本机 · 127.0.0.1' : `${name} · ${address}`]));
+    address === '127.0.0.1' ? '本机 · 127.0.0.1' : `局域网 · ${name} · ${address}`]));
+  if (!restoredHost) {
+    const savedHost = localStorage.getItem('listener-host');
+    if (state.interfaces.some(({ address }) => address === savedHost)) host.value = savedHost;
+    restoredHost = true;
+  }
   host.disabled = port.disabled = pending || running;
   get('start').hidden = running;
   get('stop').hidden = !running;
-  get('start').disabled = get('stop').disabled = pending;
+  get('stop').disabled = pending;
+  get('start').disabled = pending;
+  vciName.disabled = vciAddress.disabled = vciSource.disabled = get('pick-vci').disabled = pending || running;
+  const sources = running && state.activeVci ? [state.activeVci] : [...state.vciSources];
+  if (!running && state.externalVci) sources.push(state.externalVci);
+  const entries = sources.map(({ id, name, group }) => [id, group ? `${group} / ${name}` : `文件 · ${name}`]);
+  if (!running) entries.unshift(['', sources.length ? '选择 VCI 日志' : '暂无 VCI 日志']);
+  options(vciSource, entries);
+  const trace = state.activeVci ?? sources.find(({ id }) => id === selectedVci) ?? (sources.length === 1 ? sources[0] : null);
+  vciSource.value = trace?.id ?? '';
+  const summary = get('vci-summary');
+  summary.hidden = !trace;
+  summary.textContent = trace ? `${trace.count} 条请求` : '';
+  summary.title = trace ? `${trace.name}：忽略 ${trace.duplicates} 条相邻重复响应、${trace.unrelated} 条未配对响应` : '';
   get('status').textContent = running ? '监听中' : '未监听';
   get('status').parentElement.classList.toggle('on', running);
   get('token-field').hidden = !state.token;
   document.querySelector('[data-copy="endpoint"]').disabled = !running;
   endpointPreview();
-  get('echo').checked = state.echo;
-  get('mock-status').textContent = state.mock.enabled ? `${state.mock.count} 条已启用` : '未启用';
-  get('mock-status').classList.toggle('on', state.mock.enabled);
   get('session-total').textContent = state.sessions.length;
   get('online').textContent = `${state.sessions.length} 在线`;
   get('in-total').textContent = state.counts.in;
@@ -128,8 +152,11 @@ async function execute(action, parameters = [], success = '') {
     const response = await bridge[action](...parameters);
     state = response.state;
     showFeedback(response.error ?? success, Boolean(response.error));
+    render();
+    return !response.error;
   } catch (error) { showFeedback(error.message, true); }
   render();
+  return false;
 }
 
 async function listener(action, parameters) {
@@ -140,15 +167,47 @@ async function listener(action, parameters) {
   finally { pending = false; render(); }
 }
 
-get('listener-form').addEventListener('submit', (event) => {
+get('listener-form').addEventListener('submit', async (event) => {
   event.preventDefault();
-  listener('start', [host.value, port.valueAsNumber]);
+  if (pending || !state || state.endpoint) return;
+  if (!vciSource.value) {
+    showFeedback('请在模拟外设中选择已保存的 VCI 日志，或打开日志文件。', true);
+    vciSource.focus();
+    return;
+  }
+  const name = vciName.value.trim();
+  const address = vciAddress.value.toUpperCase();
+  selectedVci = vciSource.value;
+  await listener('start', [host.value, port.valueAsNumber, name, address, selectedVci]);
+  if (state?.endpoint) {
+    vciName.value = name;
+    vciAddress.value = address;
+    localStorage.setItem('vci-name', name);
+    localStorage.setItem('vci-address', address);
+    localStorage.setItem('vci-source', selectedVci);
+    localStorage.setItem('listener-host', host.value);
+    localStorage.setItem('listener-port', port.value);
+  }
+});
+vciSource.addEventListener('change', () => { selectedVci = vciSource.value; showFeedback(); render(); });
+get('pick-vci').addEventListener('click', () => vciFile.click());
+vciFile.addEventListener('change', async () => {
+  const [file] = vciFile.files;
+  vciFile.value = '';
+  if (!file || pending) return;
+  if (file.size > 4 * 1024 * 1024) return showFeedback('VCI 日志超过 4 MiB', true);
+  pending = true;
+  render();
+  try {
+    if (await execute('loadVciTrace', [file.name, new Uint8Array(await file.arrayBuffer())], 'VCI 日志已载入。')) selectedVci = 'external';
+  }
+  catch (error) { showFeedback(error.message, true); }
+  finally { pending = false; render(); }
 });
 get('stop').addEventListener('click', () => listener('stop'));
 host.addEventListener('change', endpointPreview);
 port.addEventListener('input', endpointPreview);
 get('clear').addEventListener('click', () => execute('clear'));
-get('echo').addEventListener('change', (event) => execute('echo', [event.target.checked]));
 link.addEventListener('change', render);
 get('notify-form').addEventListener('submit', (event) => {
   event.preventDefault();
@@ -186,10 +245,6 @@ function switchPage(page) {
 }
 
 for (const button of navigation) button.addEventListener('click', () => switchPage(button.dataset.page));
-get('open-mock').addEventListener('click', () => {
-  switchPage('mock');
-  get('mock-catalog-heading').focus();
-});
 
 bridge.subscribe(applyState);
 execute('snapshot');

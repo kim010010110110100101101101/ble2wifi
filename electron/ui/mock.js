@@ -11,7 +11,7 @@ function installMock({ get, bridge, element, applyState }) {
   const formats = { text: 'TEXT', json: 'JSON', hex: 'HEX' };
   let groups = [];
   let saved;
-  let groupIndex = 0;
+  let groupPath = [0];
   let ruleIndex = -1;
   let editing = false;
   let loading = false;
@@ -19,8 +19,11 @@ function installMock({ get, bridge, element, applyState }) {
   let previewSequence = 0;
   let ruleLimit;
   let responseLimit;
+  let groupDepthLimit;
+  let collapsed = new WeakSet();
   let format = 'text';
   let importWarning;
+  let fileEdited = false;
 
   function setFeedback(message, error = false, target = 'mock-feedback') {
     const output = get(target);
@@ -29,29 +32,44 @@ function installMock({ get, bridge, element, applyState }) {
     output.classList.toggle('error', error);
   }
 
-  const activeGroup = () => groups[groupIndex];
+  const groupAt = (path) => mockGroupAt(groups, path);
+  const activeGroup = () => groupAt(groupPath);
+  const activeRoot = () => groups[groupPath[0]];
+  const siblings = () => groupPath.length === 1 ? groups : groupAt(groupPath.slice(0, -1)).children;
   const activeRule = () => activeGroup()?.rules[ruleIndex];
   const activeTooling = () => activeGroup()?.files?.[ruleIndex - activeGroup().rules.length];
-  const countRules = () => groups.reduce((count, group) => count + group.rules.length, 0);
-  const countFiles = () => groups.reduce((count, group) => count + (group.files?.length ?? 0), 0);
+  function* walk(nodes) {
+    for (const { node } of walkMockGroups(nodes)) yield node;
+  }
+  const countRules = () => [...walk(groups)].reduce((count, group) => count + group.rules.length, 0);
+  const countFiles = () => [...walk(groups)].reduce((count, group) => count + (group.files?.length ?? 0), 0);
+  const activePathName = () => groupPath.map((_, index) => groupAt(groupPath.slice(0, index + 1)).name).join(' / ');
   const responseType = (group, index) => group.responseTypes[Math.min(index, group.responseTypes.length - 1)];
+  const draftDirty = () => Boolean(saved && (enabled.checked !== saved.enabled || JSON.stringify(groups) !== JSON.stringify(saved.groups)));
+
+  window.addEventListener('beforeunload', (event) => {
+    if (!draftDirty() && !(dialog.open && fileEdited)) return;
+    event.preventDefault();
+    event.returnValue = false;
+  });
 
   function toDraft(imported) {
     const draft = structuredClone(imported);
-    for (const group of draft) {
-      if (group.matchType === 'json') {
-        for (const rule of group.rules) rule.request = JSON.stringify(rule.request, null, 2);
-      }
+    for (const root of draft) {
+      if (root.matchType !== 'json') continue;
+      for (const group of walk([root])) for (const rule of group.rules) rule.request = JSON.stringify(rule.request, null, 2);
     }
     return draft;
   }
 
   function source() {
-    return JSON.stringify({ groups: groups.map((group) => ({ ...group, rules: group.rules.map((rule) => {
-      if (group.matchType !== 'json') return rule;
-      try { return { ...rule, request: JSON.parse(rule.request) }; }
-      catch { throw new Error(`「${group.name}」中的「${rule.name || '未命名规则'}」需要有效的 JSON 匹配内容`); }
-    }) })) });
+    function jsonRequests(group) {
+      return { ...group, children: group.children?.map(jsonRequests), rules: group.rules.map((rule) => {
+        try { return { ...rule, request: JSON.parse(rule.request) }; }
+        catch { throw new Error(`「${group.name}」中的「${rule.name || '未命名规则'}」需要有效的 JSON 匹配内容`); }
+      }) };
+    }
+    return JSON.stringify({ groups: groups.map((root) => root.matchType === 'json' ? jsonRequests(root) : root) });
   }
 
   function clearPreview() {
@@ -62,62 +80,90 @@ function installMock({ get, bridge, element, applyState }) {
   function renderList() {
     const query = get('mock-search').value.trim().toLowerCase();
     const matches = (...values) => values.some((value) => value.toLowerCase().includes(query));
-    function entry(groupPosition, rulePosition, name, className) {
-      const button = element('button', undefined, `catalog-entry ${className}`);
+    const current = groupPath.join('.');
+    function icon(name) {
+      const image = element('img', undefined, 'icon');
+      image.src = `../node_modules/lucide-static/icons/${name}.svg`;
+      image.alt = '';
+      return image;
+    }
+    function entry(path, rulePosition, name, kind) {
+      const button = element('button', undefined, `catalog-entry ${kind === 'group' ? 'group-entry' : 'rule-entry'}`);
       button.type = 'button';
-      button.dataset.group = groupPosition;
+      button.dataset.group = path.join('.');
       button.dataset.rule = rulePosition;
+      button.dataset.mockKind = kind;
+      button.draggable = kind !== 'group' && !saving && Boolean(saved);
+      button.setAttribute('aria-haspopup', 'menu');
       button.disabled = saving || !saved;
-      button.setAttribute('aria-pressed', String(groupPosition === groupIndex && rulePosition === ruleIndex));
+      button.setAttribute('aria-pressed', String(button.dataset.group === current && rulePosition === ruleIndex));
       button.append(element('span', name, 'entry-title'));
       return button;
     }
-    const items = groups.flatMap((group, groupPosition) => {
-      const groupMatches = matches(group.name, formats[group.matchType]);
-      const children = group.rules.flatMap((rule, rulePosition) => {
-        if (!groupMatches && !matches(rule.name, rule.request)) return [];
-        const child = element('li');
-        child.append(entry(groupPosition, rulePosition, rule.name || '未命名规则', 'rule-entry'));
-        return [child];
-      });
-      for (const [fileIndex, file] of (group.files ?? []).entries()) {
-        if (!groupMatches && !matches(file.name)) continue;
-        const child = element('li');
-        const button = entry(groupPosition, group.rules.length + fileIndex, file.name.split('/').at(-1), 'rule-entry');
-        button.title = file.name;
-        if (group.activeFile === file.name) button.append(element('span', '当前', 'tag'));
-        child.append(button);
-        children.push(child);
+    function groupEntry(group, path, root, ancestorMatches) {
+      const groupMatches = ancestorMatches || matches(group.name) || (group === root && matches(formats[root.matchType]));
+      const expanded = Boolean(query) || !collapsed.has(group);
+      const hasChildren = group.rules.length || group.files?.length || group.children?.length;
+      const list = element('ul', undefined, 'mock-group-rules');
+      if (expanded) {
+        const children = group.rules.flatMap((rule, rulePosition) => {
+          if (!groupMatches && !matches(rule.name, rule.request)) return [];
+          const child = element('li');
+          child.append(entry(path, rulePosition, rule.name || '未命名规则', 'rule'));
+          return [child];
+        });
+        for (const [fileIndex, file] of (group.files ?? []).entries()) {
+          if (!groupMatches && !matches(file.name)) continue;
+          const child = element('li');
+          const button = entry(path, group.rules.length + fileIndex, file.name.split('/').at(-1), 'file');
+          button.title = file.name;
+          if (file.type === 'vci') button.append(element('span', 'VCI', 'tag'));
+          else if (root.activeFile === file.name) button.append(element('span', '当前', 'tag'));
+          child.append(button);
+          children.push(child);
+        }
+        list.append(...children, ...(group.children ?? []).flatMap((child, index) => groupEntry(child, [...path, index], root, groupMatches)));
       }
-      if (!groupMatches && !children.length) return [];
-      const item = element('li', undefined, 'mock-group-entry');
-      const button = entry(groupPosition, -1, group.name || '未命名分组', 'group-entry');
-      const icon = element('img', undefined, 'icon');
-      icon.src = '../node_modules/lucide-static/icons/folder.svg';
-      icon.alt = '';
-      button.prepend(icon);
-      button.append(element('span', `${group.rules.length + (group.files?.length ?? 0)}`, 'tag'));
-      item.append(button);
-      if (children.length) {
-        const list = element('ul', undefined, 'mock-group-rules');
-        list.append(...children);
-        item.append(list);
-      }
+      if (!groupMatches && !list.children.length) return [];
+      const name = group.name || '未命名分组';
+      const item = element('li', undefined, path.length === 1 ? 'mock-group-entry' : 'mock-child-entry');
+      const row = element('div', undefined, 'mock-group-row');
+      const toggle = element('button', undefined, 'mock-group-toggle');
+      toggle.type = 'button';
+      toggle.dataset.toggleGroup = path.join('.');
+      toggle.disabled = saving || !saved || Boolean(query) || !hasChildren;
+      toggle.title = `${expanded ? '收起' : '展开'}${name}`;
+      toggle.setAttribute('aria-label', toggle.title);
+      toggle.setAttribute('aria-expanded', String(Boolean(hasChildren && expanded)));
+      if (hasChildren) toggle.append(icon('chevron-right'));
+      const button = entry(path, -1, name, 'group');
+      button.title = name;
+      button.prepend(icon(hasChildren && expanded ? 'folder-open' : 'folder'));
+      const count = [...walk([group])].reduce((sum, node) => sum + node.rules.length + (node.files?.length ?? 0), 0);
+      button.append(element('span', String(count), 'tag'));
+      row.append(toggle, button);
+      item.append(row);
+      if (list.children.length) item.append(list);
       return [item];
-    });
+    }
+    const items = groups.flatMap((root, index) => groupEntry(root, [index], root, false));
     catalog.replaceChildren(...items);
     const files = countFiles();
-    get('mock-rule-count').textContent = files ? `${countRules()} 条 · ${files} TXT` : String(countRules());
+    get('mock-rule-count').textContent = files ? `${countRules()} 条 · ${files} 个文件` : String(countRules());
     get('mock-empty').hidden = items.length > 0;
     get('mock-empty').textContent = groups.length ? '没有匹配的分组或规则' : '暂无分组';
   }
 
   function render(syncFields = true) {
     const group = activeGroup();
+    const root = activeRoot();
+    const isChild = groupPath.length > 1;
     const rule = activeRule();
     const file = activeTooling();
     const count = countRules();
-    const dirty = saved && (enabled.checked !== saved.enabled || JSON.stringify(groups) !== JSON.stringify(saved.groups));
+    const groupLimitReached = [...walk(groups)].length >= ruleLimit;
+    const hasTooling = root && [...walk([root])].some((node) => node.files?.some(({ type }) => type !== 'vci'));
+    const dirty = draftDirty();
     renderList();
     get('mock-group-editor').hidden = !group || Boolean(rule || file);
     get('mock-rule-editor').hidden = !rule;
@@ -125,36 +171,49 @@ function installMock({ get, bridge, element, applyState }) {
     get('mock-editor-empty').hidden = Boolean(group);
     if (group && !rule && !file && syncFields) {
       get('mock-group-name').value = group.name;
-      get('mock-match-type').value = group.matchType;
-      renderResponseTypes(group);
+      if (!isChild) {
+        get('mock-match-type').value = root.matchType;
+        renderResponseTypes(root);
+      }
     }
     if (rule && syncFields) {
       get('mock-name').value = rule.name;
       get('mock-match').value = rule.request;
-      renderResponses(group, rule.responses);
+      renderResponses(root, rule.responses);
     }
+    for (const field of get('mock-group-editor').querySelectorAll('[data-mock-root-only]')) field.hidden = isChild;
+    get('mock-group-heading').textContent = isChild ? '子分组设置' : '分组设置';
+    get('mock-group-inheritance').hidden = !isChild;
+    get('mock-group-path').textContent = group && isChild ? activePathName() : '';
     const current = get('mock-tooling-current');
-    current.hidden = !group?.activeFile;
-    current.textContent = group?.activeFile ? `当前工装文本 · ${group.activeFile}` : '';
+    current.hidden = isChild || !root?.activeFile;
+    current.textContent = root?.activeFile ? `当前工装文本 · ${root.activeFile}` : '';
     if (file) {
-      const isActive = group.activeFile === file.name;
+      const isVci = file.type === 'vci';
+      const isActive = root.activeFile === file.name;
       get('mock-tooling-name').textContent = file.name;
-      get('mock-tooling-status').textContent = isActive ? '当前用于回包的工装文本。' : '设为当前文本并保存后，此文件用于回包。';
+      get('mock-file-label').textContent = isVci ? 'VCI 日志' : '完整工装文本';
+      get('mock-tooling-status').textContent = isVci ? '' :
+        isActive ? '当前用于回包的工装文本。' : '设为当前文本并保存后，此文件用于回包。';
+      get('mock-tooling-status').hidden = isVci;
       if (syncFields) get('mock-tooling-text').value = file.text;
     } else if (syncFields) get('mock-tooling-text').value = '';
-    if (group) get('mock-group-match-hint').textContent = hints[group.matchType];
-    if (rule) get('match-hint').textContent = `${group.name} · ${hints[group.matchType]}`;
+    if (group) get('mock-group-match-hint').textContent = hints[root.matchType];
+    if (rule) get('match-hint').textContent = `${activePathName()} · ${hints[root.matchType]}`;
     renderEditMode();
-    get('mock-save-state').textContent = dirty ? '有未保存的更改。' : '按分组及组内顺序匹配，首条命中生效。';
-    for (const control of get('page-mock').querySelectorAll('button, input, textarea, select')) control.disabled = saving || !saved;
-    get('mock-add-group').disabled ||= groups.length >= ruleLimit;
+    get('mock-save-state').textContent = dirty ? '有未保存的更改。' : '按目录顺序匹配，首条命中生效。';
+    for (const control of get('page-mock').querySelectorAll('button:not([data-toggle-group]), input, textarea, select')) control.disabled = saving || !saved;
+    get('mock-add-group').disabled ||= groupLimitReached;
+    get('mock-add-child').disabled ||= !group || groupLimitReached || groupPath.length >= groupDepthLimit;
+    get('mock-add-child').title = groupPath.length >= groupDepthLimit ? `最多 ${groupDepthLimit} 级分组` : '';
     get('mock-add').disabled ||= count >= ruleLimit;
-    get('mock-group-up').disabled ||= groupIndex <= 0;
-    get('mock-group-down').disabled ||= groupIndex >= groups.length - 1;
-    get('mock-match-type').disabled ||= Boolean(group?.files?.length);
-    for (const select of get('mock-group-response-types').querySelectorAll('select')) select.disabled ||= Boolean(group?.files?.length);
-    get('mock-use-tooling').disabled ||= !file || group.activeFile === file.name;
-    get('mock-add-response-type').disabled ||= !group || group.responseTypes.length >= responseLimit;
+    get('mock-group-up').disabled ||= !group || groupPath.at(-1) <= 0;
+    get('mock-group-down').disabled ||= !group || groupPath.at(-1) >= siblings().length - 1;
+    get('mock-match-type').disabled ||= isChild || Boolean(hasTooling);
+    for (const select of get('mock-group-response-types').querySelectorAll('select')) select.disabled ||= isChild || Boolean(hasTooling);
+    get('mock-use-tooling').hidden = file?.type === 'vci';
+    get('mock-use-tooling').disabled ||= !file || file.type === 'vci' || root.activeFile === file.name;
+    get('mock-add-response-type').disabled ||= !root || isChild || Boolean(hasTooling) || root.responseTypes.length >= responseLimit;
     get('mock-add-response').disabled ||= !rule || rule.responses.length >= responseLimit;
     for (const button of get('page-mock').querySelectorAll('button[data-boundary=true]')) button.disabled = true;
     get('mock-up').disabled ||= !rule || ruleIndex <= 0;
@@ -211,8 +270,8 @@ function installMock({ get, bridge, element, applyState }) {
         const next = index + offset;
         button.dataset.boundary = String(offset ? next < 0 || next >= responses.length : responses.length === 1);
         button.addEventListener('click', () => {
-          responses.splice(index, 1);
-          if (offset) responses.splice(next, 0, response);
+          const [value] = responses.splice(index, 1);
+          if (offset) responses.splice(next, 0, value);
           changed();
         });
         actions.append(button);
@@ -237,16 +296,87 @@ function installMock({ get, bridge, element, applyState }) {
     render(syncFields);
   }
 
-  catalog.addEventListener('click', (event) => {
-    const button = event.target.closest('button[data-group]');
-    if (!button) return;
-    const nextGroup = Number(button.dataset.group);
-    const nextRule = Number(button.dataset.rule);
-    if (nextGroup !== groupIndex || nextRule !== ruleIndex) editing = false;
-    groupIndex = nextGroup;
-    ruleIndex = nextRule;
+  function selectEntry({ path, index }) {
+    if (path.join('.') !== groupPath.join('.') || index !== ruleIndex) editing = false;
+    groupPath = path;
+    ruleIndex = index;
     render();
-    catalog.querySelector(`[data-group="${groupIndex}"][data-rule="${ruleIndex}"]`)?.focus();
+    catalog.querySelector(`[data-group="${groupPath.join('.')}"][data-rule="${ruleIndex}"]`)?.focus();
+  }
+
+  function moveEntry(from, to) {
+    try {
+      const moved = moveMockText(groups, from, to);
+      if (!moved) return;
+      groupPath = moved.path;
+      ruleIndex = moved.index;
+      editing = false;
+      for (let depth = 1; depth <= groupPath.length; depth++) collapsed.delete(groupAt(groupPath.slice(0, depth)));
+      get('mock-search').value = '';
+      changed();
+      catalog.querySelector(`[data-group="${groupPath.join('.')}"][data-rule="${ruleIndex}"]`)?.focus();
+      setFeedback(`已将「${moved.name}」移动到「${activePathName()}」。`);
+    } catch (error) { setFeedback(error.message, true); }
+  }
+
+  const moveDialog = get('mock-move-dialog');
+  const moveDestination = get('mock-move-destination');
+  let pendingMove;
+  function openMove(from) {
+    const options = [...walkMockGroups(groups)].filter(({ path }) => path.join('.') !== from.path.join('.'));
+    moveDestination.replaceChildren(...options.map(({ path }) => new Option(
+      path.map((_, index) => groupAt(path.slice(0, index + 1)).name).join(' / '), path.join('.'))));
+    if (!options.length) return;
+    pendingMove = from;
+    moveDialog.returnValue = '';
+    moveDialog.showModal();
+  }
+  moveDialog.addEventListener('close', () => {
+    if (moveDialog.returnValue === 'move' && pendingMove) {
+      moveEntry(pendingMove, { path: moveDestination.value.split('.').map(Number), index: -1 });
+    }
+    pendingMove = undefined;
+  });
+
+  const canInteract = () => Boolean(saved) && !saving;
+  installMockDrag(catalog, canInteract, moveEntry);
+  installMockContextMenu(catalog, get('mock-context-menu'), canInteract, (entry) => {
+    const run = (id) => () => {
+      selectEntry(entry);
+      get(id).click();
+    };
+    if (entry.index < 0) {
+      const nodeCount = [...walk(groups)].length;
+      return [
+        ['添加子分组', 'folder-plus', run('mock-add-child'), entry.path.length >= groupDepthLimit || nodeCount >= ruleLimit],
+        ['添加 Mock 文本', 'file-plus', run('mock-add'), countRules() >= ruleLimit],
+        ['导入工装 TXT', 'file-up', run('mock-import-tooling')],
+        ['导入 VCI 日志', 'file-up', run('mock-import-vci')],
+        ['重命名', 'pencil', () => { selectEntry(entry); get('mock-group-name').select(); }],
+        ['删除分组', 'trash-2', run('mock-remove-group')],
+      ];
+    }
+    const isFile = entry.index >= groupAt(entry.path).rules.length;
+    return [
+      ['修改', 'pencil', () => { selectEntry(entry); if (!editing) get(isFile ? 'mock-edit-tooling' : 'mock-edit-rule').click(); }],
+      ['移动到…', 'folder-input', () => { selectEntry(entry); openMove(entry); }, ![...walkMockGroups(groups)].some(({ path }) => path.join('.') !== entry.path.join('.'))],
+      ['删除文本', 'trash-2', run(isFile ? 'mock-remove-tooling' : 'mock-remove')],
+    ];
+  });
+
+  catalog.addEventListener('click', (event) => {
+    const toggle = event.target.closest('button[data-toggle-group]');
+    if (toggle) {
+      const key = toggle.dataset.toggleGroup;
+      const group = groupAt(key.split('.').map(Number));
+      if (collapsed.has(group)) collapsed.delete(group);
+      else collapsed.add(group);
+      renderList();
+      catalog.querySelector(`[data-toggle-group="${key}"]`)?.focus();
+      return;
+    }
+    const button = event.target.closest('button[data-group]');
+    if (button) selectEntry(parseMockEntry(button));
   });
   get('mock-search').addEventListener('input', renderList);
   for (const [id, field] of [['mock-edit-rule', 'mock-name'], ['mock-edit-tooling', 'mock-tooling-text']]) {
@@ -256,7 +386,7 @@ function installMock({ get, bridge, element, applyState }) {
       if (editing) get(field).focus();
     });
   }
-  for (const [id, target, key] of [['mock-group-name', activeGroup, 'name'], ['mock-match-type', activeGroup, 'matchType'],
+  for (const [id, target, key] of [['mock-group-name', activeGroup, 'name'], ['mock-match-type', activeRoot, 'matchType'],
     ['mock-name', activeRule, 'name'], ['mock-match', activeRule, 'request'], ['mock-tooling-text', activeTooling, 'text']]) {
     get(id).addEventListener('input', (event) => {
       target()[key] = event.target.value;
@@ -266,43 +396,66 @@ function installMock({ get, bridge, element, applyState }) {
   enabled.addEventListener('change', () => changed(false));
   get('mock-add-group').addEventListener('click', () => {
     groups.push({ name: '新建分组', matchType: 'text', responseTypes: ['text'], rules: [] });
-    groupIndex = groups.length - 1;
+    groupPath = [groups.length - 1];
     ruleIndex = -1;
     editing = false;
     get('mock-search').value = '';
     changed();
     get('mock-group-name').select();
   });
-  async function importTooling(input, directory) {
+  get('mock-add-child').addEventListener('click', () => {
+    const group = activeGroup();
+    group.children ??= [];
+    group.children.push({ name: '新建子分组', rules: [] });
+    collapsed.delete(group);
+    groupPath = [...groupPath, group.children.length - 1];
+    ruleIndex = -1;
+    editing = false;
+    get('mock-search').value = '';
+    changed();
+    get('mock-group-name').select();
+  });
+  async function importFiles(input, kind) {
     const selected = [...input.files];
     input.value = '';
     if (!selected.length) return;
+    const directory = kind === 'directory';
+    const isVci = kind === 'vci';
+    const label = isVci ? 'VCI 日志' : '工装文本';
     const files = directory ? selected.filter(({ name }) => /\.txt$/i.test(name)) : selected;
     saving = true;
     clearPreview();
-    setFeedback('正在读取工装文本…');
+    setFeedback(`正在读取${label}…`);
     render(false);
     try {
       if (!files.length) throw new Error('所选目录没有 .txt 文件');
-      if (files.length > 32) throw new Error('一次最多选择 32 个工装文件');
-      if (files.reduce((total, file) => total + file.size, 0) > 4 * 1024 * 1024) throw new Error('所选工装文件合计超过 4 MiB');
+      if (files.length > 32) throw new Error('一次最多选择 32 个文件');
+      if (files.reduce((total, file) => total + file.size, 0) > 4 * 1024 * 1024) throw new Error('所选文件合计超过 4 MiB');
       const inputs = await Promise.all(files.map(async (file) => ({
         name: directory ? file.webkitRelativePath.split('/').slice(1).join('/') || file.name : file.name,
         data: new Uint8Array(await file.arrayBuffer()),
       })));
-      const { value, error } = await bridge.importToolingGroup(activeGroup(), inputs);
+      const importGroup = isVci ? bridge.importVciGroup : bridge.importToolingGroup;
+      const { value, error } = await importGroup(activeRoot(), inputs, groupPath.slice(1));
       if (error) throw new Error(error);
-      groups[groupIndex] = value.group;
+      const root = activeRoot();
+      const destination = groupPath.slice(1).reduce((node, index) => node.children[index], value.group);
+      activeGroup().files = destination.files;
+      root.matchType = value.group.matchType;
+      root.responseTypes = value.group.responseTypes;
+      if (value.group.activeFile !== undefined) root.activeFile = value.group.activeFile;
+      if (isVci && value.added) ruleIndex = activeGroup().rules.length + destination.files.length - value.added;
+      collapsed.delete(activeGroup());
       get('mock-search').value = '';
-      setFeedback(value.added ? `已向「${value.group.name}」添加 ${value.added} 个完整工装文本。` : '所选文本已在分组中。');
+      setFeedback(value.added ? `已添加 ${value.added} 个${label}，保存后生效。` : '所选文本已在一级分组或其子分组中。');
     } catch (error) { setFeedback(error.message, true); }
     finally { saving = false; render(); }
   }
-  for (const [button, field, directory] of [['mock-import-tooling', 'mock-tooling-files', false],
-    ['mock-import-directory', 'mock-tooling-directory', true]]) {
+  for (const [button, field, kind] of [['mock-import-tooling', 'mock-tooling-files', 'tooling'],
+    ['mock-import-directory', 'mock-tooling-directory', 'directory'], ['mock-import-vci', 'mock-vci-files', 'vci']]) {
     const input = get(field);
     get(button).addEventListener('click', () => input.click());
-    input.addEventListener('change', () => importTooling(input, directory));
+    input.addEventListener('change', () => importFiles(input, kind));
   }
   for (const id of ['mock-edit-group', 'mock-tooling-group']) get(id).addEventListener('click', () => {
     ruleIndex = -1;
@@ -310,25 +463,19 @@ function installMock({ get, bridge, element, applyState }) {
     render();
     get('mock-group-name').focus();
   });
-  get('mock-use-tooling').addEventListener('click', () => {
-    activeGroup().activeFile = activeTooling().name;
-    changed(false);
+  get('mock-root-settings').addEventListener('click', () => {
+    groupPath = [groupPath[0]];
+    render();
+    get('mock-match-type').focus();
   });
-  get('mock-remove-tooling').addEventListener('click', () => {
-    const group = activeGroup();
-    const file = activeTooling();
-    group.files = group.files.filter(({ name }) => name !== file.name);
-    if (!group.files.length) {
-      delete group.files;
-      delete group.activeFile;
-    } else if (group.activeFile === file.name) group.activeFile = group.files[0].name;
-    ruleIndex = -1;
-    editing = false;
-    changed();
+  get('mock-use-tooling').addEventListener('click', () => {
+    activeRoot().activeFile = activeTooling().name;
+    changed(false);
   });
   get('mock-add').addEventListener('click', () => {
     const group = activeGroup();
-    group.rules.push({ name: '', request: group.matchType === 'json' ? '{}' : '', responses: [''] });
+    group.rules.push({ name: '', request: activeRoot().matchType === 'json' ? '{}' : '', responses: [''] });
+    collapsed.delete(group);
     ruleIndex = group.rules.length - 1;
     editing = true;
     get('mock-search').value = '';
@@ -347,16 +494,63 @@ function installMock({ get, bridge, element, applyState }) {
     get('mock-responses').querySelector('.mock-response:last-child textarea').focus();
   });
   for (const [id, step] of [['mock-group-up', -1], ['mock-group-down', 1]]) get(id).addEventListener('click', () => {
-    const next = groupIndex + step;
-    const [group] = groups.splice(groupIndex, 1);
-    groups.splice(next, 0, group);
-    groupIndex = next;
+    const peers = siblings();
+    const index = groupPath.at(-1);
+    const next = index + step;
+    const [group] = peers.splice(index, 1);
+    peers.splice(next, 0, group);
+    groupPath[groupPath.length - 1] = next;
     changed();
   });
+  function updateActiveFile(root) {
+    const files = [...walk([root])].flatMap((node) => node.files?.filter(({ type }) => type !== 'vci') ?? []);
+    if (!files.length) delete root.activeFile;
+    else if (!files.some(({ name }) => name === root.activeFile)) root.activeFile = files[0].name;
+  }
+
+  const removeDialog = get('mock-remove-dialog');
+  let pendingAction;
+  function confirmDraftAction(heading, summary, label, action) {
+    get('mock-remove-heading').textContent = heading;
+    get('mock-remove-summary').textContent = summary;
+    get('mock-confirm-action').textContent = label;
+    pendingAction = action;
+    removeDialog.returnValue = '';
+    removeDialog.showModal();
+  }
+  removeDialog.addEventListener('close', () => {
+    const action = pendingAction;
+    pendingAction = undefined;
+    if (removeDialog.returnValue === 'confirm') action?.();
+  });
+  function confirmRemoval(heading, summary, remove) {
+    confirmDraftAction(heading, summary, '删除', () => {
+      remove();
+      editing = false;
+      changed();
+    });
+  }
   get('mock-remove-group').addEventListener('click', () => {
-    groups.splice(groupIndex, 1);
-    groupIndex = Math.max(0, Math.min(groupIndex, groups.length - 1));
-    changed();
+    confirmRemoval('删除分组？', `将删除「${activePathName()}」及其所有子分组、规则和文件。`, () => {
+      const index = groupPath.at(-1);
+      siblings().splice(index, 1);
+      if (groupPath.length > 1) {
+        groupPath.pop();
+        if (!activeGroup().children.length) delete activeGroup().children;
+        updateActiveFile(activeRoot());
+      } else groupPath = [Math.max(0, Math.min(index, groups.length - 1))];
+      ruleIndex = -1;
+    });
+  });
+  get('mock-remove-tooling').addEventListener('click', () => {
+    const group = activeGroup();
+    const file = activeTooling();
+    confirmRemoval('删除文本？', `将从「${activePathName()}」移除「${file.name}」。`, () => {
+      group.files = group.files.filter((item) => item !== file);
+      if (!group.files.length) delete group.files;
+      updateActiveFile(activeRoot());
+      ruleIndex = -1;
+    });
   });
   for (const [id, step] of [['mock-up', -1], ['mock-down', 1]]) get(id).addEventListener('click', () => {
     const { rules } = activeGroup();
@@ -368,20 +562,25 @@ function installMock({ get, bridge, element, applyState }) {
   });
   get('mock-remove').addEventListener('click', () => {
     const { rules } = activeGroup();
-    rules.splice(ruleIndex, 1);
-    ruleIndex = Math.min(ruleIndex, rules.length - 1);
-    editing = false;
-    changed();
+    const name = activeRule().name || '未命名规则';
+    confirmRemoval('删除文本？', `将从「${activePathName()}」移除「${name}」。`, () => {
+      rules.splice(ruleIndex, 1);
+      ruleIndex = Math.min(ruleIndex, rules.length - 1);
+    });
   });
-  get('mock-revert').addEventListener('click', () => {
+  function revertDraft() {
     const fileName = activeTooling()?.name;
     groups = structuredClone(saved.groups);
     enabled.checked = saved.enabled;
-    groupIndex = Math.min(groupIndex, Math.max(0, groups.length - 1));
+    groupPath[0] = Math.min(groupPath[0], Math.max(0, groups.length - 1));
+    while (groupPath.length > 1 && !activeGroup()) groupPath.pop();
     const fileIndex = activeGroup()?.files?.findIndex(({ name }) => name === fileName) ?? -1;
     ruleIndex = fileIndex < 0 ? -1 : activeGroup().rules.length + fileIndex;
     editing = false;
     changed();
+  }
+  get('mock-revert').addEventListener('click', () => {
+    confirmDraftAction('撤销未保存的更改？', '这会丢弃全部未保存的 Mock 更改，恢复到上次保存的配置。', '撤销更改', revertDraft);
   });
   const fileFeedback = (message, error) => setFeedback(message, error, 'mock-json-feedback');
 
@@ -413,8 +612,9 @@ function installMock({ get, bridge, element, applyState }) {
   get('mock-json').addEventListener('click', () => {
     fileSource.value = '';
     importWarning = undefined;
+    fileEdited = false;
     fileFeedback();
-    showFormat(countFiles() ? 'json' : 'text');
+    showFormat(countFiles() || groups.some(({ children }) => children?.length) ? 'json' : 'text');
     dialog.showModal();
     fileAction(async () => { fileSource.value = await exportSource(format, source()); });
   });
@@ -435,7 +635,7 @@ function installMock({ get, bridge, element, applyState }) {
     const [file] = fileInput.files;
     fileInput.value = '';
     if (!file) return;
-    fileAction(async () => {
+    const load = () => fileAction(async () => {
       const inputFormat = /\.json$/i.test(file.name) ? 'json' : 'text';
       if (file.size > (inputFormat === 'json' ? 16 : 4) * 1024 * 1024) throw new Error('规则文件超过大小限制');
       const { groups: imported, format: next, warning } = await importSource(inputFormat, new Uint8Array(await file.arrayBuffer()), file.name);
@@ -443,22 +643,40 @@ function installMock({ get, bridge, element, applyState }) {
       showFormat(next);
       fileSource.value = text;
       importWarning = warning;
+      fileEdited = false;
       fileFeedback(warning ?? `已读取 ${imported.length} 个分组。`);
     });
+    if (fileEdited) {
+      confirmDraftAction('打开新的规则文件？', '打开新文件会替换编辑区中尚未应用的内容。', '打开文件', load);
+    } else load();
   });
-  fileSource.addEventListener('input', () => { importWarning = undefined; fileFeedback(); });
-  get('mock-json-cancel').addEventListener('click', () => dialog.close());
-  dialog.addEventListener('cancel', (event) => { if (fileSource.disabled) event.preventDefault(); });
+  fileSource.addEventListener('input', () => { importWarning = undefined; fileEdited = true; fileFeedback(); });
+  function closeRuleFile() {
+    if (fileSource.disabled) return;
+    if (fileEdited) {
+      confirmDraftAction('关闭规则文件？', '规则文件编辑区的改动尚未应用到草稿。', '放弃改动', () => dialog.close());
+    } else dialog.close();
+  }
+  get('mock-json-cancel').addEventListener('click', closeRuleFile);
+  dialog.addEventListener('cancel', (event) => { event.preventDefault(); closeRuleFile(); });
   get('mock-json-apply').addEventListener('click', () => fileAction(async () => {
     const { groups: imported, warning } = await importSource(format, fileSource.value);
-    groups = toDraft(imported);
-    groupIndex = 0;
-    ruleIndex = -1;
-    editing = false;
-    get('mock-search').value = '';
-    changed();
-    setFeedback(warning ?? importWarning ?? `已载入 ${groups.length} 个分组、${countRules()} 条规则和 ${countFiles()} 个工装文本到草稿。`);
-    dialog.close();
+    const draft = toDraft(imported);
+    const apply = () => {
+      groups = draft;
+      groupPath = [0];
+      collapsed = new WeakSet();
+      ruleIndex = -1;
+      editing = false;
+      get('mock-search').value = '';
+      changed();
+      setFeedback(warning ?? importWarning ?? `已载入 ${groups.length} 个分组、${countRules()} 条规则和 ${countFiles()} 个文件到草稿。`);
+      dialog.close();
+    };
+    if ((groups.length || draftDirty()) && JSON.stringify(draft) !== JSON.stringify(groups)) {
+      const summary = draftDirty() ? '导入将替换整个 Mock 草稿，现有未保存的更改会丢失。' : '导入将替换草稿中的全部分组。保存前可撤销。';
+      confirmDraftAction('替换 Mock 草稿？', summary, '替换草稿', apply);
+    } else apply();
   }));
   get('mock-export').addEventListener('click', () => fileAction(async () => {
     const { value, error } = await bridge.saveMockFile(format, fileSource.value);
@@ -510,6 +728,7 @@ function installMock({ get, bridge, element, applyState }) {
       groups = toDraft(value.groups);
       ruleLimit = value.ruleLimit;
       responseLimit = value.responseLimit;
+      groupDepthLimit = value.groupDepthLimit;
       enabled.checked = value.enabled;
       saved = { groups: structuredClone(groups), enabled: enabled.checked };
       setFeedback(value.warning, Boolean(value.warning));

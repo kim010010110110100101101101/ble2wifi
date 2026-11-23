@@ -5,12 +5,11 @@ import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, clipboard, dialog, ipcMain } from 'electron';
 import { createBridge } from './bridge.mjs';
 import { openHistoryFile } from './history.mjs';
-import { importMock, exportMock, importToolingGroup } from './mock-text.mjs';
+import { importMock, exportMock, importToolingGroup, importVciGroup } from './mock-text.mjs';
 
 const page = new URL('./ui/index.html', import.meta.url);
 let window;
 let update;
-let quitting = false;
 let draining = false;
 let mockWarning;
 let historyWarning;
@@ -55,15 +54,22 @@ function createWindow() {
   });
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event) => event.preventDefault());
+  window.webContents.on('will-prevent-unload', (event) => {
+    const choice = dialog.showMessageBoxSync(window, {
+      type: 'warning', buttons: ['继续编辑', '放弃更改'], defaultId: 0, cancelId: 0,
+      message: 'Mock 有未保存的更改', detail: '关闭窗口会丢弃尚未保存的 Mock 更改。',
+    });
+    if (choice === 1) event.preventDefault();
+  });
   window.on('closed', () => { window = undefined; });
   window.loadFile(fileURLToPath(page));
 }
 
 const actions = {
   snapshot: () => undefined,
-  start: (host, port) => bridge.start(host, port),
+  start: (host, port, name, address, sourceId) => bridge.start(host, port, 'vci', name, address, sourceId),
+  loadVciTrace: (...parameters) => bridge.loadVciTrace(...parameters),
   stop: () => bridge.stop(),
-  echo: (enabled) => bridge.setEcho(enabled),
   clear: () => bridge.clear(),
   notify: (...parameters) => bridge.notify(...parameters),
   disconnect: (...parameters) => bridge.disconnect(...parameters),
@@ -72,6 +78,7 @@ const actions = {
   previewMock: (source, type, text) => bridge.previewMock(source, type, text),
   importMock,
   importToolingGroup,
+  importVciGroup,
   exportMock,
   saveMockFile: async (format, input) => {
     const imported = importMock(format, input);
@@ -84,8 +91,16 @@ const actions = {
     await writeFile(filePath, text, 'utf8');
     return true;
   },
-  historyList: () => ({ entries: bridge.history.list(), revision: bridge.history.info().revision }),
-  historyDetail: (id) => bridge.history.detail(id),
+  historyList: (query) => ({
+    entries: bridge.history.list(typeof query === 'string' ? query.trim().toLowerCase() : ''),
+    revision: bridge.history.info().revision,
+  }),
+  historyDetail: (id, offset, limit) => bridge.history.detail(id,
+    Number.isSafeInteger(offset) && offset >= 0 ? offset : 0,
+    Number.isSafeInteger(limit) && limit > 0 ? Math.min(limit, 100) : 60),
+  historyFindFrames: (id, query, offset) => bridge.history.findFrames(id,
+    typeof query === 'string' ? query.slice(0, 2048).trim().toLowerCase() : '',
+    Number.isSafeInteger(offset) && offset >= 0 ? offset : 0),
   clearHistory: async () => {
     bridge.history.clear();
     publish();
@@ -127,13 +142,11 @@ app.whenReady().then(() => {
 });
 app.on('activate', () => { if (!window) createWindow(); });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
-app.on('before-quit', (event) => {
-  if (quitting) return;
+app.on('will-quit', (event) => {
   event.preventDefault();
   if (draining) return;
   draining = true;
-  bridge.stop().then(() => historyFile?.flush()).catch((error) => console.error(error)).finally(() => {
-    quitting = true;
-    app.quit();
+  setImmediate(() => {
+    bridge.stop().then(() => historyFile?.flush()).catch((error) => console.error(error)).finally(() => app.exit(0));
   });
 });

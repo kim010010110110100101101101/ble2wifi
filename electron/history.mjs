@@ -3,71 +3,129 @@ import { readFileSync } from 'node:fs';
 import { rename, writeFile } from 'node:fs/promises';
 
 export const historyLimit = 1000;
-const statuses = ['success', 'error', 'pending', 'incomplete', 'event'];
+const listenerStatuses = ['listening', 'stopped', 'incomplete'];
+const requestStatuses = ['success', 'error', 'pending', 'incomplete', 'event'];
+const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+
+function validEntry(entry) {
+  if (typeof entry?.id !== 'string' || !Number.isFinite(new Date(entry.timestamp).getTime()) ||
+      !Array.isArray(entry.frames) || entry.frames.some((frame) => typeof frame?.json !== 'string')) return false;
+  if (entry.type === 'listener') {
+    return typeof entry.endpoint === 'string' && listenerStatuses.includes(entry.status) &&
+      (entry.mockTextName === undefined || typeof entry.mockTextName === 'string') &&
+      (entry.endedAt === undefined || Number.isFinite(new Date(entry.endedAt).getTime()));
+  }
+  return typeof entry.sessionId === 'string' && typeof entry.action === 'string' && requestStatuses.includes(entry.status) &&
+    [entry.connectionId, entry.rule].every((value) => value === undefined || typeof value === 'string');
+}
+
+function matchesQuery(entry, query) {
+  const matches = (value) => typeof value === 'string' && value.toLowerCase().includes(query);
+  if ([entry.endpoint, entry.mockTextName, entry.action, entry.sessionId, entry.connectionId, entry.rule, entry.requestId].some(matches)) return true;
+  return entry.frames.some((frame) => {
+    if ([frame.action, frame.sessionId, frame.connectionId, frame.rule, frame.requestId].some(matches)) return true;
+    if (typeof frame.value !== 'string') return false;
+    const bytes = Buffer.from(frame.value, 'base64');
+    if (bytes.toString('hex').match(/../g)?.join(' ').includes(query)) return true;
+    try { return matches(decoder.decode(bytes)); } catch { return false; }
+  });
+}
+
+function frameMatch(frame, query, hexQuery) {
+  const includes = (value) => typeof value === 'string' && value.toLowerCase().includes(query);
+  for (const field of ['action', 'sessionId', 'requestId', 'connectionId', 'rule']) {
+    if (includes(frame[field])) return field;
+  }
+  if (typeof frame.value === 'string') {
+    const bytes = Buffer.from(frame.value, 'base64');
+    try { if (includes(decoder.decode(bytes))) return 'text'; } catch {}
+    if (hexQuery && bytes.toString('hex').includes(hexQuery)) return 'hex';
+  }
+  if (includes(frame.json)) return 'json';
+}
 
 export function createHistory() {
-  let entries = [];
+  const entries = new Map();
+  let active;
   let revision = 0;
-  const active = new Map();
+
+  function add(entry) {
+    entries.set(entry.id, entry);
+    if (entries.size > historyLimit) entries.delete(entries.keys().next().value);
+    return entry;
+  }
 
   return {
     restore(saved) {
-      if (!Array.isArray(saved) || saved.some((entry) => typeof entry?.id !== 'string' ||
-          typeof entry.sessionId !== 'string' || typeof entry.action !== 'string' ||
-          !Number.isFinite(new Date(entry.timestamp).getTime()) || !statuses.includes(entry.status) ||
-          !Array.isArray(entry.frames) || entry.frames.some((frame) => typeof frame?.json !== 'string') ||
-          [entry.connectionId, entry.rule].some((value) => value !== undefined && typeof value !== 'string'))) {
-        throw new Error('请求历史格式无效');
+      if (!Array.isArray(saved) || !saved.every(validEntry)) throw new Error('请求历史格式无效');
+      entries.clear();
+      active = undefined;
+      for (const entry of saved.slice(-historyLimit)) {
+        const unfinished = entry.status === 'pending' || entry.status === 'listening';
+        add({ ...entry, status: unfinished ? 'incomplete' : entry.status });
       }
-      entries = saved.slice(-historyLimit).map((entry) => ({
-        ...entry, status: entry.status === 'pending' ? 'incomplete' : entry.status,
-      }));
       revision++;
     },
     record(log, frame, requestId) {
       const { sessionId, direction, action, timestamp, json } = log;
-      if (!sessionId) return;
-      const id = frame.kind === 'result' ? frame.id : requestId;
-      let entry = direction === 'in' || id === undefined ? null : active.get(sessionId);
-      if (entry?.requestId !== id) entry = null;
-      if (!entry) {
-        entry = {
-          id: randomUUID(), sessionId, action, timestamp, status: direction === 'in' ? 'pending' : 'event',
-          requestId: direction === 'in' ? frame.id : id,
-          connectionId: typeof frame.connectionId === 'string' ? frame.connectionId.slice(0, 64) : undefined,
-          frames: [],
-        };
-        entries.push(entry);
-        if (direction === 'in') active.set(sessionId, entry);
-        if (entries.length > historyLimit) {
-          const oldest = entries.shift();
-          if (active.get(oldest.sessionId) === oldest) active.delete(oldest.sessionId);
-        }
+      const listenerEvent = direction === 'system' && !sessionId;
+      if (listenerEvent && action === 'listener.start') {
+        active = add({
+          id: randomUUID(), type: 'listener', timestamp, endpoint: frame.endpoint, mockTextName: frame.mockTextName,
+          status: 'listening', frames: [],
+        });
       }
-      if (frame.kind === 'result') entry.status = frame.ok ? 'success' : 'error';
-      if (action === 'mock.hit') entry.rule = frame.rule;
-      if (action === 'mock.miss') entry.fallback = frame.fallback;
-      if (action === 'socket.close') {
-        const request = active.get(sessionId);
-        if (request?.status === 'pending') request.status = 'incomplete';
-        active.delete(sessionId);
-      }
+      if (!active) return;
       let value;
       if (typeof frame.value === 'string' && frame.value.length <= 684) {
         const bytes = Buffer.from(frame.value, 'base64');
         if (bytes.length <= 512 && bytes.toString('base64') === frame.value) value = frame.value;
       }
-      entry.frames.push({ direction, action, timestamp, json, value });
+      active.frames.push({
+        direction, action, timestamp, json, value, sessionId: sessionId ?? undefined,
+        requestId: frame.id ?? requestId,
+        connectionId: typeof frame.connectionId === 'string' ? frame.connectionId.slice(0, 64) : undefined,
+        rule: direction === 'system' && action === 'mock.hit' ? frame.rule : undefined,
+      });
+      if (listenerEvent && action === 'listener.stop') {
+        active.endedAt = timestamp;
+        active.status = 'stopped';
+        active = undefined;
+      }
       revision++;
     },
-    info: () => ({ count: entries.length, revision }),
-    list: () => entries.map(({ frames, ...entry }) => {
-      const payload = frames.find(({ value }) => value !== undefined)?.value;
-      return { ...entry, frameCount: frames.length, payload };
+    info: () => ({ count: entries.size, revision, listening: Boolean(active) }),
+    list: (query = '') => Array.from(entries.values(), (entry) => {
+      const { frames, ...metadata } = entry;
+      return {
+        ...metadata, frameCount: frames.length, matches: !query || matchesQuery(entry, query),
+        payload: entry.type === 'listener' ? undefined : frames.find(({ value }) => value !== undefined)?.value,
+      };
     }).reverse(),
-    detail: (id) => entries.find((entry) => entry.id === id),
-    serialize: () => JSON.stringify(entries),
-    clear: () => { entries.length = 0; active.clear(); revision++; },
+    detail: (id, offset = 0, limit = Infinity) => {
+      const entry = entries.get(id);
+      return entry && { ...entry, frames: entry.frames.slice(offset, offset + limit) };
+    },
+    findFrames(id, query, offset = 0) {
+      const frames = entries.get(id)?.frames ?? [];
+      const matches = [];
+      const compact = query.replace(/\s+/g, '');
+      const hexQuery = /^(?:[0-9a-f]{2})+$/.test(compact) ? compact : '';
+      if (query) {
+        for (let index = offset; index < frames.length; index++) {
+          const field = frameMatch(frames[index], query, hexQuery);
+          if (field) matches.push({ index, field });
+        }
+      }
+      return { matches, scanned: frames.length };
+    },
+    serialize: () => JSON.stringify(Array.from(entries.values())),
+    clear() {
+      if (entries.size <= Number(Boolean(active))) return;
+      entries.clear();
+      if (active) entries.set(active.id, active);
+      revision++;
+    },
   };
 }
 

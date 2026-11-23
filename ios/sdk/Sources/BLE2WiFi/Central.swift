@@ -72,7 +72,11 @@ public final class CBCentralManager: NSObject {
 
     private func open() {
         guard let request = BLE2WiFiConfiguration.currentRequest() else {
+            #if DEBUG
+            NSLog("[BLE2WiFi] WS not configured")
+            #endif
             changeState(.poweredOff)
+            NotificationCenter.default.post(name: BLE2WiFiConfiguration.configurationRequiredNotification, object: nil)
             return
         }
         let socket = BridgeSocket(request: request, queue: queue, onEvent: { [weak self] event in
@@ -157,6 +161,10 @@ public final class CBCentralManager: NSObject {
     }
 
     private func transportClosed(_ error: Error) {
+        #if DEBUG
+        let failure = error as NSError
+        NSLog("[BLE2WiFi] WebSocket closed (%@ %ld)", failure.domain, failure.code)
+        #endif
         socket = nil
         scanID = nil
         changeState(.poweredOff)
@@ -185,6 +193,7 @@ public final class CBCentralManager: NSObject {
                   allowDuplicates || seen.insert(deviceID).inserted else { return }
             let peripheral = peripherals[deviceID] ?? CBPeripheral(identifier: deviceID, central: self)
             peripheral.name = frame["name"] as? String
+            peripheral.bridgeAddress = frame["address"] as? String
             peripherals[deviceID] = peripheral
             var advertisement: Frame = [CBAdvertisementDataIsConnectable: true]
             advertisement[CBAdvertisementDataLocalNameKey] = peripheral.name

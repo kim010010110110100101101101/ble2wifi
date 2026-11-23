@@ -2,7 +2,7 @@
 
 ## 运行 Demo
 
-需要 Xcode、CocoaPods 和 iOS 模拟器。先启动 [Electron 联调台](../electron/README.md) 或 [独立 WS 模拟器](../README.md#运行测试)，然后从仓库根目录执行：
+需要 Xcode、CocoaPods 和 iOS 模拟器。先启动 [Electron 联调台](../electron/README.md)，然后从仓库根目录执行：
 
 ```sh
 cd ios/demo
@@ -14,19 +14,21 @@ open BLE2WiFiDemo.xcworkspace
 
 | Scheme | BLE 调用实现 | Bundle ID |
 | --- | --- | --- |
-| `BLE2WiFiDemo` | Swift：[EchoRun.swift](demo/BLE2WiFiDemo/EchoRun.swift) | `dev.ble2wifi.iosdemo` |
-| `BLE2WiFiObjCDemo` | Objective-C：[ObjCEchoRun.m](demo/BLE2WiFiObjCDemo/ObjCEchoRun.m) | `dev.ble2wifi.iosobjcdemo` |
+| `BLE2WiFiDemo` | Swift（[VCIRun.swift](demo/BLE2WiFiDemo/VCIRun.swift)） | `dev.ble2wifi.iosdemo` |
+| `BLE2WiFiObjCDemo` | Objective-C（[ObjCVCIRun.m](demo/BLE2WiFiObjCDemo/ObjCVCIRun.m)） | `dev.ble2wifi.iosobjcdemo` |
 
-两个 App 可以同时安装。默认端点是 `ws://127.0.0.1:8765/ble`；点击 **Run BLE test** 后，App 会扫描并连接外设、发现 `FFF0` / `FFF1`、订阅通知、写入和读回。确认写入成功、通知和读回字节均匹配且正常断开后，才显示 `PASS`。连接未监听的端口应显示 `FAIL`。真机通过 Electron 的 LAN 接口连接时，填写桌面端显示的地址和复制出的 Bearer Token，并允许 Demo 访问本地网络。
+两个 App 可以同时安装。默认打开 **手动联调**，可分步搜索连接设备、发现服务、读写、订阅通知并查看收发日志。参见 [Demo 联调说明](demo/README.md)。
 
-**Expected response (optional)** 留空时验证原样回显。启用 [Electron Mock 示例](../electron/README.md#mock-规则) 后，可以写入 `GET_STATUS`，期望值填 `{"online":true,"battery":86}`，成功时显示 `PASS: BLE response matched`。
+默认端点是 `ws://127.0.0.1:8765/ble`。在 **自动测试** 页填写 VCI 请求和期望响应的 Hex，再点击 **Run VCI test**。Demo 会经 `FFF2` 分片发送请求，并核对 `FFF1` 通知的完整响应。连接断开后显示最终结果。
 
-已安装 Demo 可通过命令触发同一测试：
+Electron 导入合成 VCI 日志并启动监听后，可从仓库根目录触发已安装的 Debug Demo。
 
 ```sh
-xcrun simctl launch --terminate-running-process booted dev.ble2wifi.iosdemo --smoke
+export SIMCTL_CHILD_BLE2WIFI_DEMO_PAYLOAD="$(sed -n '1p' ios/demo/vci-smoke.txt)"
+export SIMCTL_CHILD_BLE2WIFI_DEMO_EXPECTED="$(sed -n '2p' ios/demo/vci-smoke.txt)"
+xcrun simctl launch --terminate-running-process booted dev.ble2wifi.iosdemo --vci-smoke
 xcrun simctl spawn booted log show --last 1m --predicate 'eventMessage CONTAINS "BLE2WiFiDemo:"'
-xcrun simctl launch --terminate-running-process booted dev.ble2wifi.iosobjcdemo --smoke
+xcrun simctl launch --terminate-running-process booted dev.ble2wifi.iosobjcdemo --vci-smoke
 xcrun simctl spawn booted log show --last 1m --predicate 'eventMessage CONTAINS "BLE2WiFiObjCDemo:"'
 ```
 
@@ -58,7 +60,7 @@ Debug 下先调用 `try BLE2WiFiConfiguration.configure(url: url)`，再创建 `
 
 ### Objective-C
 
-在宿主 Debug 的 `GCC_PREPROCESSOR_DEFINITIONS` 增加 `BLE2WIFI=1`。参考 Demo 的 [BLEMode.h](demo/BLE2WiFiObjCDemo/BLEMode.h)，在调用 BLE 的宿主源文件中导入此兼容头，替换对应的 CoreBluetooth 类型和 delegate 协议。启动顺序示例见 [ObjCEchoRun.m](demo/BLE2WiFiObjCDemo/ObjCEchoRun.m)：先在 Debug 调用 `+[BLE2WiFiBridge configureWithURL:bearerToken:allowInsecure:error:]`，配置成功后再调用 `[[CBCentralManager alloc] initWithDelegate:self queue:dispatch_get_main_queue()]`。不要把兼容头放到全局预编译头中。
+在宿主 Debug 的 `GCC_PREPROCESSOR_DEFINITIONS` 增加 `BLE2WIFI=1`。参考 Demo 的 [BLEMode.h](demo/BLE2WiFiObjCDemo/BLEMode.h)，在调用 BLE 的宿主源文件中导入此兼容头，替换对应的 CoreBluetooth 类型和 delegate 协议。Debug 先调用 `+[BLE2WiFiBridge configureWithURL:bearerToken:allowInsecure:error:]`，配置成功后创建 `CBCentralManager`。请在需要切换蓝牙实现的源文件中导入兼容头。[ObjCVCIRun.m](demo/BLE2WiFiObjCDemo/ObjCVCIRun.m)
 
 ### 接入边界
 

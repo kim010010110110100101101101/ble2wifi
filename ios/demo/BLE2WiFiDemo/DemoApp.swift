@@ -9,7 +9,23 @@ final class DemoSceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: scene)
-        window.rootViewController = DemoViewController()
+        let automatic = DemoViewController()
+        if CommandLine.arguments.contains("--smoke") || CommandLine.arguments.contains("--vci-smoke") {
+            window.rootViewController = automatic
+        } else {
+            #if BLE2WIFI
+            let usesBridge = true
+            #else
+            let usesBridge = false
+            #endif
+            let console = BLEConsole(session: SwiftBLESession(), title: "Swift 蓝牙联调", usesBridge: usesBridge)
+            let manual = UINavigationController(rootViewController: console)
+            manual.tabBarItem = UITabBarItem(title: "手动联调", image: UIImage(systemName: "antenna.radiowaves.left.and.right"), tag: 0)
+            automatic.tabBarItem = UITabBarItem(title: "自动测试", image: UIImage(systemName: "checkmark.circle"), tag: 1)
+            let tabs = UITabBarController()
+            tabs.viewControllers = [manual, automatic]
+            window.rootViewController = tabs
+        }
         window.makeKeyAndVisible()
         self.window = window
     }
@@ -23,7 +39,7 @@ final class DemoViewController: UIViewController {
     private let state = UILabel()
     private let output = UITextView()
     private let runButton = UIButton(type: .system)
-    private var activeRun: EchoRun?
+    private var activeRun: VCIRun?
     private var started = false
 
     override func viewDidLoad() {
@@ -45,12 +61,14 @@ final class DemoViewController: UIViewController {
         configure(token, text: ProcessInfo.processInfo.environment["BLE2WIFI_DEMO_TOKEN"] ?? "", accessibility: "Bearer token")
         token.placeholder = "Bearer token (LAN only)"
         token.isSecureTextEntry = true
-        configure(payload, text: ProcessInfo.processInfo.environment["BLE2WIFI_DEMO_PAYLOAD"] ?? "BLE2WiFi", accessibility: "UTF-8 payload")
-        configure(expected, text: ProcessInfo.processInfo.environment["BLE2WIFI_DEMO_EXPECTED"] ?? "", accessibility: "Expected UTF-8 response")
-        expected.placeholder = "Expected response (optional)"
-        runButton.setTitle("Run BLE test", for: .normal)
+        let environment = ProcessInfo.processInfo.environment
+        configure(payload, text: environment["BLE2WIFI_DEMO_PAYLOAD"] ?? "", accessibility: "VCI request Hex")
+        payload.placeholder = "VCI request Hex"
+        configure(expected, text: environment["BLE2WIFI_DEMO_EXPECTED"] ?? "", accessibility: "Expected VCI response Hex")
+        expected.placeholder = "Expected VCI response Hex"
+        runButton.setTitle("Run VCI test", for: .normal)
         runButton.titleLabel?.font = .preferredFont(forTextStyle: .headline)
-        runButton.addTarget(self, action: #selector(runEcho), for: .touchUpInside)
+        runButton.addTarget(self, action: #selector(runVCI), for: .touchUpInside)
         state.text = "Ready"
         state.font = .preferredFont(forTextStyle: .headline)
         state.textColor = .secondaryLabel
@@ -63,7 +81,7 @@ final class DemoViewController: UIViewController {
         output.layer.cornerRadius = 8
 
         let stack = UIStackView(arrangedSubviews: [title, subtitle, label("WS endpoint"), endpoint,
-                                                  label("UTF-8 payload"), payload, expected, runButton,
+                                                  payload, expected, runButton,
                                                   state, output])
         stack.axis = .vertical
         stack.spacing = 8
@@ -93,9 +111,9 @@ final class DemoViewController: UIViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        if !started, CommandLine.arguments.contains("--smoke") {
+        if !started, CommandLine.arguments.contains("--smoke") || CommandLine.arguments.contains("--vci-smoke") {
             started = true
-            runEcho()
+            runVCI()
         }
     }
 
@@ -115,22 +133,21 @@ final class DemoViewController: UIViewController {
         field.clearButtonMode = .whileEditing
     }
 
-    @objc private func runEcho() {
+    @objc private func runVCI() {
         guard activeRun == nil else { return }
         view.endEditing(true)
         output.text = ""
-        let bytes = Data((payload.text ?? "").utf8)
-        guard (1...512).contains(bytes.count) else { report(.failure(DemoError("Payload must be 1–512 UTF-8 bytes"))); return }
-        let expectedBytes = Data((expected.text ?? "").utf8)
-        guard expectedBytes.count <= 512 else { report(.failure(DemoError("Expected response must be at most 512 UTF-8 bytes"))); return }
-        let customResponse = !expectedBytes.isEmpty
+        guard let request = DemoHexData(payload.text), let response = DemoHexData(expected.text) else {
+            report(.failure(DemoError("Enter complete Hex byte pairs for both VCI fields")))
+            return
+        }
         let address = (endpoint.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         state.text = "Running"
         state.textColor = .label
         runButton.isEnabled = false
-        let run = EchoRun(payload: bytes, expected: customResponse ? expectedBytes : bytes,
+        let run = VCIRun(payload: request, expected: response,
                           trace: { [weak self] in self?.append($0) },
-                          finished: { [weak self] in self?.report($0, customResponse: customResponse) })
+                          finished: { [weak self] in self?.report($0) })
         activeRun = run
         let bearer = (token.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         run.start(endpoint: address, bearerToken: bearer.isEmpty ? nil : bearer)
@@ -142,14 +159,14 @@ final class DemoViewController: UIViewController {
         NSLog("BLE2WiFiDemo: %@", line)
     }
 
-    private func report(_ result: Result<Void, Error>, customResponse: Bool = false) {
+    private func report(_ result: Result<Void, Error>) {
         activeRun = nil
         runButton.isEnabled = true
         switch result {
         case .success:
             state.text = "PASS"
             state.textColor = .systemGreen
-            append(customResponse ? "PASS: BLE response matched" : "PASS: BLE echo matched")
+            append("PASS: VCI notification matched")
         case .failure(let error):
             state.text = "FAIL"
             state.textColor = .systemRed

@@ -2,20 +2,46 @@
 
 function installHistory({ get, bridge, element, applyState }) {
   const list = get('history-entries');
-  const operation = get('history-operation');
+  const search = get('history-search');
   const dialog = get('history-dialog');
+  const frames = get('history-frames');
+  const frameSearch = get('history-frame-search');
+  const previousMatch = get('history-previous-match');
+  const nextMatch = get('history-next-match');
   const date = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'medium', hourCycle: 'h23' });
-  const clock = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
-  const statuses = { success: '成功', error: '失败', pending: '等待响应', incomplete: '未完成', event: '事件' };
+  const titleDate = new Intl.DateTimeFormat('zh-CN', {
+    month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  });
+  const clock = new Intl.DateTimeFormat('zh-CN', {
+    hour: '2-digit', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3, hourCycle: 'h23',
+  });
+  const statuses = {
+    listening: '监听中', stopped: '已结束', success: '成功', error: '失败', pending: '等待响应', incomplete: '未完成', event: '事件',
+  };
   const directions = { in: 'App → PC', out: 'PC → App', system: '系统' };
+  const pageSize = 60;
   let entries = [];
   let selected;
   let revision = -1;
+  let loadedQuery;
   let fetching = false;
   let latest;
+  let page = 0;
+  let pageKey;
   let detailSequence = 0;
   let detailKey;
+  let detailEntry;
+  let pageFrames = [];
+  let format = 'content';
+  let matchPositions = [];
+  let matchCursor = -1;
+  let scanned = 0;
+  let finding = false;
+  let findTimer;
+  let findSequence = 0;
+  let scrollTarget;
   let limit = 60;
+  const currentQuery = () => search.value.trim().toLowerCase();
 
   function payloadViews(value) {
     if (value === undefined) return null;
@@ -34,66 +60,228 @@ function installHistory({ get, bridge, element, applyState }) {
     output.hidden = !message;
   }
 
-  function renderDetail(entry) {
+  function entryTitle(entry) {
+    if (!entry) return '记录详情';
+    if (entry.type !== 'listener') return entry.action;
+    return `${titleDate.format(new Date(entry.timestamp))} · ${entry.mockTextName ?? '无 Mock 文本'}`;
+  }
+
+  function renderMetadata(entry) {
     const metadata = get('history-meta');
-    const frames = get('history-frames');
     const status = get('history-status');
     metadata.hidden = status.hidden = !entry;
     get('history-placeholder').hidden = Boolean(entry);
-    get('history-detail-heading').textContent = entry?.action ?? '交互详情';
-    get('history-time').textContent = entry ? date.format(entry.timestamp) : '';
+    get('history-detail-heading').textContent = entryTitle(entry);
+    get('history-time').textContent = entry ? date.format(new Date(entry.timestamp)) : '';
     metadata.replaceChildren();
-    frames.replaceChildren();
     if (!entry) return;
 
     status.textContent = statuses[entry.status];
     status.className = `tag history-status ${entry.status}`;
-    const fields = [['会话', entry.sessionId], ['请求 ID', entry.requestId], ['GATT 连接', entry.connectionId],
-      ['Mock 规则', entry.rule], ['未命中处理', entry.fallback && (entry.fallback === 'echo' ? '自动回显' : '仅更新读回值')]];
+    const fields = entry.type === 'listener' ? [
+      ['监听地址', entry.endpoint],
+      ['结束时间', entry.endedAt === undefined ? '—' : date.format(new Date(entry.endedAt))],
+      ['消息数', entry.frameCount],
+    ] : [
+      ['会话', entry.sessionId], ['请求 ID', entry.requestId], ['GATT 连接', entry.connectionId], ['Mock 规则', entry.rule],
+      ['未命中处理', entry.fallback && (entry.fallback === 'echo' ? '自动回显' : '仅更新读回值')],
+    ];
     for (const [name, value] of fields) {
       if (value === undefined) continue;
       const field = element('div');
       field.append(element('dt', name), element('dd', value));
       metadata.append(field);
     }
-    for (const frame of entry.frames) {
-      const item = element('li', undefined, 'panel history-frame');
-      const heading = element('div', undefined, 'panel-header');
-      heading.append(element('h3', frame.action, 'mono'), element('span', directions[frame.direction], `tag direction ${frame.direction}`));
-      const content = element('div', undefined, 'panel-body');
-      const payload = payloadViews(frame.value);
-      if (payload) {
-        const views = element('div', undefined, 'payload-views');
-        for (const [label, value] of [['UTF-8', payload.text], ['Hex', payload.hex]]) {
-          const view = element('div');
-          view.append(element('h3', `${label} · ${payload.length} B`), element('pre', value ?? '无有效 UTF-8 文本'));
-          views.append(view);
-        }
-        content.append(views);
-      }
-      const disclosure = element('details');
-      let json = frame.json;
-      try { json = JSON.stringify(JSON.parse(json), null, 2); } catch {}
-      disclosure.append(element('summary', '原始帧 JSON'), element('pre', json));
-      content.append(disclosure);
-      item.append(heading, content);
-      frames.append(item);
+  }
+
+  function highlight(node, value, hex = false) {
+    const query = frameSearch.value.trim().toLowerCase();
+    const needle = hex ? query.replace(/\s+/g, '') : query;
+    const haystack = hex ? value.replaceAll(' ', '') : value;
+    const start = haystack.toLowerCase().indexOf(needle);
+    if (!needle || start === -1) {
+      node.textContent = value;
+      return;
     }
+    const last = start + needle.length - 1;
+    const displayed = (index) => hex ? Math.floor(index / 2) * 3 + index % 2 : index;
+    node.append(value.slice(0, displayed(start)),
+      element('mark', value.slice(displayed(start), displayed(last) + 1)),
+      value.slice(displayed(last) + 1));
+  }
+
+  function renderFrame(frame, index) {
+    const match = matchPositions[matchCursor];
+    const field = match?.index === index ? match.field : undefined;
+    const item = element('li', undefined, field ? 'history-frame located' : 'history-frame');
+    const heading = element('div', undefined, 'history-frame-info');
+    heading.append(element('span', '#' + (index + 1), 'history-frame-number muted mono'));
+    const timestamp = new Date(frame.timestamp);
+    if (Number.isFinite(timestamp.getTime())) heading.append(element('time', clock.format(timestamp), 'muted mono'));
+    heading.append(element('span', directions[frame.direction], 'tag direction ' + frame.direction));
+    const action = element('h3', undefined, 'mono');
+    if (field === 'action') highlight(action, frame.action);
+    else action.textContent = frame.action;
+    heading.append(action);
+    if (frame.sessionId) {
+      const session = element('span', undefined, 'muted mono');
+      if (field === 'sessionId') highlight(session, frame.sessionId);
+      else session.textContent = frame.sessionId.slice(0, 8);
+      session.title = frame.requestId ? frame.sessionId + '\n请求 ID ' + frame.requestId : frame.sessionId;
+      heading.append(session);
+    }
+    item.append(heading);
+
+    function appendContent(label, value, marked, hex = false) {
+      const line = element('div', undefined, 'history-frame-content');
+      const body = element('code');
+      if (marked) highlight(body, value, hex);
+      else body.textContent = value;
+      line.append(element('span', label, 'muted'), body);
+      item.append(line);
+    }
+
+    const payload = payloadViews(frame.value);
+    let contentType = 'json';
+    if (format !== 'json' && payload) {
+      const readable = payload.text !== undefined && !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/.test(payload.text);
+      contentType = format === 'hex' || !readable ? 'hex' : 'text';
+    }
+    const content = {
+      json: ['JSON', frame.json],
+      text: ['UTF-8', payload?.text ?? ''],
+      hex: ['Hex', payload?.hex ?? ''],
+    };
+    if (format === 'json' || frame.json !== '{}' || payload || field === 'json') {
+      const [label, value] = content[contentType];
+      appendContent(label, value || '（空载荷）', field === contentType, contentType === 'hex');
+    }
+    if (Object.hasOwn(content, field) && field !== contentType) {
+      const [label, value] = content[field];
+      appendContent(label, value, true, field === 'hex');
+    } else if (field === 'requestId' || field === 'connectionId' || field === 'rule') {
+      const label = { requestId: '请求 ID', connectionId: 'GATT 连接', rule: 'Mock 规则' }[field];
+      appendContent(label, frame[field], true);
+    }
+    return item;
+  }
+
+  function scrollToMatch() {
+    if (scrollTarget === undefined) return;
+    const item = frames.children[scrollTarget - page * pageSize];
+    if (!item) return;
+    scrollTarget = undefined;
+    const target = item.querySelector('mark') ?? item;
+    target.scrollIntoView({ block: 'center', inline: 'nearest' });
+  }
+
+  function renderPage() {
+    frames.replaceChildren(...pageFrames.map((frame, index) => renderFrame(frame, page * pageSize + index)));
+    scrollToMatch();
+  }
+
+  function renderMatchCount() {
+    let label = '';
+    if (matchPositions.length) label = (matchCursor + 1) + ' / ' + matchPositions.length;
+    else if (frameSearch.value.trim()) label = finding || findTimer ? '搜索中…' : '无匹配消息';
+    const count = get('history-frame-match-count');
+    if (count.textContent !== label) count.textContent = label;
+    previousMatch.disabled = nextMatch.disabled = !matchPositions.length;
+  }
+
+  function resetFrameSearch() {
+    clearTimeout(findTimer);
+    findTimer = undefined;
+    findSequence++;
+    finding = false;
+    scanned = 0;
+    matchPositions = [];
+    matchCursor = -1;
+    scrollTarget = undefined;
+  }
+
+  function locateMatch(cursor) {
+    const match = matchPositions[cursor];
+    if (!match) return;
+    matchCursor = cursor;
+    scrollTarget = match.index;
+    const nextPage = Math.floor(match.index / pageSize);
+    if (page === nextPage) renderPage();
+    else {
+      page = nextPage;
+      updateDetail(detailEntry);
+    }
+    renderMatchCount();
+  }
+
+  async function refreshFrameSearch() {
+    const query = frameSearch.value.trim();
+    if (!query || !detailEntry || findTimer || finding || scanned >= detailEntry.frameCount) return;
+    const sequence = findSequence;
+    const offset = scanned;
+    finding = true;
+    renderMatchCount();
+    try {
+      const { value, error } = await bridge.historyFindFrames(detailEntry.id, query, offset);
+      if (sequence !== findSequence) return;
+      if (error) throw new Error(error);
+      scanned = value.scanned;
+      for (const match of value.matches) matchPositions.push(match);
+      if (matchCursor === -1 && matchPositions.length) locateMatch(0);
+    } catch (error) {
+      if (sequence === findSequence) warning(error.message);
+      return;
+    } finally {
+      if (sequence === findSequence) {
+        finding = false;
+        renderMatchCount();
+      }
+    }
+    if (sequence === findSequence && scanned > offset && scanned < detailEntry.frameCount) refreshFrameSearch();
   }
 
   async function updateDetail(entry) {
-    const key = entry ? `${entry.id}:${entry.frameCount}:${entry.status}` : '';
+    if (detailEntry?.id !== entry?.id) {
+      page = 0;
+      frameSearch.value = '';
+      resetFrameSearch();
+      renderMatchCount();
+    }
+    detailEntry = entry;
+    const nextPageKey = entry ? `${entry.id}:${page}` : '';
+    if (pageKey !== nextPageKey) {
+      pageKey = nextPageKey;
+      detailKey = undefined;
+      detailSequence++;
+      pageFrames = [];
+      frames.replaceChildren();
+      frames.parentElement.scrollTop = 0;
+    }
+    renderMetadata(entry);
+    get('history-frame-toolbar').hidden = !entry;
+    const pageCount = Math.ceil((entry?.frameCount ?? 0) / pageSize);
+    get('history-frame-pages').hidden = pageCount <= 1;
+    get('history-frame-page').textContent = `${page + 1} / ${pageCount}`;
+    get('history-previous-page').disabled = page === 0;
+    get('history-next-page').disabled = page + 1 >= pageCount;
+    if (!entry) return;
+    refreshFrameSearch();
+    const offset = page * pageSize + pageFrames.length;
+    const size = Math.min((page + 1) * pageSize, entry.frameCount) - offset;
+    if (size <= 0) return;
+    const key = `${pageKey}:${offset}:${size}`;
     if (detailKey === key) return;
-    const replace = !detailKey?.startsWith(`${entry?.id}:`);
     detailKey = key;
     const sequence = ++detailSequence;
-    if (replace) renderDetail();
-    if (!entry) return;
     try {
-      const { value, error } = await bridge.historyDetail(entry.id);
+      const { value, error } = await bridge.historyDetail(entry.id, offset, size);
       if (sequence !== detailSequence) return;
       if (error) throw new Error(error);
-      renderDetail(value);
+      if (value) {
+        pageFrames.push(...value.frames);
+        frames.append(...value.frames.map((frame, index) => renderFrame(frame, offset + index)));
+        scrollToMatch();
+      }
     } catch (error) {
       if (sequence !== detailSequence) return;
       detailKey = undefined;
@@ -102,15 +290,11 @@ function installHistory({ get, bridge, element, applyState }) {
   }
 
   function renderList() {
-    const filter = operation.value;
-    const query = get('history-search').value.trim().toLowerCase();
-    const visible = entries.filter((entry) => {
-      if (filter && entry.action !== filter) return false;
-      if (!query) return true;
-      return [entry.action, entry.sessionId, entry.connectionId, entry.rule, entry.payloadText, entry.payloadHex]
-        .some((value) => value?.toLowerCase().includes(query));
-    });
-    if (!visible.some((entry) => entry.id === selected)) selected = visible[0]?.id;
+    const visible = entries.filter((entry) => entry.matches);
+    if (!visible.some((entry) => entry.id === selected)) {
+      selected = visible[0]?.id;
+      page = 0;
+    }
     const active = visible.find((entry) => entry.id === selected);
     const displayed = visible.slice(0, limit);
     if (active && !displayed.includes(active)) displayed.push(active);
@@ -121,10 +305,16 @@ function installHistory({ get, bridge, element, applyState }) {
       button.dataset.id = entry.id;
       button.setAttribute('aria-pressed', String(entry.id === selected));
       const heading = element('span', undefined, 'history-entry-heading');
-      heading.append(element('strong', entry.action, 'entry-title mono'), element('span', clock.format(entry.timestamp), 'muted mono'));
-      const preview = (entry.payloadText || entry.payloadHex)?.replace(/\s+/g, ' ').slice(0, 96);
-      button.append(heading, element('span', [statuses[entry.status], entry.rule ?? preview, entry.sessionId.slice(0, 8)]
-        .filter(Boolean).join(' · '), 'entry-description muted'));
+      const timestamp = date.format(new Date(entry.timestamp));
+      const views = payloadViews(entry.payload);
+      const preview = (views?.text || views?.hex)?.replace(/\s+/g, ' ').slice(0, 96);
+      const description = entry.type === 'listener' ? [statuses[entry.status], `${entry.frameCount} 条消息`, entry.endpoint] :
+        ['旧版', statuses[entry.status], entry.rule ?? preview, entry.sessionId.slice(0, 8)];
+      const title = entryTitle(entry);
+      heading.append(element('strong', title, 'entry-title mono'));
+      button.title = title;
+      if (entry.type !== 'listener') heading.append(element('span', timestamp, 'muted mono'));
+      button.append(heading, element('span', description.filter(Boolean).join(' · '), 'entry-description muted'));
       item.append(button);
       return item;
     });
@@ -133,20 +323,55 @@ function installHistory({ get, bridge, element, applyState }) {
     if (focused) list.querySelector(`button[data-id="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
     get('history-count').textContent = visible.length === entries.length ? `${entries.length} 条` : `${visible.length} / ${entries.length}`;
     get('history-empty').hidden = Boolean(visible.length);
-    get('history-empty').textContent = entries.length ? '没有匹配的记录' : '暂无蓝牙交互记录';
+    get('history-empty').textContent = entries.length ? '没有匹配的记录' : '暂无监听记录';
     get('history-more').hidden = visible.length <= limit;
     updateDetail(active);
   }
 
-  function resetFilter() {
+  search.addEventListener('input', () => {
     limit = 60;
     list.scrollTop = 0;
-    renderList();
+    refreshHistory(latest);
+  });
+  frameSearch.addEventListener('input', () => {
+    resetFrameSearch();
+    if (frameSearch.value.trim()) {
+      findTimer = setTimeout(() => {
+        findTimer = undefined;
+        refreshFrameSearch();
+      }, 150);
+    }
+    renderPage();
+    renderMatchCount();
+  });
+  function stepMatch(step) {
+    if (!matchPositions.length) return;
+    locateMatch((matchCursor + step + matchPositions.length) % matchPositions.length);
   }
-
-  get('history-search').addEventListener('input', resetFilter);
-  operation.addEventListener('change', resetFilter);
+  previousMatch.addEventListener('click', () => stepMatch(-1));
+  nextMatch.addEventListener('click', () => stepMatch(1));
+  frameSearch.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.isComposing) {
+      event.preventDefault();
+      stepMatch(event.shiftKey ? -1 : 1);
+    }
+  });
+  const formatButtons = document.querySelectorAll('[data-history-format]');
+  for (const button of formatButtons) {
+    button.addEventListener('click', () => {
+      format = button.dataset.historyFormat;
+      for (const option of formatButtons) option.setAttribute('aria-pressed', String(option === button));
+      renderPage();
+    });
+  }
   get('history-more').addEventListener('click', () => { limit += 60; renderList(); });
+  for (const [id, step] of [['history-previous-page', -1], ['history-next-page', 1]]) {
+    get(id).addEventListener('click', () => {
+      page += step;
+      scrollTarget = undefined;
+      updateDetail(detailEntry);
+    });
+  }
   list.addEventListener('click', (event) => {
     const button = event.target.closest('button[data-id]');
     if (!button) return;
@@ -164,27 +389,28 @@ function installHistory({ get, bridge, element, applyState }) {
     } catch (error) { warning(error.message); }
   });
 
-  return async function refreshHistory(info) {
+  async function refreshHistory(info) {
     latest = info;
     warning(info?.warning);
-    get('history-clear').disabled = !info?.count;
-    if (!info || fetching || revision >= info.revision || get('page-history').hidden) return;
+    get('history-clear').disabled = !info || info.count <= Number(info.listening);
+    get('history-clear-detail').textContent = info?.listening ?
+      '这会删除已结束的历史记录，正在监听的记录会继续保存。' : '这会删除本机保存的历史记录。';
+    const query = currentQuery();
+    if (!info || fetching || (revision >= info.revision && loadedQuery === query) || get('page-history').hidden) return;
     fetching = true;
     try {
-      const { value, error } = await bridge.historyList();
+      const { value, error } = await bridge.historyList(query);
       if (error) throw new Error(error);
       revision = value.revision;
-      entries = value.entries.map(({ payload, ...entry }) => {
-        const views = payloadViews(payload);
-        return { ...entry, payloadText: views?.text, payloadHex: views?.hex };
-      });
-      const current = operation.value;
-      const actions = Array.from(new Set(entries.map((entry) => entry.action))).sort();
-      operation.replaceChildren(new Option('全部操作', ''), ...actions.map((action) => new Option(action, action)));
-      operation.value = actions.includes(current) ? current : '';
-      renderList();
+      loadedQuery = query;
+      if (query === currentQuery()) {
+        entries = value.entries;
+        renderList();
+      }
     } catch (error) { warning(error.message); return; }
     finally { fetching = false; }
-    if (latest?.revision > revision) refreshHistory(latest);
-  };
+    if (latest?.revision > revision || loadedQuery !== currentQuery()) refreshHistory(latest);
+  }
+
+  return refreshHistory;
 }

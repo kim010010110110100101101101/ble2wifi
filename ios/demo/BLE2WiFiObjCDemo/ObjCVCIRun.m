@@ -1,23 +1,23 @@
-#import "ObjCEchoRun.h"
+#import "ObjCVCIRun.h"
 #import "BLEMode.h"
 
-@interface ObjCEchoRun () <CBCentralManagerDelegate, CBPeripheralDelegate>
+@interface ObjCVCIRun () <CBCentralManagerDelegate, CBPeripheralDelegate>
 @property (nonatomic, strong) CBCentralManager *central;
 @property (nonatomic, strong) CBPeripheral *peripheral;
 @property (nonatomic, strong) CBUUID *serviceID;
 @property (nonatomic, strong) CBUUID *characteristicID;
+@property (nonatomic, strong) CBUUID *writeID;
+@property (nonatomic, strong) CBCharacteristic *writeCharacteristic;
 @property (nonatomic, copy) NSData *payload;
 @property (nonatomic, copy) NSData *expected;
+@property (nonatomic) NSUInteger receivedBytes;
 @property (nonatomic, copy) void (^trace)(NSString *);
 @property (nonatomic, copy) void (^finished)(NSError *);
-@property (nonatomic) BOOL wrote;
-@property (nonatomic) BOOL notified;
-@property (nonatomic) BOOL reading;
-@property (nonatomic) BOOL read;
+@property (nonatomic) BOOL verified;
 @property (nonatomic) BOOL done;
 @end
 
-@implementation ObjCEchoRun
+@implementation ObjCVCIRun
 
 - (instancetype)initWithPayload:(NSData *)payload expected:(NSData *)expected
                           trace:(void (^)(NSString *))trace finished:(void (^)(NSError *))finished {
@@ -29,6 +29,7 @@
         _finished = [finished copy];
         _serviceID = [CBUUID UUIDWithString:@"FFF0"];
         _characteristicID = [CBUUID UUIDWithString:@"FFF1"];
+        _writeID = [CBUUID UUIDWithString:@"FFF2"];
     }
     return self;
 }
@@ -43,7 +44,7 @@
         return;
     }
 #endif
-    __weak ObjCEchoRun *weakSelf = self;
+    __weak ObjCVCIRun *weakSelf = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 15 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
         [weakSelf fail:@"Test timed out"];
     });
@@ -67,6 +68,9 @@
     [central stopScan];
     self.peripheral = peripheral;
     self.trace([NSString stringWithFormat:@"Found  %@ [%@ dBm]", peripheral.name ?: peripheral.identifier.UUIDString, RSSI]);
+#if BLE2WIFI
+    if (peripheral.bridgeAddress) self.trace([@"MAC  " stringByAppendingString:peripheral.bridgeAddress]);
+#endif
     [central connectPeripheral:peripheral options:nil];
 }
 
@@ -83,7 +87,7 @@
 
 - (void)centralManager:(CBCentralManager *)central didDisconnectPeripheral:(CBPeripheral *)peripheral error:(NSError *)error {
     if (self.done) return;
-    if (error || !self.read) { [self fail:error.localizedDescription ?: @"Unexpected disconnect"]; return; }
+    if (error || !self.verified) { [self fail:error.localizedDescription ?: @"Unexpected disconnect"]; return; }
     self.trace(@"Disconnected");
     [self finish:nil];
 }
@@ -94,7 +98,7 @@
     for (CBService *service in peripheral.services) {
         if (![service.UUID isEqual:self.serviceID]) continue;
         self.trace(@"Service  FFF0");
-        [peripheral discoverCharacteristics:@[self.characteristicID] forService:service];
+        [peripheral discoverCharacteristics:@[self.characteristicID, self.writeID] forService:service];
         return;
     }
     [self fail:@"Service FFF0 not found"];
@@ -103,48 +107,51 @@
 - (void)peripheral:(CBPeripheral *)peripheral didDiscoverCharacteristicsForService:(CBService *)service error:(NSError *)error {
     if (self.done) return;
     if (error) { [self fail:error.localizedDescription]; return; }
+    CBCharacteristic *notify = nil;
     for (CBCharacteristic *characteristic in service.characteristics) {
-        if (![characteristic.UUID isEqual:self.characteristicID]) continue;
-        self.trace(@"Characteristic  FFF1");
-        [peripheral setNotifyValue:YES forCharacteristic:characteristic];
+        if ([characteristic.UUID isEqual:self.characteristicID]) notify = characteristic;
+        if ([characteristic.UUID isEqual:self.writeID]) self.writeCharacteristic = characteristic;
+    }
+    if (!notify) { [self fail:@"Characteristic FFF1 not found"]; return; }
+    if (!(self.writeCharacteristic.properties & CBCharacteristicPropertyWriteWithoutResponse) ||
+        !(notify.properties & CBCharacteristicPropertyNotify)) {
+        [self fail:@"VCI requires FFF2 write without response and FFF1 notify"];
         return;
     }
-    [self fail:@"Characteristic FFF1 not found"];
+    self.trace(@"Characteristics  FFF2 write / FFF1 notify");
+    [peripheral setNotifyValue:YES forCharacteristic:notify];
 }
 
 - (void)peripheral:(CBPeripheral *)peripheral didUpdateNotificationStateForCharacteristic:(CBCharacteristic *)characteristic error:(NSError *)error {
     if (self.done) return;
-    if (error || !characteristic.isNotifying) { [self fail:error.localizedDescription ?: @"Subscription failed"]; return; }
+    if (error || !characteristic.isNotifying || !self.writeCharacteristic) { [self fail:error.localizedDescription ?: @"Subscription failed"]; return; }
     self.trace(@"Subscribed");
-    [peripheral writeValue:self.payload forCharacteristic:characteristic type:CBCharacteristicWriteWithResponse];
-}
-
-- (void)peripheral:(CBPeripheral *)peripheral didWriteValueForCharacteristic:(CBCharacteristic *)characteristic error:(NSError *)error {
-    if (self.done) return;
-    if (error) { [self fail:error.localizedDescription]; return; }
-    self.wrote = YES;
-    self.trace([NSString stringWithFormat:@"Write ACK  %lu B", (unsigned long)self.payload.length]);
-    [self readWhenReady:peripheral characteristic:characteristic];
+    for (NSUInteger offset = 0; offset < self.payload.length; offset += 20) {
+        NSData *fragment = [self.payload subdataWithRange:NSMakeRange(offset, MIN(20, self.payload.length - offset))];
+        [peripheral writeValue:fragment forCharacteristic:self.writeCharacteristic type:CBCharacteristicWriteWithoutResponse];
+    }
+    self.trace([NSString stringWithFormat:@"Write  FFF2 · %lu B / %lu fragments",
+                (unsigned long)self.payload.length, (unsigned long)((self.payload.length + 19) / 20)]);
 }
 
 - (void)peripheral:(CBPeripheral *)peripheral didUpdateValueForCharacteristic:(CBCharacteristic *)characteristic error:(NSError *)error {
-    if (self.done || self.read) return;
-    if (error || ![characteristic.value isEqualToData:self.expected]) { [self fail:error.localizedDescription ?: @"Response bytes did not match"]; return; }
-    if (self.reading) {
-        self.read = YES;
-        self.trace([NSString stringWithFormat:@"Read matched  %lu B", (unsigned long)self.expected.length]);
-        [self.central cancelPeripheralConnection:peripheral];
-    } else {
-        self.notified = YES;
-        self.trace([NSString stringWithFormat:@"Notification matched  %lu B", (unsigned long)self.expected.length]);
-        [self readWhenReady:peripheral characteristic:characteristic];
+    if (self.done || self.verified || ![characteristic.UUID isEqual:self.characteristicID]) return;
+    NSData *fragment = characteristic.value;
+    if (error || fragment.length == 0 || fragment.length > 20) {
+        [self fail:error.localizedDescription ?: @"Invalid VCI notification fragment"];
+        return;
     }
-}
-
-- (void)readWhenReady:(CBPeripheral *)peripheral characteristic:(CBCharacteristic *)characteristic {
-    if (!self.wrote || !self.notified || self.reading) return;
-    self.reading = YES;
-    [peripheral readValueForCharacteristic:characteristic];
+    NSUInteger end = self.receivedBytes + fragment.length;
+    if (end > self.expected.length || ![fragment isEqualToData:[self.expected subdataWithRange:NSMakeRange(self.receivedBytes, fragment.length)]]) {
+        [self fail:[NSString stringWithFormat:@"VCI notification does not match at fragment offset %lu", (unsigned long)self.receivedBytes]];
+        return;
+    }
+    self.receivedBytes = end;
+    if (end == self.expected.length) {
+        self.verified = YES;
+        self.trace([NSString stringWithFormat:@"Notification matched  FFF1 · %lu B", (unsigned long)end]);
+        [self.central cancelPeripheralConnection:peripheral];
+    }
 }
 
 - (void)fail:(NSString *)message {

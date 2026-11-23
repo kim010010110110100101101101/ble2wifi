@@ -2,7 +2,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-@interface ObjCEchoRun : NSObject
+@interface ObjCVCIRun : NSObject
 - (instancetype)initWithPayload:(NSData *)payload
                        expected:(NSData *)expected
                           trace:(void (^)(NSString *))trace
