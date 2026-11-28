@@ -1,0 +1,46 @@
+{
+  "version": 2,
+  "project": {
+    "name": "BLE2WiFi DPU CAN",
+    "address": "02:00:00:00:00:01",
+    "serviceUuid": "FFF0",
+    "writeCharacteristicUuid": "FFF2",
+    "notifyCharacteristicUuid": "FFF1",
+    "writeProperties": 12,
+    "chunkSize": 20
+  },
+  "protocol": {
+    "name": "VCI · 55AA / XOR",
+    "request": [
+      { "name": "header", "type": "literal", "hex": "55 AA F0 F8" },
+      { "name": "length", "type": "length", "bytes": 2, "endian": "be", "count": "body", "adjustment": 1 },
+      { "name": "sequence", "type": "uint", "bytes": 1, "source": "counter", "initial": 0, "step": 1 },
+      { "name": "body", "type": "body" },
+      { "name": "checksum", "type": "checksum", "algorithm": "xor8", "from": 2 }
+    ],
+    "response": [
+      { "name": "header", "type": "literal", "hex": "55 AA F8 F0" },
+      { "name": "length", "type": "length", "bytes": 2, "endian": "be", "count": "body", "adjustment": 1 },
+      { "name": "sequence", "type": "uint", "bytes": 1, "source": "request" },
+      { "name": "body", "type": "body" },
+      { "name": "checksum", "type": "checksum", "algorithm": "xor8", "from": 2 }
+    ]
+  },
+  "groups": [
+    {
+      "name": "DPU 复位与 CAN 工装",
+      "matchType": "hex",
+      "responseTypes": ["hex"],
+      "rules": [
+        { "name": "DPU 复位测试应答", "request": "25 05", "responses": ["65 05 00"] }
+      ],
+      "activeFile": "CAN_Double-6条示例.txt",
+      "files": [
+        {
+          "name": "CAN_Double-6条示例.txt",
+          "text": "[BASIC SETTING]\n[COMMAND]\nReq: 08 48 60 02 1A 98 00 00 00 00 00\nAns: 08 C8 60 07 5A 98 00 12 13 02 4E\nReq: 08 48 60 02 1A 9B 00 00 00 00 00\nAns: 08 C8 60 07 5A 9B 00 12 13 02 51\nReq: 08 48 60 02 1A 9C 00 00 00 00 00\nAns: 08 C8 60 07 5A 9C 00 12 13 02 52\nReq: 08 48 60 02 1A 9D 00 00 00 00 00\nAns: 08 C8 60 07 5A 9D 00 12 13 02 53\nReq: 08 48 60 02 1A 9F 00 00 00 00 00\nAns: 08 C8 60 07 5A 9F 00 12 13 02 55\nReq: 08 48 60 02 1A A0 00 00 00 00 00\nAns: 08 C8 60 07 5A A0 00 12 13 02 56\n"
+        }
+      ]
+    }
+  ]
+}

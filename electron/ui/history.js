@@ -1,10 +1,12 @@
 'use strict';
 
 function installHistory({ get, bridge, element, applyState }) {
+  const currentList = get('history-current');
   const list = get('history-entries');
   const search = get('history-search');
   const dialog = get('history-dialog');
   const frames = get('history-frames');
+  const frameView = frames.parentElement;
   const frameSearch = get('history-frame-search');
   const previousMatch = get('history-previous-match');
   const nextMatch = get('history-next-match');
@@ -16,7 +18,7 @@ function installHistory({ get, bridge, element, applyState }) {
     hour: '2-digit', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3, hourCycle: 'h23',
   });
   const statuses = {
-    listening: '监听中', stopped: '已结束', success: '成功', error: '失败', pending: '等待响应', incomplete: '未完成', event: '事件',
+    listening: '进行中', stopped: '已结束', success: '成功', error: '失败', pending: '等待响应', incomplete: '未完成', event: '事件',
   };
   const directions = { in: 'App → PC', out: 'PC → App', system: '系统' };
   const pageSize = 60;
@@ -29,7 +31,7 @@ function installHistory({ get, bridge, element, applyState }) {
   let page = 0;
   let pageKey;
   let detailSequence = 0;
-  let detailKey;
+  let loadingFrames = false;
   let detailEntry;
   let pageFrames = [];
   let format = 'content';
@@ -42,6 +44,8 @@ function installHistory({ get, bridge, element, applyState }) {
   let scrollTarget;
   let limit = 60;
   const currentQuery = () => search.value.trim().toLowerCase();
+  const lastPage = (entry) => Math.max(0, Math.ceil((entry?.frameCount ?? 0) / pageSize) - 1);
+  const atBottom = () => frameView.scrollHeight - frameView.clientHeight - frameView.scrollTop <= 2;
 
   function warning(message) {
     const output = get('history-warning');
@@ -233,25 +237,30 @@ function installHistory({ get, bridge, element, applyState }) {
   }
 
   async function updateDetail(entry) {
+    const newestPage = lastPage(entry);
+    const followedLive = detailEntry?.status === 'listening' && page === lastPage(detailEntry) &&
+      !frameSearch.value.trim() && atBottom();
     if (detailEntry?.id !== entry?.id) {
-      page = 0;
+      page = entry?.status === 'listening' ? newestPage : 0;
       frameSearch.value = '';
       resetFrameSearch();
       renderMatchCount();
+    } else if (followedLive) {
+      page = newestPage;
     }
     detailEntry = entry;
     const nextPageKey = entry ? `${entry.id}:${page}` : '';
     if (pageKey !== nextPageKey) {
       pageKey = nextPageKey;
-      detailKey = undefined;
+      loadingFrames = false;
       detailSequence++;
       pageFrames = [];
       frames.replaceChildren();
-      frames.parentElement.scrollTop = 0;
+      frameView.scrollTop = 0;
     }
     renderMetadata(entry);
     get('history-frame-toolbar').hidden = !entry;
-    const pageCount = Math.ceil((entry?.frameCount ?? 0) / pageSize);
+    const pageCount = newestPage + 1;
     get('history-frame-pages').hidden = pageCount <= 1;
     get('history-frame-page').textContent = `${page + 1} / ${pageCount}`;
     get('history-previous-page').disabled = page === 0;
@@ -260,64 +269,74 @@ function installHistory({ get, bridge, element, applyState }) {
     refreshFrameSearch();
     const offset = page * pageSize + pageFrames.length;
     const size = Math.min((page + 1) * pageSize, entry.frameCount) - offset;
-    if (size <= 0) return;
-    const key = `${pageKey}:${offset}:${size}`;
-    if (detailKey === key) return;
-    detailKey = key;
-    const sequence = ++detailSequence;
+    if (size <= 0 || loadingFrames) return;
+    loadingFrames = true;
+    const sequence = detailSequence;
     try {
       const { value, error } = await bridge.historyDetail(entry.id, offset, size);
       if (sequence !== detailSequence) return;
       if (error) throw new Error(error);
-      if (value) {
-        pageFrames.push(...value.frames);
-        frames.append(...value.frames.map((frame, index) => renderFrame(frame, offset + index)));
-        scrollToMatch();
-      }
+      if (!value?.frames.length) return;
+      const scrollToLatest = (detailEntry.status === 'listening' || followedLive) && page === lastPage(detailEntry) &&
+        !frameSearch.value.trim() && atBottom();
+      pageFrames.push(...value.frames);
+      frames.append(...value.frames.map((frame, index) => renderFrame(frame, offset + index)));
+      if (scrollToLatest) frameView.scrollTop = frameView.scrollHeight;
+      scrollToMatch();
     } catch (error) {
-      if (sequence !== detailSequence) return;
-      detailKey = undefined;
-      warning(error.message);
+      if (sequence === detailSequence) warning(error.message);
+      return;
+    } finally {
+      if (sequence === detailSequence) loadingFrames = false;
     }
+    if (entry.frameCount < detailEntry.frameCount) updateDetail(detailEntry);
+  }
+
+  function renderEntry(entry) {
+    const item = element('li');
+    const button = element('button', undefined, 'catalog-entry history-entry');
+    button.type = 'button';
+    button.dataset.id = entry.id;
+    button.setAttribute('aria-pressed', String(entry.id === selected));
+    const heading = element('span', undefined, 'history-entry-heading');
+    const title = entryTitle(entry);
+    heading.append(element('strong', title, 'entry-title mono'));
+    button.title = title;
+    const status = statuses[entry.status];
+    let description;
+    if (entry.type === 'listener') {
+      description = [`${entry.frameCount} 条消息`, entry.endpoint];
+      if (entry.status === 'listening') heading.append(element('span', status, 'tag history-status listening'));
+      else description.unshift(status);
+    } else {
+      heading.append(element('span', date.format(new Date(entry.timestamp)), 'muted mono'));
+      const views = payloadViews(entry.payload);
+      const preview = (views?.text || views?.hex)?.replace(/\s+/g, ' ').slice(0, 96);
+      description = ['旧版', status, entry.rule ?? preview, entry.sessionId.slice(0, 8)];
+    }
+    button.append(heading, element('span', description.filter(Boolean).join(' · '), 'entry-description muted'));
+    item.append(button);
+    return item;
   }
 
   function renderList() {
-    const visible = entries.filter((entry) => entry.matches);
-    if (!visible.some((entry) => entry.id === selected)) {
-      selected = visible[0]?.id;
-      page = 0;
-    }
-    const active = visible.find((entry) => entry.id === selected);
+    const current = entries.find((entry) => entry.status === 'listening');
+    const visible = entries.filter((entry) => entry !== current && entry.matches);
+    const selectedEntry = visible.find((entry) => entry.id === selected) ?? current ?? visible[0];
+    selected = selectedEntry?.id;
     const displayed = visible.slice(0, limit);
-    if (active && !displayed.includes(active)) displayed.push(active);
-    const items = displayed.map((entry) => {
-      const item = element('li');
-      const button = element('button', undefined, 'catalog-entry history-entry');
-      button.type = 'button';
-      button.dataset.id = entry.id;
-      button.setAttribute('aria-pressed', String(entry.id === selected));
-      const heading = element('span', undefined, 'history-entry-heading');
-      const timestamp = date.format(new Date(entry.timestamp));
-      const views = payloadViews(entry.payload);
-      const preview = (views?.text || views?.hex)?.replace(/\s+/g, ' ').slice(0, 96);
-      const description = entry.type === 'listener' ? [statuses[entry.status], `${entry.frameCount} 条消息`, entry.endpoint] :
-        ['旧版', statuses[entry.status], entry.rule ?? preview, entry.sessionId.slice(0, 8)];
-      const title = entryTitle(entry);
-      heading.append(element('strong', title, 'entry-title mono'));
-      button.title = title;
-      if (entry.type !== 'listener') heading.append(element('span', timestamp, 'muted mono'));
-      button.append(heading, element('span', description.filter(Boolean).join(' · '), 'entry-description muted'));
-      item.append(button);
-      return item;
-    });
-    const focused = list.contains(document.activeElement) && document.activeElement.dataset.id;
-    list.replaceChildren(...items);
-    if (focused) list.querySelector(`button[data-id="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
-    get('history-count').textContent = visible.length === entries.length ? `${entries.length} 条` : `${visible.length} / ${entries.length}`;
-    get('history-empty').hidden = Boolean(visible.length);
+    if (selectedEntry && selectedEntry !== current && !displayed.includes(selectedEntry)) displayed.push(selectedEntry);
+    const focused = document.activeElement.closest('#history-current, #history-entries') && document.activeElement.dataset.id;
+    currentList.hidden = !current;
+    currentList.replaceChildren(...(current ? [renderEntry(current)] : []));
+    list.replaceChildren(...displayed.map(renderEntry));
+    if (focused) get('page-history').querySelector(`button[data-id="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+    const visibleCount = visible.length + Number(Boolean(current));
+    get('history-count').textContent = visibleCount === entries.length ? `${entries.length} 条` : `${visibleCount} / ${entries.length}`;
+    get('history-empty').hidden = Boolean(visibleCount);
     get('history-empty').textContent = entries.length ? '没有匹配的记录' : '暂无监听记录';
     get('history-more').hidden = visible.length <= limit;
-    updateDetail(active);
+    updateDetail(selectedEntry);
   }
 
   search.addEventListener('input', () => {
@@ -364,12 +383,14 @@ function installHistory({ get, bridge, element, applyState }) {
       updateDetail(detailEntry);
     });
   }
-  list.addEventListener('click', (event) => {
-    const button = event.target.closest('button[data-id]');
-    if (!button) return;
-    selected = button.dataset.id;
-    renderList();
-  });
+  for (const group of [currentList, list]) {
+    group.addEventListener('click', (event) => {
+      const button = event.target.closest('button[data-id]');
+      if (!button) return;
+      selected = button.dataset.id;
+      renderList();
+    });
+  }
   get('history-clear').addEventListener('click', () => dialog.showModal());
   get('history-cancel').addEventListener('click', () => dialog.close());
   get('history-confirm').addEventListener('click', async () => {

@@ -1,9 +1,7 @@
 import { randomUUID, timingSafeEqual } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { WebSocket, WebSocketServer } from 'ws';
-import { createVciReplay, decodeVciTrace, parseVciTrace } from './vci-replay.mjs';
 import { createProjectSession, projectDevice, wireUuid } from './project.mjs';
 
 export const device = {
@@ -13,28 +11,22 @@ export const device = {
 };
 const [service] = device.serviceUuids;
 const characteristic = '0000fff1-0000-1000-8000-00805f9b34fb';
-const vciWrite = '0000fff2-0000-1000-8000-00805f9b34fb';
 const path = '/ble';
 const limit = 64 * 1024;
 const prefix = { serviceUuid: service, characteristicUuid: characteristic };
 
 const normalize = (value) => { try { return wireUuid(value); } catch { return null; } };
 
-export function startSimulator({ host = '127.0.0.1', port = 8765, bearerToken, onActivity = () => {}, matchWrite, vci, project: compiled } = {}) {
+export function startSimulator({ host = '127.0.0.1', port = 8765, bearerToken, onActivity = () => {}, matchWrite, project: compiled } = {}) {
   if (host !== '127.0.0.1' && !bearerToken) throw new Error('LAN listening requires a Bearer token');
-  if (compiled && vci) throw new Error('请选择项目模拟或日志回放');
   const project = compiled?.project;
-  const replayGatt = vci?.trace.gatt;
-  const gatt = project ?? replayGatt;
-  const rx = gatt ? { serviceUuid: gatt.serviceUuid, characteristicUuid: gatt.notifyCharacteristicUuid } : prefix;
-  const tx = gatt?.writeCharacteristicUuid ?? (vci ? vciWrite : characteristic);
-  const peripheral = project ? projectDevice(project) : vci ? { ...device, name: vci.name,
-    address: vci.address ?? device.address, serviceUuids: [rx.serviceUuid] } : device;
+  const rx = project ? { serviceUuid: project.serviceUuid, characteristicUuid: project.notifyCharacteristicUuid } : prefix;
+  const tx = project?.writeCharacteristicUuid ?? characteristic;
+  const peripheral = project ? projectDevice(project) : device;
   const services = project ? [{ uuid: project.serviceUuid, characteristics:
     project.writeCharacteristicUuid === project.notifyCharacteristicUuid ? [{ uuid: tx, properties: 18 | project.writeProperties }] :
-      [{ uuid: project.notifyCharacteristicUuid, properties: 18 }, { uuid: tx, properties: project.writeProperties }] }] : [{ uuid: rx.serviceUuid, characteristics: vci ?
-    [{ uuid: rx.characteristicUuid, properties: replayGatt ? 16 : 18 }, { uuid: tx, properties: 4 }] :
-    [{ uuid: characteristic, properties: 30 }] }];
+      [{ uuid: project.notifyCharacteristicUuid, properties: 18 }, { uuid: tx, properties: project.writeProperties }] }] :
+    [{ uuid: service, characteristics: [{ uuid: characteristic, properties: 30 }] }];
   const authorization = bearerToken ? Buffer.from(`Bearer ${bearerToken}`) : null;
   const server = createServer((_request, response) => response.writeHead(404).end());
   const sockets = new WebSocketServer({ noServer: true, maxPayload: limit });
@@ -153,7 +145,7 @@ export function startSimulator({ host = '127.0.0.1', port = 8765, bearerToken, o
         if (typeof connectionId !== 'string' || connectionId.length > 64 || links.has(connectionId) || links.size >= 16) {
           return fail('Invalid connection');
         }
-        const link = { value: '', subscribed: false, replay: vci && createVciReplay(vci.trace) };
+        const link = { value: '', subscribed: false };
         if (compiled) link.runtime = createProjectSession({ compiled,
           activity: (action, frame) => record('system', action, { connectionId, ...frame }),
           emit: (value) => {
@@ -190,22 +182,6 @@ export function startSimulator({ host = '127.0.0.1', port = 8765, bearerToken, o
           link.runtime.write(bytes);
           return;
         }
-        if (link.replay) {
-          if (!bytes.length) return fail('Invalid value');
-          reply();
-          for (const { name, values, line, error } of link.replay(bytes)) {
-            if (error) {
-              record('system', 'mock.miss', { requestId: id, connectionId, line, fallback: error }, id);
-              continue;
-            }
-            record('system', 'mock.hit', { requestId: id, connectionId, rule: name, noResponse: !values.length }, id);
-            for (const value of values) {
-              link.value = value;
-              if (link.subscribed) event('notification', { connectionId, ...rx, value });
-            }
-          }
-          return;
-        }
         const mock = matchWrite?.(bytes);
         const values = mock?.values ?? [request.value];
         link.value = values.at(-1);
@@ -230,9 +206,6 @@ function validValue(encoded, maxBytes = 512) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const tracePath = process.env.BLE2WIFI_VCI_LOG;
-  const trace = tracePath ? parseVciTrace(decodeVciTrace(readFileSync(tracePath))) : undefined;
-  const vci = trace ? { name: trace.gatt ? 'BLE2WiFi TC Replay' : 'BLE2WiFi VCI Replay', trace } : undefined;
-  const server = startSimulator({ port: Number(process.env.PORT ?? 8765), vci });
-  server.on('listening', () => console.log(`${vci?.name ?? 'BLE echo simulator'}: ws://127.0.0.1:${server.address().port}${path}`));
+  const server = startSimulator({ port: Number(process.env.PORT ?? 8765) });
+  server.on('listening', () => console.log(`BLE echo simulator: ws://127.0.0.1:${server.address().port}${path}`));
 }

@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="styles.css">
   <script defer src="mock-directory.js"></script>
   <script defer src="project.js"></script>
+  <script defer src="mock-changes.js"></script>
   <script defer src="mock.js"></script>
   <script defer src="history.js"></script>
   <script defer src="app.js"></script>
@@ -63,16 +64,12 @@
         <section class="panel" aria-labelledby="fixture-heading">
           <div class="panel-header"><h2 id="fixture-heading"><img class="icon" src="../node_modules/lucide-static/icons/bluetooth.svg" alt="">模拟外设</h2><span class="tag">BLE</span></div>
           <div class="panel-body fixture">
-            <label class="field">模拟模式<select id="listener-profile"><option value="project">项目指令体模拟</option><option value="vci">完整 VCI 日志回放</option><option value="echo">原始字节 / Echo</option></select></label>
+            <label class="field">模拟模式<select id="listener-profile"><option value="project">项目指令体模拟</option><option value="echo">原始字节 / Echo</option></select></label>
             <label class="field" id="project-source-field" hidden>模拟分组<select id="project-source"></select></label>
             <dl><div><dt>服务</dt><dd id="fixture-service">FFF0</dd></div><div><dt>写入 / 通知</dt><dd id="fixture-channels">FFF2 / FFF1</dd></div></dl>
-            <label class="field">蓝牙名称<input id="vci-name" form="listener-form" maxlength="64" value="BLE2WiFi VCI" required></label>
-            <label class="field">MAC 地址<input id="vci-address" class="mono" form="listener-form" maxlength="17" pattern="([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}" title="XX:XX:XX:XX:XX:XX" value="02:00:00:00:00:01" spellcheck="false" required></label>
+            <label class="field">蓝牙名称<input id="fixture-name" readonly></label>
+            <label class="field">MAC 地址<input id="fixture-address" class="mono" readonly></label>
             <p id="project-summary" class="muted">在 Mock 管理中设置项目协议并保存指令体。</p>
-            <label class="field" id="vci-source-field">VCI 回放来源<select id="vci-source"></select></label>
-            <button id="pick-vci" type="button"><img class="icon" src="../node_modules/lucide-static/icons/file-up.svg" alt="">打开 VCI 日志文件</button>
-            <input id="vci-file" type="file" hidden>
-            <output id="vci-summary" aria-live="polite" hidden></output>
           </div>
         </section>
         <section class="panel" aria-labelledby="sessions-heading">
@@ -184,10 +181,8 @@
               <button id="mock-add-child" type="button"><img class="icon" src="../node_modules/lucide-static/icons/folder-plus.svg" alt="">添加子分组</button>
               <button id="mock-import-tooling" type="button">导入工装 TXT</button>
               <button id="mock-import-directory" type="button">导入工装目录</button>
-              <button id="mock-import-vci" type="button"><img class="icon" src="../node_modules/lucide-static/icons/file-up.svg" alt="">导入 VCI 日志</button>
               <input id="mock-tooling-files" type="file" accept=".txt,.ini" multiple hidden>
               <input id="mock-tooling-directory" type="file" webkitdirectory hidden>
-              <input id="mock-vci-files" type="file" multiple hidden>
               <button id="mock-add" type="button">添加 Mock 文本</button>
             </div>
           </header>
@@ -247,7 +242,7 @@
           </header>
           <div class="panel-body mock-file-fields">
             <p class="muted" id="mock-tooling-status"></p>
-            <label class="field"><span id="mock-file-label">完整工装文本</span><textarea id="mock-tooling-text" rows="14" wrap="off" spellcheck="false" readonly></textarea></label>
+            <label class="field"><span>完整工装文本</span><span class="mock-text-lines"><textarea id="mock-tooling-text" rows="14" wrap="off" spellcheck="false" readonly></textarea><span id="mock-tooling-lines" aria-hidden="true" hidden></span></span></label>
           </div>
         </section>
         <p class="panel empty" id="mock-editor-empty">暂无 Mock 分组</p>
@@ -271,6 +266,7 @@
         <button id="history-clear" class="icon-btn" type="button" title="清空请求历史" aria-label="清空请求历史" disabled><img class="icon" src="../node_modules/lucide-static/icons/trash-2.svg" alt=""></button>
       </header>
       <label class="search"><img class="icon" src="../node_modules/lucide-static/icons/search.svg" alt=""><input id="history-search" type="search" aria-label="搜索历史" placeholder="搜索文本名、载荷或会话"></label>
+      <ul id="history-current" class="entry-list" aria-label="进行中的记录" hidden></ul>
       <ul id="history-entries" class="entry-list" aria-label="历史记录"></ul>
       <p id="history-empty" class="catalog-empty">暂无监听记录</p>
       <button id="history-more" type="button" class="history-more" hidden>加载更多</button>

@@ -1,6 +1,6 @@
 import { once } from 'node:events';
 import { execFile, spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -9,7 +9,6 @@ import { promisify } from 'node:util';
 import { compileMock } from './mock.mjs';
 import { compileProject } from './project.mjs';
 import { startSimulator } from './server.mjs';
-import { decodeVciTrace, parseVciTrace } from './vci-replay.mjs';
 
 function startProject(name) {
   const source = readFileSync(new URL('../electron/' + name, import.meta.url), 'utf8');
@@ -37,7 +36,7 @@ async function runSdkTests(servers) {
   process.exitCode = code ?? 1;
 }
 
-async function runSimulatorTests(servers, device, tcTrace) {
+async function runSimulatorTests(servers, device) {
   if (!device) throw new Error('Pass the UDID of a booted iOS simulator');
   const work = mkdtempSync(join(tmpdir(), 'ble2wifi-ios-simulator-'));
   try {
@@ -47,23 +46,10 @@ async function runSimulatorTests(servers, device, tcTrace) {
     const [code] = await once(build, 'exit');
     if (code !== 0) throw new Error('Swift Demo build failed');
     await exec('xcrun', ['simctl', 'install', device, join(work, 'Build/Products/Debug-iphonesimulator/BLE2WiFiDemo.app')]);
-    let scenarios = [
+    const scenarios = [
       { argument: '--vci-ecu-smoke', result: 'VCI ECU diagnostics', server: servers[0] },
       { argument: '--elm327-smoke', result: 'ELM327 diagnostics', server: servers[1] },
     ];
-    if (tcTrace) {
-      const { stdout } = await exec('xcrun', ['simctl', 'get_app_container', device, bundle, 'data']);
-      const documents = join(stdout.trim(), 'Documents');
-      mkdirSync(documents, { recursive: true });
-      const name = 'TC log replay';
-      const steps = tcTrace.exchanges.filter(({ responses }) => responses.length).map(({ line, request, responses }) => ({
-        name: 'Capture line ' + line,
-        request: request.toString('hex'),
-        expected: Buffer.concat(responses).toString('hex'),
-      }));
-      writeFileSync(join(documents, 'tc-replay.json'), JSON.stringify({ name, sessions: [steps], gatt: tcTrace.gatt }), { mode: 0o600 });
-      scenarios = [{ argument: '--tc-replay', result: name, server: servers[0] }];
-    }
     for (const { argument, result, server } of scenarios) {
       const { stdout } = await exec('xcrun', ['simctl', 'launch', '--terminate-running-process', device, bundle, argument], {
         env: { ...process.env, SIMCTL_CHILD_BLE2WIFI_DEMO_URL: endpoint(server), SIMCTL_CHILD_BLE2WIFI_DEMO_TOKEN: '' },
@@ -83,7 +69,7 @@ async function runSimulatorTests(servers, device, tcTrace) {
       }
       for (const line of trace.split('\n')) {
         const message = line.split('BLE2WiFiDemo: ')[1];
-        if (message && (!tcTrace || /^(Scan |Subscribed|PASS|FAIL)/.test(message))) console.log(message);
+        if (message) console.log(message);
       }
       if (!outcome?.startsWith('PASS: ' + result + ' (')) throw new Error(outcome ?? result + ' did not finish');
     }
@@ -95,20 +81,13 @@ async function runSimulatorTests(servers, device, tcTrace) {
 const simulatorMode = process.argv[2] === '--simulator';
 const servers = [];
 try {
-  const tracePath = simulatorMode && process.argv[4];
-  let trace;
-  if (tracePath) {
-    trace = parseVciTrace(decodeVciTrace(readFileSync(tracePath)));
-    if (!trace.gatt) throw new Error('The iOS capture replay expects a TC 54 43 trace');
-    servers.push(startSimulator({ port: Number(process.env.BLE2WIFI_TC_REPLAY_PORT ?? 0),
-      vci: { name: 'BLE2WiFi TC Replay', trace } }));
-  } else if (simulatorMode) {
+  if (simulatorMode) {
     servers.push(startProject('project-ecu-vci-example.json'), startProject('project-elm327-example.json'));
   } else {
     servers.push(startSimulator({ port: 0 }), startProject('project-vci-example.json'), startProject('project-ecu-vci-example.json'));
   }
   await Promise.all(servers.map((server) => once(server, 'listening')));
-  if (simulatorMode) await runSimulatorTests(servers, process.argv[3], trace);
+  if (simulatorMode) await runSimulatorTests(servers, process.argv[3]);
   else await runSdkTests(servers);
 } catch (error) {
   console.error(`iOS verification failed: ${error.message}`);

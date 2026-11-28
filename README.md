@@ -26,7 +26,7 @@ npm start
 
 在 Electron 的 **Mock 管理 → 规则文件** 导入 [VCI 指令体项目示例](electron/project-vci-example.json)，勾选 **启用 Mock** 并 **保存并应用**。在联调台选择 **项目指令体模拟** 并启动监听。iOS 模拟器默认使用 `ws://127.0.0.1:8765/ble`，可按 [iOS Demo 联调说明](ios/demo/README.md) 运行 VCI 测试。
 
-项目模式将指令体与协议封装分开：App 完整请求 → 拆帧校验 → Req 指令体匹配 → Ans 指令体 → 自动生成长度、计数器、校验和帧尾。测试人员可在界面编辑项目协议、响应指令体和场景顺序。具体修改步骤、字段格式及接入方法见[项目协议配置](protocol/PROJECTS.md)。**完整 VCI 日志回放**和**原始字节 / Echo**可在联调台单独选择。
+项目模式将指令体与协议封装分开。App 发送完整请求，模拟器拆帧校验，匹配 Req 指令体，再为 Ans 指令体生成长度、计数器、校验和帧尾。测试人员可在界面编辑项目协议、响应指令体和场景顺序。联调台也可选择 **原始字节 / Echo** 测试 GATT 收发。具体步骤见[项目协议配置](protocol/PROJECTS.md)。
 
 需要模拟 ECU 时，可导入 [VCI 二进制 OBD-II](electron/project-ecu-vci-example.json) 或 [ELM327 文本接头](electron/project-elm327-example.json)。两者都在项目模式运行，根据配置生成实时 PID、VIN 和故障码响应，再通过 GATT 通知返回。[ECU 配置与试跑](protocol/PROJECTS.md#ecu-模拟)
 

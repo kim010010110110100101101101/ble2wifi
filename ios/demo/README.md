@@ -13,9 +13,7 @@
 
 ## VCI 自动测试
 
-命令行启动参数 `--vci-smoke` 运行一组自填请求与期望响应。可在 Electron 启动指令体项目模拟或完整日志回放。Demo 订阅 `FFF1`，通过 `FFF2` 分片写入完整请求，收到逐字节匹配的通知后断开并报告 `PASS: VCI notification matched`。
-
-回放真实日志时，应选用无后缀的纯 Hex 明文，而非二进制 `.dat`。每次测试建立新连接，只验证日志起始的一次请求；期望值填与首条请求配对的完整响应（相邻重复回包只填一次）。改错任一响应字节时应显示 `FAIL`。
+命令行启动参数 `--vci-smoke` 运行一组自填请求与期望响应。先在 Electron 启动 VCI 指令体项目，再让 Demo 订阅 `FFF1`，通过 `FFF2` 分片写入完整请求。Demo 收到逐字节匹配的通知后断开并报告 `PASS: VCI notification matched`。
 
 也可在仓库根目录用命令触发已安装的 Debug Demo：
 
@@ -40,13 +38,3 @@ npm --prefix simulator run test:ios:simulator -- SIMULATOR_UDID
 ```
 
 命令构建并安装 Swift Debug Demo，使用两个临时本机端口分别验证 VCI ECU 和 ELM327。结束时关闭临时监听。ELM327 场景覆盖适配器初始化、双 ECU、转速变化、VIN、故障码清除和重连恢复。VCI ECU 场景还检查序号回绕、完整帧重试和永久故障码保留。
-
-## TC 实际日志回放
-
-在命令末尾加上 `54 43` 日志文件路径，脚本会把已配对的请求与响应导入 Swift Demo，并运行 **TC Log** 回归。
-
-```sh
-npm --prefix simulator run test:ios:simulator -- SIMULATOR_UDID /path/to/capture.txt
-```
-
-TC Log 回归使用 TC 的服务和收发特征 UUID。每条 `tcblesend:` 分片写入后，Demo 逐字节校验回包并显示重组后的 `tcble rcomm:`。成功收发数只计已配对的记录。

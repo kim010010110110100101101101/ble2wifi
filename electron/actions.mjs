@@ -1,18 +1,17 @@
 import { writeFile } from 'node:fs/promises';
-import { importMock, exportMock, importToolingGroup, importVciGroup } from './mock-text.mjs';
+import { importMock, exportMock, importToolingGroup } from './mock-text.mjs';
 
 export function createActions({ bridge, persistMock = () => {}, getMockWarning = () => undefined,
   getHistoryFile = () => undefined, onChange = () => {}, showSaveDialog, copyText }) {
   return {
     snapshot: () => undefined,
-    start: (host, port, name, address, sourceId, profile = 'project', projectId) => bridge.start(host, port, profile, name, address, sourceId, projectId),
-    loadVciTrace: (...parameters) => bridge.loadVciTrace(...parameters),
+    start: (host, port, profile = 'project', projectId) => bridge.start(host, port, profile, projectId),
     stop: () => bridge.stop(), clear: () => bridge.clear(),
     notify: (...parameters) => bridge.notify(...parameters), disconnect: (...parameters) => bridge.disconnect(...parameters),
     mockConfig: () => ({ ...bridge.mockConfig(), warning: getMockWarning() }),
     saveMock: (enabled, source) => bridge.setMock(enabled, source, persistMock),
     previewMock: (...parameters) => bridge.previewMock(...parameters), protocolPreview: (...parameters) => bridge.protocolPreview(...parameters),
-    importMock, importToolingGroup, importVciGroup, exportMock,
+    importMock, importToolingGroup, exportMock,
     saveMockFile: async (format, input, context = {}) => {
       const imported = importMock(format, input, undefined, context);
       const text = exportMock(imported.format, imported.source, { bodyOnly: format === 'text' });

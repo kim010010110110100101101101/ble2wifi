@@ -74,15 +74,45 @@ test('missing or corrupt saved projects have a defined recovery result and never
   }
 });
 
+test('legacy replay logs are omitted from restored and imported projects while rules still match', async (context) => {
+  const file = join(await directory(context), 'mock-rules.json');
+  const current = structuredClone(fixture);
+  current.scenario.mode = 'rules';
+  const group = current.groups[0];
+  const tooling = { name: 'CAN_Double.txt', text: '[BASIC SETTING]\n[COMMAND]\nReq: 02\nAns: 03' };
+  group.activeFile = tooling.name;
+  group.children = [{ name: 'Tooling', rules: [], files: [tooling] }, { name: 'Recordings', rules: [] }];
+  const old = structuredClone(current);
+  const log = { name: 'capture.log', type: 'vci', text: 'old full-frame capture' };
+  old.groups[0].files = [log];
+  old.groups[0].children[0].files.push(log);
+  old.groups[0].children[1].files = [log];
+  const original = { enabled: true, source: JSON.stringify(old) };
+  persistMockFile(file, original);
+
+  const bridge = createBridge();
+  const actions = createActions({ bridge, persistMock: (config) => persistMockFile(file, config) });
+  assert.equal(restoreMockFile(file, bridge), undefined);
+  assert.equal(actions.mockConfig().enabled, true);
+  assert.deepEqual(JSON.parse(actions.mockConfig().source), current);
+  assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), original);
+  assert.deepEqual(JSON.parse(actions.importMock('json', original.source).source), current);
+  assert.deepEqual(JSON.parse(actions.exportMock('json', original.source)), current);
+  assert.equal(actions.previewMock(actions.mockConfig().source, 'hex', group.rules[0].request).name, group.rules[0].name);
+  assert.equal(actions.previewMock(actions.mockConfig().source, 'hex', '02').responses[0].hex, '03');
+  actions.saveMock(true, actions.mockConfig().source);
+  assert.deepEqual(JSON.parse(JSON.parse(await readFile(file, 'utf8')).source), current);
+});
+
 test('listener actions preserve the selected mode and reject unsupported copy targets', async () => {
   const calls = [];
   const bridge = { start: (...args) => calls.push(args), snapshot: () => ({ endpoint: 'ws://127.0.0.1:8765/ble' }) };
   const copied = [];
   const actions = createActions({ bridge, copyText: (value) => copied.push(value) });
-  actions.start('127.0.0.1', 8765, 'device', '02:00:00:00:00:01', 'trace', 'echo');
+  actions.start('127.0.0.1', 8765, 'echo');
   actions.start('127.0.0.1', 8765);
-  assert.equal(calls[0][2], 'echo');
-  assert.equal(calls[1][2], 'project');
+  actions.start('127.0.0.1', 8765, 'project', '1');
+  assert.deepEqual(calls.map((args) => args.slice(2)), [['echo', undefined], ['project', undefined], ['project', '1']]);
   actions.copy('endpoint');
   assert.deepEqual(copied, ['ws://127.0.0.1:8765/ble']);
   assert.throws(() => actions.copy('source'), /Nothing to copy/);

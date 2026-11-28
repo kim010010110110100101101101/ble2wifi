@@ -8,8 +8,8 @@ Use text JSON messages (64 KiB max); bytes are standard padded Base64. UUIDs are
 lowercase canonical 128-bit UUIDs on the wire; Bluetooth SIG short UUIDs expand
 into the Bluetooth base UUID. Addresses are synthetic uppercase MAC strings, not
 radio identities. The fixture advertises service `FFF0` and characteristic `FFF1`.
-Electron's optional VCI trace fixture uses that same service, with write-without-response
-on `FFF2` and notifications on `FFF1`. Each notification carries at most 20 bytes.
+The VCI project examples use that same service, with writes on `FFF2`,
+notifications on `FFF1`, and a notification fragment size of 20 bytes.
 
 Project simulation configures the advertised service and write/notification UUIDs,
 properties and notification fragment size. The WebSocket `value` always contains

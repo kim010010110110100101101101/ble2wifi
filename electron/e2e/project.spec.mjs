@@ -122,6 +122,90 @@ test('tooling previews show binary responses as hex and keep readable UTF-8', as
   await expect(result).toContainText('Hex: E5 B7 B2 E8 BF 9E E6 8E A5');
 });
 
+test('Mock marks changed fields and directory entries only until saved or reverted', async ({ page }) => {
+  await importProject(page);
+  const modified = 'data-mock-modified';
+  const root = page.locator('[data-group="0"][data-rule="-1"]');
+  const rule = page.locator('[data-group="0"][data-rule="0"]');
+  const groupName = page.locator('#mock-group-name');
+  const originalName = await groupName.inputValue();
+  await groupName.fill('Edited group');
+  await expect(groupName).toHaveAttribute(modified, '');
+  await expect(root).toHaveAttribute(modified, '');
+  await expect(rule).not.toHaveAttribute(modified);
+  await groupName.fill(originalName);
+  await expect(groupName).not.toHaveAttribute(modified);
+  await expect(root).not.toHaveAttribute(modified);
+
+  await rule.click();
+  await page.locator('#mock-edit-rule').click();
+  const request = page.locator('#mock-match');
+  const response = page.locator('#mock-responses textarea').first();
+  const delay = page.locator('#mock-rule-delay');
+  const silent = page.locator('#mock-rule-silent');
+  await delay.fill('200');
+  await expect(delay).toHaveAttribute(modified, '');
+  await delay.fill('0');
+  await expect(delay).not.toHaveAttribute(modified);
+  await silent.check();
+  await expect(silent).toHaveAttribute(modified, '');
+  await silent.uncheck();
+  await expect(silent).not.toHaveAttribute(modified);
+  await expect(response).toHaveValue(fixture.groups[0].rules[0].responses[0]);
+  await expect(page.locator('#mock-save')).toBeDisabled();
+  await response.fill('AB CD');
+  await expect(response).toHaveAttribute(modified, '');
+  await expect(request).not.toHaveAttribute(modified);
+  await expect(rule).toHaveAttribute(modified, '');
+  await settings(page);
+  const writeMode = page.locator('#project-write-properties');
+  await writeMode.selectOption('12');
+  await expect(writeMode).toHaveAttribute(modified, '');
+  await expect(page.locator('#project-settings > summary')).toHaveAttribute(modified, '');
+  await expect(page.locator('#project-name')).not.toHaveAttribute(modified);
+  await expect(rule).toHaveAttribute(modified, '');
+  await page.locator('#mock-save').click();
+  await expect(page.locator('#mock-feedback')).toContainText('已保存并应用');
+  await expect(page.locator('#page-mock [data-mock-modified]')).toHaveCount(0);
+  await rule.click();
+  await expect(response).toHaveValue('AB CD');
+  await expect(response).not.toHaveAttribute(modified);
+  await settings(page);
+  await writeMode.selectOption('8');
+  await expect(writeMode).toHaveAttribute(modified, '');
+  await page.locator('#mock-revert').click();
+  await page.locator('#mock-confirm-action').click();
+  await expect(writeMode).toHaveValue('12');
+  await expect(page.locator('#page-mock [data-mock-modified]')).toHaveCount(0);
+});
+
+test('Mock marks only the affected tooling lines and clears them when the text is restored', async ({ page }) => {
+  const savedText = '[BASIC SETTING]\r\n[COMMAND]\r\nReq: 01\r\nAns: 11\r\nReq: 02\r\nAns: 22\r\n';
+  await importProject(page, { version: 2, groups: [{ name: 'CAN', matchType: 'hex', responseTypes: ['hex'], rules: [],
+    activeFile: 'sample.txt', files: [{ name: 'sample.txt', text: savedText }] }] });
+  const file = page.locator('[data-mock-kind="file"]');
+  await file.click();
+  await page.locator('#mock-edit-tooling').click();
+  const editor = page.locator('#mock-tooling-text');
+  const content = await editor.inputValue();
+  await editor.fill(content.replace('Ans: 11', 'Ans: AB').replace('Ans: 22', 'Ans: CD'));
+  await expect(editor).toHaveAttribute('data-mock-modified', '');
+  await expect(editor).toHaveCSS('border-top-color', 'rgb(214, 139, 57)');
+  await expect(file).toHaveAttribute('data-mock-modified', '');
+  const lines = page.locator('#mock-tooling-lines [data-line]');
+  await expect(lines).toHaveCount(2);
+  await expect(lines.first()).toHaveAttribute('data-line', '4');
+  await expect(lines.last()).toHaveAttribute('data-line', '6');
+  await editor.fill(content.replace('Req: 02\nAns: 22\n', ''));
+  await expect(lines).toHaveCount(1);
+  await expect(lines.first()).toHaveAttribute('data-removed', '');
+  await editor.fill(content);
+  await expect(lines).toHaveCount(0);
+  await expect(editor).not.toHaveAttribute('data-mock-modified');
+  await expect(file).not.toHaveAttribute('data-mock-modified');
+  await expect(page.locator('#mock-save')).toBeDisabled();
+});
+
 test('disabling and restoring the counter preserves message type, subcommand and field positions', async ({ page }) => {
   await importProject(page);
   await settings(page);
@@ -292,6 +376,61 @@ test('UI starts real WebSocket interaction, shows parsed history and protects ru
   } finally { peer.socket.terminate(); }
 });
 
+test('request history shows the live listener before traffic and updates the same record through stop', async ({ page }) => {
+  const openHistory = () => page.getByRole('button', { name: '请求历史', exact: true }).click();
+  const liveEntry = page.locator('#history-current .history-entry');
+  const savedEntries = page.locator('#history-entries .history-entry');
+  const frames = page.locator('#history-frames');
+
+  await page.evaluate(() => localStorage.setItem('listener-profile', 'vci'));
+  await page.reload();
+  const mode = page.locator('#listener-profile');
+  await expect(mode.locator('option')).toHaveText(['项目指令体模拟', '原始字节 / Echo']);
+  await expect(mode).toHaveValue('project');
+  await mode.selectOption('echo');
+  await page.locator('#port').fill(String(await unusedPort()));
+  await page.locator('#start').click();
+  await expect(page.locator('#status')).toHaveText('监听中');
+  const endpoint = await page.locator('#endpoint').textContent();
+  await openHistory();
+  await expect(liveEntry).toContainText('进行中');
+  await expect(liveEntry).toContainText('1 条消息');
+  await expect(liveEntry).toHaveAttribute('aria-pressed', 'true');
+  await expect(frames).toContainText('listener.start');
+  const id = await liveEntry.getAttribute('data-id');
+
+  await page.locator('#history-search').fill('no matching history');
+  await expect(liveEntry).toHaveAttribute('data-id', id);
+  const peer = await client(endpoint);
+  try {
+    await peer.rpc('scan.stop', { scanId: 'live-history' });
+    await expect(liveEntry).toContainText('5 条消息');
+    await expect(frames.getByRole('heading', { name: 'scan.stop', exact: true })).toBeVisible();
+    await expect(frames.getByRole('heading', { name: 'scan.stop.result', exact: true })).toBeVisible();
+
+    for (let index = 0; index < 32; index++) await peer.rpc('scan.stop', { scanId: 'live-history' });
+    await expect(page.locator('#history-frame-page')).toHaveText('2 / 2');
+    await expect(frames.locator('.history-frame-number').last()).toHaveText('#69');
+    await page.locator('#history-previous-page').click();
+    await peer.rpc('scan.stop', { scanId: 'live-history' });
+    await expect(liveEntry).toContainText('71 条消息');
+    await expect(page.locator('#history-frame-page')).toHaveText('1 / 2');
+    await page.locator('#history-next-page').click();
+    await expect(frames.locator('.history-frame-number').last()).toHaveText('#71');
+
+    await page.locator('#history-search').fill('');
+    await page.getByRole('button', { name: '联调台', exact: true }).click();
+    await page.locator('#stop').click();
+    await expect(page.locator('#status')).toHaveText('未监听');
+    await openHistory();
+    await expect(liveEntry).toHaveCount(0);
+    await expect(savedEntries).toHaveCount(1);
+    await expect(savedEntries).toHaveAttribute('data-id', id);
+    await expect(page.locator('#history-status')).toHaveText('已结束');
+    await expect(frames).toContainText('listener.stop');
+  } finally { peer.socket.terminate(); }
+});
+
 test('invalid protocol drafts cannot overwrite a saved project', async ({ page }) => {
   await importProject(page);
   const before = await backendConfig(page);
@@ -376,7 +515,7 @@ test('each root owns the protocol used by its nested rules and tooling text', as
   await page.reload();
   for (const [name, address, command, reply] of [['Alpha', '02:00:00:00:00:01', 'AA02F0', 'ac11f1'], ['Beta', '02:00:00:00:00:02', 'BA01F0', 'bb22f1']]) {
     await page.locator('#project-source').selectOption({ label: name });
-    await expect(page.locator('#vci-address')).toHaveValue(address);
+    await expect(page.locator('#fixture-address')).toHaveValue(address);
     await page.locator('#port').fill(String(await unusedPort()));
     await page.locator('#start').click();
     await expect(page.locator('#status')).toHaveText('监听中');

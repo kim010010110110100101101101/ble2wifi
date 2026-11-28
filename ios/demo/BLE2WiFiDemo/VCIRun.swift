@@ -12,16 +12,6 @@ struct DemoError: LocalizedError {
 }
 
 struct DiagnosticScenario {
-    struct Gatt: Decodable {
-        let serviceUuid: String
-        let writeCharacteristicUuid: String
-        let notifyCharacteristicUuid: String
-        let chunkSize: Int
-
-        static let standard = Gatt(serviceUuid: "FFF0", writeCharacteristicUuid: "FFF2",
-                                   notifyCharacteristicUuid: "FFF1", chunkSize: 20)
-    }
-
     struct Exchange {
         let name: String
         let request: Data
@@ -36,29 +26,15 @@ struct DiagnosticScenario {
         }
         let name: String
         let sessions: [[Step]]
-        let gatt: Gatt?
     }
 
     let name: String
     let sessions: [[Exchange]]
-    let gatt: Gatt?
 
     static func load(_ mode: String) throws -> DiagnosticScenario {
-        let decoder = JSONDecoder()
-        let fixture: Fixture
-        if mode == "tc" {
-            let directory = try FileManager.default.url(for: .documentDirectory, in: .userDomainMask,
-                                                        appropriateFor: nil, create: false)
-            fixture = try decoder.decode(Fixture.self, from: Data(contentsOf: directory.appendingPathComponent("tc-replay.json")))
-        } else {
-            guard let url = Bundle.main.url(forResource: "mobile-diagnostics", withExtension: "json"),
-                  let bundled = try decoder.decode([String: Fixture].self, from: Data(contentsOf: url))[mode] else {
-                throw DemoError("Diagnostic scenario not found")
-            }
-            fixture = bundled
-        }
-        guard !fixture.sessions.isEmpty, fixture.sessions.allSatisfy({ !$0.isEmpty }),
-              (1...512).contains((fixture.gatt ?? .standard).chunkSize) else {
+        guard let url = Bundle.main.url(forResource: "mobile-diagnostics", withExtension: "json"),
+              let fixture = try JSONDecoder().decode([String: Fixture].self, from: Data(contentsOf: url))[mode],
+              !fixture.sessions.isEmpty, fixture.sessions.allSatisfy({ !$0.isEmpty }) else {
             throw DemoError("Diagnostic scenario not found")
         }
         let sessions = try fixture.sessions.map { session in
@@ -69,16 +45,15 @@ struct DiagnosticScenario {
                 return Exchange(name: step.name, request: request, expected: expected)
             }
         }
-        return DiagnosticScenario(name: fixture.name, sessions: sessions, gatt: fixture.gatt)
+        return DiagnosticScenario(name: fixture.name, sessions: sessions)
     }
 }
 
 final class VCIRun: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
-    private let serviceID: CBUUID
-    private let characteristicID: CBUUID
-    private let writeID: CBUUID
-    private let chunkSize: Int
-    private let logFrames: Bool
+    private let serviceID = CBUUID(string: "FFF0")
+    private let characteristicID = CBUUID(string: "FFF1")
+    private let writeID = CBUUID(string: "FFF2")
+    private let chunkSize = 20
     private let sessions: [[DiagnosticScenario.Exchange]]
     private let verifyReadback: Bool
     private let trace: (String) -> Void
@@ -94,14 +69,8 @@ final class VCIRun: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     private var verified = false
     private var done = false
 
-    init(sessions: [[DiagnosticScenario.Exchange]], verifyReadback: Bool, gatt: DiagnosticScenario.Gatt? = nil,
+    init(sessions: [[DiagnosticScenario.Exchange]], verifyReadback: Bool,
          trace: @escaping (String) -> Void, finished: @escaping (Result<Void, Error>) -> Void) {
-        let profile = gatt ?? .standard
-        self.serviceID = CBUUID(string: profile.serviceUuid)
-        self.characteristicID = CBUUID(string: profile.notifyCharacteristicUuid)
-        self.writeID = CBUUID(string: profile.writeCharacteristicUuid)
-        self.chunkSize = profile.chunkSize
-        self.logFrames = gatt != nil
         self.sessions = sessions
         self.verifyReadback = verifyReadback
         self.trace = trace
@@ -116,7 +85,7 @@ final class VCIRun: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         #endif
         let timeout = DispatchWorkItem { [weak self] in self?.fail("Test timed out") }
         self.timeout = timeout
-        DispatchQueue.main.asyncAfter(deadline: .now() + (verifyReadback || logFrames ? 30 : 15), execute: timeout)
+        DispatchQueue.main.asyncAfter(deadline: .now() + (verifyReadback ? 30 : 15), execute: timeout)
         trace("Waiting for central")
         central = CBCentralManager(delegate: self, queue: .main)
     }
@@ -213,7 +182,6 @@ final class VCIRun: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         let payload = step.request
         receivedBytes = 0
         trace(step.name)
-        if logFrames { trace("tcblesend: " + hex(payload)) }
         for offset in stride(from: 0, to: payload.count, by: chunkSize) {
             peripheral.writeValue(payload.subdata(in: offset..<min(offset + chunkSize, payload.count)), for: writer, type: .withoutResponse)
         }
@@ -240,7 +208,6 @@ final class VCIRun: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         }
         receivedBytes = end
         guard receivedBytes == expected.count else { return }
-        if logFrames { trace("tcble rcomm: " + hex(expected)) }
         trace("Notification matched  \(characteristicID.uuidString) · \(receivedBytes) B")
         stepIndex += 1
         if stepIndex < sessions[sessionIndex].count {
@@ -252,10 +219,6 @@ final class VCIRun: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
             verified = true
             central?.cancelPeripheralConnection(peripheral)
         }
-    }
-
-    private func hex(_ data: Data) -> String {
-        data.map { String(format: "%02X", $0) }.joined(separator: " ")
     }
 
     private func fail(_ message: String) { finish(.failure(DemoError(message))) }

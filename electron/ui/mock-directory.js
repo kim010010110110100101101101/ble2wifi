@@ -31,7 +31,6 @@ function moveMockText(groups, from, to) {
 
   const originRoot = groups[from.path[0]];
   const destRoot = groups[to.path[0]];
-  const isTooling = isFile && item.type !== 'vci';
   let useHex = false;
   if (originRoot !== destRoot) {
     if (isFile) {
@@ -42,8 +41,8 @@ function moveMockText(groups, from, to) {
       const encoder = new TextEncoder();
       const bytes = files.reduce((total, file) => total + encoder.encode(file.text).byteLength, encoder.encode(item.text).byteLength);
       if (bytes > 4 * 1024 * 1024) throw new Error('移动后目标一级分组的文件将超过 4 MiB');
-      if (isTooling && (destRoot.matchType !== 'hex' || destRoot.responseTypes.some((type) => type !== 'hex'))) {
-        if (files.some(({ type }) => type !== 'vci') || nodes.some(({ node }) => node.rules.length)) {
+      if (destRoot.matchType !== 'hex' || destRoot.responseTypes.some((type) => type !== 'hex')) {
+        if (files.length || nodes.some(({ node }) => node.rules.length)) {
           throw new Error('工装文本只能移动到支持 Hex 收发或没有规则的分组');
         }
         useHex = true;
@@ -61,14 +60,14 @@ function moveMockText(groups, from, to) {
   target.splice(index, 0, item);
   destination[key] = target;
   if (isFile && !origin.files.length) delete origin.files;
-  if (isTooling && originRoot !== destRoot) {
+  if (isFile && originRoot !== destRoot) {
     if (useHex) {
       destRoot.matchType = 'hex';
       destRoot.responseTypes = ['hex'];
     }
     destRoot.activeFile ??= item.name;
     if (originRoot.activeFile === item.name) {
-      const fallback = [...walkMockGroups([originRoot])].flatMap(({ node }) => node.files ?? []).find(({ type }) => type !== 'vci');
+      const fallback = [...walkMockGroups([originRoot])].flatMap(({ node }) => node.files ?? [])[0];
       if (fallback) originRoot.activeFile = fallback.name;
       else delete originRoot.activeFile;
     }

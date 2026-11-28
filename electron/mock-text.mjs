@@ -1,5 +1,4 @@
 import { compileMock, groupMock, mockResponseLimit, mockRuleLimit, mockSourceLimit, payloadBytes, responseTypeAt } from 'ble2wifi-simulator/mock.mjs';
-import { decodeVciTrace, parseVciTrace } from 'ble2wifi-simulator/vci-replay.mjs';
 import { compileProject } from 'ble2wifi-simulator/project.mjs';
 import { createScenario } from 'ble2wifi-simulator/scenario.mjs';
 
@@ -155,8 +154,6 @@ function compileTooling({ name, text }, options = {}, sequence = false) {
 function validateFiles(group) {
   const { files, activeFile, matchType, responseTypes } = group;
   const names = new Set();
-  const tooling = [];
-  const vci = [];
   let total = 0;
   for (const file of files) {
     if (typeof file?.name !== 'string' || !file.name.trim() || file.name.length > 512 || names.has(file.name)) {
@@ -166,22 +163,15 @@ function validateFiles(group) {
     names.add(file.name);
     total += Buffer.byteLength(file.text);
     if (total > mockFileLimit) throw new Error('分组内文件合计超过 4 MiB');
-    if (file.type === 'vci') {
-      try { vci.push({ name: file.name, trace: parseVciTrace(file.text) }); }
-      catch (error) { throw new Error(`「${file.name}」：${error.message}`); }
-    } else {
-      if (file.type !== undefined) throw new Error(`「${file.name}」的文件类型无效`);
-      if (!legacyHeader.test(file.text)) throw new Error(`「${file.name}」缺少 [BASIC SETTING] 工装文件头`);
-      tooling.push(file);
-    }
+    if (file.type !== undefined) throw new Error(`「${file.name}」的文件类型无效`);
+    if (!legacyHeader.test(file.text)) throw new Error(`「${file.name}」缺少 [BASIC SETTING] 工装文件头`);
   }
-  if (tooling.length && (matchType !== 'hex' || responseTypes.some((type) => type !== 'hex'))) {
+  if (matchType !== 'hex' || responseTypes.some((type) => type !== 'hex')) {
     throw new Error('工装文本分组需要使用 Hex 匹配及响应');
   }
-  if ((tooling.length || activeFile !== undefined) && !tooling.some(({ name }) => name === activeFile)) {
+  if (!names.has(activeFile)) {
     throw new Error('请选择分组中用于回包的工装文本');
   }
-  return { tooling, vci };
 }
 
 function projectGroup(root, visitGroup = () => {}) {
@@ -190,7 +180,7 @@ function projectGroup(root, visitGroup = () => {}) {
   let hasFiles = false;
   function visit(group, level) {
     if (level > mockGroupDepthLimit) throw new Error(`分组最多支持 ${mockGroupDepthLimit} 级`);
-    visitGroup();
+    visitGroup(group);
     if (typeof group?.name !== 'string' || !group.name.trim() || group.name.length > 64) throw new Error('分组名称必须为 1–64 个字符');
     if (level > 1 && ['matchType', 'responseTypes', 'activeFile', 'projectSettings'].some((key) => Object.hasOwn(group, key))) {
       throw new Error('子分组必须继承一级分组的匹配方式、响应格式、当前工装文本和项目协议');
@@ -263,10 +253,17 @@ export function compileDesktopMock(source) {
   let ruleCount = 0;
   const sharedMatchers = [];
   const tooling = [];
-  const vciTraces = new Map();
+  let removedReplay = false;
   const projects = groups.map((root, index) => {
-    const group = projectGroup(root, () => {
+    const group = projectGroup(root, (node) => {
       if (++groupCount > mockRuleLimit) throw new Error(`最多 ${mockRuleLimit} 个分组`);
+      // Old backups can mix replay logs with rules and tooling files.
+      if (!Array.isArray(node?.files)) return;
+      const files = node.files.filter((file) => file?.type !== 'vci');
+      if (files.length === node.files.length) return;
+      removedReplay = true;
+      if (files.length) node.files = files;
+      else delete node.files;
     });
     ruleCount += group.rules.length;
     if (ruleCount > mockRuleLimit) throw new Error(`最多 ${mockRuleLimit} 条规则`);
@@ -277,23 +274,19 @@ export function compileDesktopMock(source) {
       const { files, activeFile, ...manual } = group;
       const matchers = [compileMock(JSON.stringify({ groups: [manual] }), options)];
       if (files) {
-        const validated = validateFiles(group);
-        if (validated.tooling.length) {
-          // A desktop save adds a version even when the user only toggles Mock.
-          if (data.version === undefined && settings.scenario.mode !== 'sequence') {
-            for (const file of validated.tooling) file.toolingMode = 'legacy';
-          }
-          const file = validated.tooling.find(({ name }) => name === activeFile);
-          const strict = settings.scenario.mode === 'sequence' || (data.version === 2 && file.toolingMode !== 'legacy');
-          const active = compileTooling(file, options, strict);
-          matchers.push(active);
-          const { name, count, skipped, duplicate, conflict } = active;
-          tooling.push({ name, count, skipped, duplicate, conflict });
+        validateFiles(group);
+        // A desktop save adds a version even when the user only toggles Mock.
+        if (data.version === undefined && settings.scenario.mode !== 'sequence') {
+          for (const file of files) file.toolingMode = 'legacy';
         }
-        for (const { name, trace } of validated.vci) {
-          const id = JSON.stringify([index, group.name, name]);
-          vciTraces.set(id, { name, group: group.name, trace });
-        }
+        const file = files.find(({ name }) => name === activeFile);
+        const strict = settings.scenario.mode === 'sequence' || (data.version === 2 && file.toolingMode !== 'legacy');
+        const active = compileTooling(file, options, strict);
+        matchers.push(active);
+        const { name, count, skipped, duplicate, conflict } = active;
+        tooling.push({ name, count, skipped, duplicate, conflict });
+      } else if (activeFile !== undefined) {
+        throw new Error('请选择分组中用于回包的工装文本');
       }
       if (scoped) root.projectSettings = { ...projectSettingsConfig(settings), ecu: settings.ecu?.config ?? null };
       else sharedMatchers.push(...matchers);
@@ -302,10 +295,11 @@ export function compileDesktopMock(source) {
       throw new Error(`「${group.name}」：${error.message}`);
     }
   });
-  return { ...compileMatchers(base, sharedMatchers), groups, projects, tooling, vciTraces };
+  return { ...compileMatchers(base, sharedMatchers), groups, projects, tooling,
+    source: removedReplay ? JSON.stringify(data) : undefined };
 }
 
-function importGroupFiles(target, files, path, vci) {
+export function importToolingGroup(target, files, path = []) {
   if (!Array.isArray(files) || !files.length || files.length > 32) throw new Error('请选择 1–32 个文本文件');
   const root = projectGroup(target);
   if (!Array.isArray(path) || path.length >= mockGroupDepthLimit ||
@@ -319,41 +313,25 @@ function importGroupFiles(target, files, path, vci) {
   for (const { name, data } of files) {
     total += data?.byteLength ?? 0;
     if (total > mockFileLimit) throw new Error('所选文件合计超过 4 MiB');
-    let file;
-    if (vci) {
-      try { file = { name, type: 'vci', text: parseVciTrace(decodeVciTrace(data)).source }; }
-      catch (error) { throw new Error(`「${name}」：${error.message}`); }
-    } else {
-      file = { name, text: decodeFile(data) };
-    }
+    const file = { name, text: decodeFile(data) };
     if (known.has(name)) {
       const existing = known.get(name);
-      if (file.text !== existing.text || file.type !== existing.type) throw new Error(`一级分组内已有同名文本「${name}」`);
+      if (file.text !== existing.text) throw new Error(`一级分组内已有同名文本「${name}」`);
       continue;
     }
     known.set(name, file);
     additions.push(file);
   }
   if (!additions.length) return { group: target, added: 0 };
-  if (!vci) {
-    if (root.rules.length && (root.matchType !== 'hex' || root.responseTypes.some((type) => type !== 'hex'))) {
-      throw new Error('工装文本需要 Hex 匹配及响应的分组');
-    }
-    group.matchType = 'hex';
-    if (!root.rules.length) group.responseTypes = ['hex'];
-    group.activeFile ??= additions[0].name;
+  if (root.rules.length && (root.matchType !== 'hex' || root.responseTypes.some((type) => type !== 'hex'))) {
+    throw new Error('工装文本需要 Hex 匹配及响应的分组');
   }
+  group.matchType = 'hex';
+  if (!root.rules.length) group.responseTypes = ['hex'];
+  group.activeFile ??= additions[0].name;
   destination.files = [...(destination.files ?? []), ...additions];
   validateFiles(projectGroup(group));
   return { group, added: additions.length };
-}
-
-export function importToolingGroup(target, files, path = []) {
-  return importGroupFiles(target, files, path, false);
-}
-
-export function importVciGroup(target, files, path = []) {
-  return importGroupFiles(target, files, path, true);
 }
 
 function readGroupedText(text, { maxBytes = 512, maxResponseBytes = maxBytes, allowEmpty = false } = {}) {
@@ -388,7 +366,7 @@ export function importMock(format, data, name = '工装文本.txt', context = {}
     const compiled = compileDesktopMock(text);
     const settings = Array.isArray(parsed) ? {} : Object.fromEntries(settingsKeys.filter((key) => parsed[key] !== undefined).map((key) => [key, parsed[key]]));
     if (compiled.ecu && !settings.protocol) settings.protocol = compiled.protocol;
-    return { source: text, groups: compiled.groups, settings, defaults: projectSettingsConfig(compiled), format };
+    return { source: compiled.source ?? text, groups: compiled.groups, settings, defaults: projectSettingsConfig(compiled), format };
   }
   if (format !== 'text') throw new Error('规则文件格式无效');
   if (legacyHeader.test(text)) {
@@ -417,9 +395,11 @@ export function importMock(format, data, name = '工装文本.txt', context = {}
 }
 
 export function exportMock(format, source, { bodyOnly = false } = {}) {
-  const { tooling, groups, vciTraces } = compileDesktopMock(source);
+  const compiled = compileDesktopMock(source);
+  const { tooling, groups } = compiled;
+  source = compiled.source ?? source;
   const nested = groups.some(({ children }) => children?.length);
-  const hasFiles = tooling?.length || vciTraces?.size;
+  const hasFiles = tooling?.length;
   const hasGroupSettings = groups.some(({ projectSettings }) => projectSettings);
   const rules = JSON.parse(source);
   if (format === 'json') {
@@ -431,7 +411,7 @@ export function exportMock(format, source, { bodyOnly = false } = {}) {
   if (hasGroupSettings && (!bodyOnly || groups.length !== 1)) throw new Error('含一级分组项目协议的配置请使用 JSON 备份');
   if (!bodyOnly && !Array.isArray(rules) && settingsKeys.slice(1).some((key) => rules[key] !== undefined)) throw new Error('包含项目、协议、场景或 ECU 设置，请使用 JSON 备份');
   if (rules.ecu && !groups.length) throw new Error('此项目只有 ECU 配置，请使用 JSON 备份');
-  if (hasFiles) throw new Error('含工装文本或 VCI 日志的分组请使用 JSON 备份');
+  if (hasFiles) throw new Error('含工装文本的分组请使用 JSON 备份');
   if (nested) throw new Error('含子分组的配置请使用 JSON 备份');
   if (!Array.isArray(rules)) {
     const encodeValue = (type, value) => type === 'hex' ? value.trim().replace(/\s+/g, ' ') : JSON.stringify(value);

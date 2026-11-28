@@ -1,11 +1,10 @@
 import UIKit
 
 private enum DemoTestMode {
-    case vciHex, elm327, vciECU, tcLog
+    case vciHex, elm327, vciECU
 
     static var launchMode: Self? {
         let arguments = CommandLine.arguments
-        if arguments.contains("--tc-replay") { return .tcLog }
         if arguments.contains("--elm327-smoke") { return .elm327 }
         if arguments.contains("--vci-ecu-smoke") { return .vciECU }
         if arguments.contains("--vci-smoke") || arguments.contains("--smoke") { return .vciHex }
@@ -17,7 +16,6 @@ private enum DemoTestMode {
         case .vciHex: return nil
         case .elm327: return "elm327"
         case .vciECU: return "vci"
-        case .tcLog: return "tc"
         }
     }
 }
@@ -166,13 +164,11 @@ private final class DemoViewController: UIViewController {
         view.endEditing(true)
         output.text = ""
         let sessions: [[DiagnosticScenario.Exchange]]
-        let gatt: DiagnosticScenario.Gatt?
         let fixture = mode.fixture
         do {
             if let fixture = fixture {
                 let scenario = try DiagnosticScenario.load(fixture)
                 sessions = scenario.sessions
-                gatt = scenario.gatt
                 let count = sessions.reduce(0) { $0 + $1.count }
                 successMessage = "\(scenario.name) (\(count) exchanges, \(sessions.count) sessions)"
             } else {
@@ -180,7 +176,6 @@ private final class DemoViewController: UIViewController {
                     throw DemoError("Enter complete Hex byte pairs for both VCI fields")
                 }
                 sessions = [[.init(name: "VCI round trip", request: request, expected: response)]]
-                gatt = nil
                 successMessage = "VCI notification matched"
             }
         } catch {
@@ -191,7 +186,7 @@ private final class DemoViewController: UIViewController {
         state.text = "Running"
         state.textColor = .label
         runButton.isEnabled = false
-        let run = VCIRun(sessions: sessions, verifyReadback: fixture != nil && gatt == nil, gatt: gatt,
+        let run = VCIRun(sessions: sessions, verifyReadback: fixture != nil,
                           trace: { [weak self] in self?.append($0) },
                           finished: { [weak self] in self?.report($0) })
         activeRun = run

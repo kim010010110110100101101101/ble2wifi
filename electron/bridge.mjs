@@ -2,7 +2,6 @@ import { randomBytes } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
 import { mockResponseLimit, mockRuleLimit, payloadBytes } from 'ble2wifi-simulator/mock.mjs';
 import { startSimulator } from 'ble2wifi-simulator/server.mjs';
-import { decodeVciTrace, parseVciTrace } from 'ble2wifi-simulator/vci-replay.mjs';
 import { describePacket, protocolPresets, compileProtocol } from 'ble2wifi-simulator/protocol.mjs';
 import { createProjectMatcher } from 'ble2wifi-simulator/project.mjs';
 import { createHistory } from './history.mjs';
@@ -11,11 +10,6 @@ import { compileDesktopMock, mockGroupDepthLimit, projectSettingsConfig } from '
 export const localHost = '127.0.0.1';
 const logLimit = 250;
 const emptyMockSource = JSON.stringify({ groups: [] });
-
-function traceInfo(id, { name, group, trace }) {
-  return { id, name, group, count: trace.exchanges.length, duplicates: trace.duplicates, unrelated: trace.unrelated,
-    gatt: trace.gatt };
-}
 
 const playable = ({ count, ecu }) => Boolean(count || ecu);
 
@@ -53,8 +47,6 @@ export function createBridge(onChange = () => {}, getInterfaces = interfaces) {
   let endpoint = null;
   let token = null;
   let echo = true;
-  let externalTrace;
-  let activeVci;
   let runningProfile = null;
   let runningProject;
   let mock = { enabled: false, source: emptyMockSource };
@@ -98,27 +90,17 @@ export function createBridge(onChange = () => {}, getInterfaces = interfaces) {
     onChange();
   }
 
-  async function start(host, port, profile = 'echo', name, address, sourceId = 'external', projectId) {
+  async function start(host, port, profile = 'echo', projectId) {
     if (server || pending) throw new Error('Stop the current listener first');
     if (!getInterfaces().some((entry) => entry.address === host)) throw new Error('Select an available network interface');
     if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Port must be between 1024 and 65535');
-    if (!['echo', 'vci', 'project'].includes(profile)) throw new Error('无效的模拟外设模式');
+    if (!['echo', 'project'].includes(profile)) throw new Error('无效的模拟外设模式');
     const project = profile === 'project' ? selectProject(compiled, projectId) : undefined;
     if (project && (!mock.enabled || !playable(project))) throw new Error('请先在 Mock 管理中启用并保存指令体规则或 ECU 配置');
-    let vci;
-    let source;
-    if (profile === 'vci') {
-      source = sourceId === 'external' ? externalTrace : compiled.vciTraces?.get(sourceId);
-      if (!source) throw new Error('请选择 Mock 管理中已保存的 VCI 日志，或打开日志文件');
-      if (typeof name !== 'string' || !name.trim() || name.length > 64) throw new Error('请输入 App 查找的外设名称（1–64 字符）');
-      const mac = typeof address === 'string' ? address.trim().toUpperCase() : '';
-      if (!/^(?:[0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(mac)) throw new Error('MAC 地址格式应为 XX:XX:XX:XX:XX:XX');
-      vci = { name: name.trim(), address: mac, trace: source.trace };
-    }
     const bearerToken = host === localHost ? null : randomBytes(24).toString('base64url');
     runningProfile = profile;
     try {
-      pending = startSimulator({ host, port, bearerToken, onActivity: record, vci, project, matchWrite: matchRawMock });
+      pending = startSimulator({ host, port, bearerToken, onActivity: record, project, matchWrite: matchRawMock });
       await new Promise((resolve, reject) => {
         const failed = (error) => { pending.off('listening', started); reject(error); };
         const started = () => { pending.off('error', failed); resolve(); };
@@ -129,8 +111,7 @@ export function createBridge(onChange = () => {}, getInterfaces = interfaces) {
       endpoint = `ws://${host}:${port}/ble`;
       token = bearerToken;
       runningProject = project;
-      activeVci = source ? traceInfo(sourceId, source) : null;
-      const mockTextName = source?.name ?? (project ? project.group ?? project.project.name : compiled.tooling?.map(({ name }) => name).join('、'));
+      const mockTextName = project ? project.group ?? project.project.name : compiled.tooling?.map(({ name }) => name).join('、');
       record({ action: 'listener.start', frame: { endpoint, profile, mockTextName } });
     } catch (error) {
       runningProfile = null;
@@ -150,7 +131,6 @@ export function createBridge(onChange = () => {}, getInterfaces = interfaces) {
     token = null;
     runningProfile = null;
     runningProject = undefined;
-    activeVci = null;
     // The HTTP close callback can run before the WebSocket close events.
     const socketsClosed = current.sessions().length ?
       new Promise((resolve) => { resolveSocketClose = resolve; }) : undefined;
@@ -167,18 +147,11 @@ export function createBridge(onChange = () => {}, getInterfaces = interfaces) {
 
   return {
     start, stop, history,
-    loadVciTrace: (name, bytes) => {
-      if (server || pending) throw new Error('请先停止监听');
-      if (typeof name !== 'string' || !name.trim() || name.length > 255) throw new Error('VCI 文件名无效');
-      externalTrace = { name, trace: parseVciTrace(decodeVciTrace(bytes)) };
-      onChange();
-    },
     snapshot: () => {
       const activeProject = runningProject ? projectInfo(runningProject) : null;
       const { project, protocolName, count, ecuFormat } = activeProject ?? choices[0] ?? projectInfo(compiled);
       return { endpoint, token, echo, counts: { ...counts }, traffic: [...traffic],
-        vciSources: [...compiled.vciTraces ?? []].map(([id, source]) => traceInfo(id, source)),
-        externalVci: externalTrace ? traceInfo('external', externalTrace) : null, activeVci, profile: runningProfile,
+        profile: runningProfile,
         sessions: endpoint ? server.sessions() : [], interfaces: getInterfaces(),
         mock: { enabled: mock.enabled, count, ecuFormat }, project, protocolName, projectChoices: choices,
         activeProject, history: history.info() };
@@ -191,8 +164,9 @@ export function createBridge(onChange = () => {}, getInterfaces = interfaces) {
       const next = compileDesktopMock(source);
       const nextChoices = projectChoices(next);
       if (enabled && !nextChoices.length && !playable(next)) throw new Error('启用 Mock 至少需要一条规则或 ECU 配置');
-      persist({ enabled, source });
-      mock = { enabled, source };
+      const config = { enabled, source: next.source ?? source };
+      persist(config);
+      mock = config;
       compiled = next;
       choices = nextChoices.map(projectInfo);
       onChange();

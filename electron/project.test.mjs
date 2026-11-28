@@ -106,6 +106,36 @@ test('body-only project recreates the VCI golden exchange and follows the live r
   assert.throws(() => client.bridge.setMock(true, JSON.stringify(fixture)), /停止项目监听/);
 });
 
+test('DPU reset and CAN_Double tooling use the same 55 AA connection', async (context) => {
+  const source = readFileSync(new URL('./project-dpu-can-example.json', import.meta.url), 'utf8');
+  const config = JSON.parse(importMock('json', source).source);
+  const client = await connection(context, config);
+  await client.open('link');
+  const exchanges = [
+    ['55aaf0f800030025052b', '55aaf8f00004006505006c'],
+    ['55aaf0f8000c01084860021a980000000000a5', '55aaf8f0000c0108c860075a98001213024e2d'],
+    ['55aaf0f8000c02084860021a9b0000000000a5', '55aaf8f0000c0208c860075a9b001213025132'],
+    ['55aaf0f8000c03084860021a9c0000000000a3', '55aaf8f0000c0308c860075a9c001213025237'],
+    ['55aaf0f8000c04084860021a9d0000000000a5', '55aaf8f0000c0408c860075a9d001213025330'],
+    ['55aaf0f8000c05084860021a9f0000000000a6', '55aaf8f0000c0508c860075a9f001213025535'],
+    ['55aaf0f8000c06084860021aa000000000009a', '55aaf8f0000c0608c860075aa000121302560a'],
+    ['55aaf0f80003fe2505d5', '55aaf8f00004fe65050092'],
+  ];
+  for (const [request, response] of exchanges) {
+    const wire = Buffer.from(request, 'hex');
+    await client.send(wire.subarray(0, 4));
+    await client.send(wire.subarray(4));
+    await client.receive(Buffer.from(response, 'hex'));
+  }
+  const preview = client.bridge.previewMock(source, 'hex', '25 05', '0');
+  assert.equal(Buffer.from(preview.request.raw, 'base64').toString('hex'), exchanges[0][0]);
+  assert.equal(Buffer.from(preview.responses[0].packet.raw, 'base64').toString('hex'), exchanges[0][1]);
+  const hits = client.bridge.snapshot().traffic.filter(({ action }) => action === 'mock.hit').map(({ summary }) => summary);
+  assert.equal(hits.filter((name) => name === 'DPU 复位测试应答').length, 2);
+  assert.equal(hits.filter((name) => name === '规则 · 第 3 行').length, 1);
+  assert.equal(hits.length, exchanges.length);
+});
+
 test('sequence, retries, bad checksums, multiple links and reconnect keep independent state', async (context) => {
   const config = structuredClone(fixture);
   config.groups[0].rules = [

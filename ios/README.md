@@ -19,11 +19,11 @@ open BLE2WiFiDemo.xcworkspace
 
 两个 App 可以同时安装。打开后使用 **设备 → 收发 → 日志** 搜索连接、发现特征、收发数据并查看日志。参见 [Demo 联调说明](demo/README.md)。
 
-默认端点是 `ws://127.0.0.1:8765/ble`。自动验收可通过命令行运行，按照启动参数选择自填 VCI、ELM327、VCI ECU 或 TC 日志场景。
+默认端点是 `ws://127.0.0.1:8765/ble`。自动验收可通过命令行运行，按照启动参数选择自填 VCI、ELM327 或 VCI ECU 场景。
 
 Electron 推荐导入并启用 `electron/project-vci-example.json`，使用 **项目指令体模拟**。PC 端 Req / Ans 编辑有效载荷并自动封装；App Demo 输入完整请求及响应，SDK 透传。具体配置见[指令体项目协议](../protocol/PROJECTS.md)。
 
-Electron 导入合成 VCI 日志并启动监听后，可从仓库根目录触发已安装的 Debug Demo。
+Electron 启动 VCI 指令体项目监听后，可从仓库根目录触发已安装的 Debug Demo。
 
 ```sh
 export SIMCTL_CHILD_BLE2WIFI_DEMO_PAYLOAD="$(sed -n '1p' ios/demo/vci-smoke.txt)"
