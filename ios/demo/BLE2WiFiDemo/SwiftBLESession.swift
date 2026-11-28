@@ -126,6 +126,7 @@ final class SwiftBLESession: NSObject, DemoBLESession, CBCentralManagerDelegate,
             return
         }
         sending = true
+        log("TX \(channelLabel(characteristic)) · \(data.count) B\ntcblesend: \(DemoBLEHex(data))")
         events?.consoleUpdated()
         if acknowledged {
             transmit(data, peripheral, characteristic, type)
@@ -159,7 +160,6 @@ final class SwiftBLESession: NSObject, DemoBLESession, CBCentralManagerDelegate,
 
     private func transmit(_ data: Data, _ peripheral: CBPeripheral, _ characteristic: CBCharacteristic, _ type: CBCharacteristicWriteType) {
         peripheral.writeValue(data, for: characteristic, type: type)
-        log("TX \(channelLabel(characteristic)) · \(DemoBLEBytes(data))")
     }
 
     func reset() {
@@ -286,7 +286,9 @@ final class SwiftBLESession: NSObject, DemoBLESession, CBCentralManagerDelegate,
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
         guard linked, peripheral === self.peripheral else { return }
-        log(error?.localizedDescription ?? "RX \(channelLabel(characteristic)) · \(DemoBLEBytes(characteristic.value ?? Data()))")
+        if let error = error { log(error.localizedDescription); return }
+        guard let value = characteristic.value else { return }
+        log("RX \(channelLabel(characteristic)) · \(value.count) B\ntcble rcomm: \(DemoBLEHex(value))")
     }
 
     func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {

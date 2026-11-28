@@ -16,16 +16,14 @@ NSData *DemoHexData(NSString *text) {
     return result;
 }
 
-NSString *DemoBLEBytes(NSData *data) {
-    NSMutableString *hex = [NSMutableString string];
+NSString *DemoBLEHex(NSData *data) {
+    NSMutableString *hex = [NSMutableString stringWithCapacity:data.length * 3];
     const uint8_t *bytes = data.bytes;
-    for (NSUInteger index = 0; index < MIN(data.length, 128); index++) [hex appendFormat:@"%02X ", bytes[index]];
-    if (data.length > 128) [hex appendString:@"…"];
-    NSString *utf8 = data.length <= 128 ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : nil;
-    if (utf8.length && [utf8 rangeOfCharacterFromSet:NSCharacterSet.controlCharacterSet].location == NSNotFound) {
-        return [NSString stringWithFormat:@"%lu B · %@· %@", (unsigned long)data.length, hex, utf8];
+    for (NSUInteger index = 0; index < data.length; index++) {
+        if (index > 0) [hex appendString:@" "];
+        [hex appendFormat:@"%02X", bytes[index]];
     }
-    return [NSString stringWithFormat:@"%lu B · %@", (unsigned long)data.length, hex];
+    return hex;
 }
 
 @implementation DemoCharacteristic
@@ -217,7 +215,7 @@ NSString *DemoBLEBytes(NSData *data) {
     self.subscribeButton = [self button:@"订阅通知" action:@selector(subscribe)];
     self.subscribeButton.accessibilityIdentifier = @"subscribe";
     self.readButton = [self button:@"读取" action:@selector(read)];
-    self.encoding = [[UISegmentedControl alloc] initWithItems:@[@"UTF-8", @"Hex"]];
+    self.encoding = [[UISegmentedControl alloc] initWithItems:@[@"UTF-8", @"Hex", @"UTF-8 + CR"]];
     self.encoding.selectedSegmentIndex = 0;
     self.writeType = [[UISegmentedControl alloc] initWithItems:@[@"有响应写入", @"无响应写入"]];
     self.writeType.selectedSegmentIndex = 0;
@@ -229,7 +227,7 @@ NSString *DemoBLEBytes(NSData *data) {
     self.fragment = [[UISwitch alloc] init];
     self.fragment.accessibilityLabel = @"每片 20 字节";
     UIStackView *fragmentRow = [[UIStackView alloc] initWithArrangedSubviews:@[
-        [self label:@"VCI · 每片 20 字节" style:UIFontTextStyleBody], self.fragment
+        [self label:@"每片 20 字节" style:UIFontTextStyleBody], self.fragment
     ]];
     fragmentRow.alignment = UIStackViewAlignmentCenter;
     self.sendButton = [self button:@"发送指令" action:@selector(send)];
@@ -334,7 +332,13 @@ NSString *DemoBLEBytes(NSData *data) {
     [self.view endEditing:YES];
     NSInteger index = [self channelIndex];
     if (index == NSNotFound) return;
-    NSData *data = self.encoding.selectedSegmentIndex == 1 ? DemoHexData(self.command.text) : [self.command.text dataUsingEncoding:NSUTF8StringEncoding];
+    NSInteger encoding = self.encoding.selectedSegmentIndex;
+    NSString *command = self.command.text;
+    if (encoding == 2) {
+        command = [command stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet];
+        if (command.length) command = [command stringByAppendingString:@"\r"];
+    }
+    NSData *data = encoding == 1 ? DemoHexData(command) : [command dataUsingEncoding:NSUTF8StringEncoding];
     if (data.length == 0 || data.length > 32774) {
         [self consoleLog:@"发送失败。请输入有效的 UTF-8 或完整 Hex 字节。"];
         self.tabs.selectedSegmentIndex = 2;

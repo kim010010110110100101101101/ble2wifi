@@ -17,9 +17,11 @@ open BLE2WiFiDemo.xcworkspace
 | `BLE2WiFiDemo` | Swift（[VCIRun.swift](demo/BLE2WiFiDemo/VCIRun.swift)） | `dev.ble2wifi.iosdemo` |
 | `BLE2WiFiObjCDemo` | Objective-C（[ObjCVCIRun.m](demo/BLE2WiFiObjCDemo/ObjCVCIRun.m)） | `dev.ble2wifi.iosobjcdemo` |
 
-两个 App 可以同时安装。默认打开 **手动联调**，可分步搜索连接设备、发现服务、读写、订阅通知并查看收发日志。参见 [Demo 联调说明](demo/README.md)。
+两个 App 可以同时安装。打开后使用 **设备 → 收发 → 日志** 搜索连接、发现特征、收发数据并查看日志。参见 [Demo 联调说明](demo/README.md)。
 
-默认端点是 `ws://127.0.0.1:8765/ble`。在 **自动测试** 页填写 VCI 请求和期望响应的 Hex，再点击 **Run VCI test**。Demo 会经 `FFF2` 分片发送请求，并核对 `FFF1` 通知的完整响应。连接断开后显示最终结果。
+默认端点是 `ws://127.0.0.1:8765/ble`。自动验收可通过命令行运行，按照启动参数选择自填 VCI、ELM327、VCI ECU 或 TC 日志场景。
+
+Electron 推荐导入并启用 `electron/project-vci-example.json`，使用 **项目指令体模拟**。PC 端 Req / Ans 编辑有效载荷并自动封装；App Demo 输入完整请求及响应，SDK 透传。具体配置见[指令体项目协议](../protocol/PROJECTS.md)。
 
 Electron 导入合成 VCI 日志并启动监听后，可从仓库根目录触发已安装的 Debug Demo。
 
@@ -69,3 +71,5 @@ Debug 下先调用 `try BLE2WiFiConfiguration.configure(url: url)`，再创建 `
 ## SDK 自测
 
 在 `ios/sdk/` 运行 `pod lib lint --allow-warnings --skip-tests` 验证 Pod 构建。模拟器服务运行时执行 `BLE2WIFI_TEST_URL=ws://127.0.0.1:8765/ble swift test` 验证回环。
+
+在 macOS 的 `simulator/` 运行 `npm run test:ios`，会自动启动临时 Echo 和 VCI 指令体项目，执行 SDK 的原始字节与完整帧收发测试，并关闭临时服务。

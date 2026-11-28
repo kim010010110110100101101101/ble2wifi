@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "start": "node server.mjs",
-    "test": "node --test"
+    "test": "node --test",
+    "test:ios": "node verify-ios.mjs",
+    "test:ios:simulator": "node verify-ios.mjs --simulator"
   },
   "dependencies": {
     "ws": "8.21.0"

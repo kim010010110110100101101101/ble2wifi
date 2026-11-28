@@ -1,11 +1,10 @@
-import { readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, clipboard, dialog, ipcMain } from 'electron';
 import { createBridge } from './bridge.mjs';
 import { openHistoryFile } from './history.mjs';
-import { importMock, exportMock, importToolingGroup, importVciGroup } from './mock-text.mjs';
+import { createActions } from './actions.mjs';
+import { persistMockFile, restoreMockFile } from './mock-storage.mjs';
 
 const page = new URL('./ui/index.html', import.meta.url);
 let window;
@@ -18,10 +17,7 @@ let historyFile;
 const mockPath = () => join(app.getPath('userData'), 'mock-rules.json');
 
 function persistMock(config) {
-  const file = mockPath();
-  const temporary = `${file}.tmp`;
-  writeFileSync(temporary, JSON.stringify(config), { mode: 0o600 });
-  renameSync(temporary, file);
+  persistMockFile(mockPath(), config);
   mockWarning = undefined;
 }
 
@@ -65,54 +61,9 @@ function createWindow() {
   window.loadFile(fileURLToPath(page));
 }
 
-const actions = {
-  snapshot: () => undefined,
-  start: (host, port, name, address, sourceId) => bridge.start(host, port, 'vci', name, address, sourceId),
-  loadVciTrace: (...parameters) => bridge.loadVciTrace(...parameters),
-  stop: () => bridge.stop(),
-  clear: () => bridge.clear(),
-  notify: (...parameters) => bridge.notify(...parameters),
-  disconnect: (...parameters) => bridge.disconnect(...parameters),
-  mockConfig: () => ({ ...bridge.mockConfig(), warning: mockWarning }),
-  saveMock: (enabled, source) => bridge.setMock(enabled, source, persistMock),
-  previewMock: (source, type, text) => bridge.previewMock(source, type, text),
-  importMock,
-  importToolingGroup,
-  importVciGroup,
-  exportMock,
-  saveMockFile: async (format, input) => {
-    const imported = importMock(format, input);
-    const text = exportMock(imported.format, JSON.stringify({ groups: imported.groups }));
-    const extension = imported.format === 'json' ? 'json' : 'txt';
-    const { canceled, filePath } = await dialog.showSaveDialog(window, {
-      title: '导出 Mock 规则', defaultPath: `mock-rules.${extension}`, filters: [{ name: 'Mock 规则', extensions: [extension] }],
-    });
-    if (canceled || !filePath) return false;
-    await writeFile(filePath, text, 'utf8');
-    return true;
-  },
-  historyList: (query) => ({
-    entries: bridge.history.list(typeof query === 'string' ? query.trim().toLowerCase() : ''),
-    revision: bridge.history.info().revision,
-  }),
-  historyDetail: (id, offset, limit) => bridge.history.detail(id,
-    Number.isSafeInteger(offset) && offset >= 0 ? offset : 0,
-    Number.isSafeInteger(limit) && limit > 0 ? Math.min(limit, 100) : 60),
-  historyFindFrames: (id, query, offset) => bridge.history.findFrames(id,
-    typeof query === 'string' ? query.slice(0, 2048).trim().toLowerCase() : '',
-    Number.isSafeInteger(offset) && offset >= 0 ? offset : 0),
-  clearHistory: async () => {
-    bridge.history.clear();
-    publish();
-    await historyFile.flush();
-  },
-  copy: (key) => {
-    if (key !== 'endpoint' && key !== 'token') throw new Error('Nothing to copy');
-    const value = bridge.snapshot()[key];
-    if (!value) throw new Error('Nothing to copy');
-    clipboard.writeText(value);
-  },
-};
+const actions = createActions({ bridge, persistMock, getMockWarning: () => mockWarning,
+  getHistoryFile: () => historyFile, onChange: publish,
+  showSaveDialog: (options) => dialog.showSaveDialog(window, options), copyText: (value) => clipboard.writeText(value) });
 
 for (const [name, handler] of Object.entries(actions)) {
   ipcMain.handle(`bridge:${name}`, async (event, ...parameters) => {
@@ -132,12 +83,7 @@ app.whenReady().then(() => {
     historyWarning = warning;
     publish();
   });
-  try {
-    const { enabled, source } = JSON.parse(readFileSync(mockPath(), 'utf8'));
-    bridge.setMock(enabled, source);
-  } catch (error) {
-    if (error.code !== 'ENOENT') mockWarning = '未能加载已保存的 Mock 规则。Mock 未启用。';
-  }
+  mockWarning = restoreMockFile(mockPath(), bridge);
   createWindow();
 });
 app.on('activate', () => { if (!window) createWindow(); });

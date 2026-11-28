@@ -145,6 +145,8 @@
         return;
     }
     self.sending = YES;
+    [self.events consoleLog:[NSString stringWithFormat:@"TX %@ · %lu B\ntcblesend: %@",
+                             [self label:channel], (unsigned long)data.length, DemoBLEHex(data)]];
     NSUInteger ticket = ++self.writeTicket;
     [self.events consoleUpdated];
     if (acknowledged) {
@@ -175,7 +177,6 @@
 
 - (void)transmit:(NSData *)data channel:(CBCharacteristic *)channel type:(CBCharacteristicWriteType)type {
     [self.peripheral writeValue:data forCharacteristic:channel type:type];
-    [self.events consoleLog:[NSString stringWithFormat:@"TX %@ · %@", [self label:channel], DemoBLEBytes(data)]];
 }
 
 - (void)finishWrite:(NSString *)message {
@@ -302,7 +303,11 @@
 
 - (void)peripheral:(CBPeripheral *)peripheral didUpdateValueForCharacteristic:(CBCharacteristic *)characteristic error:(NSError *)error {
     if (!self.linked || peripheral != self.peripheral) return;
-    [self.events consoleLog:error.localizedDescription ?: [NSString stringWithFormat:@"RX %@ · %@", [self label:characteristic], DemoBLEBytes(characteristic.value ?: NSData.data)]];
+    if (error) { [self.events consoleLog:error.localizedDescription]; return; }
+    NSData *value = characteristic.value;
+    if (!value) return;
+    [self.events consoleLog:[NSString stringWithFormat:@"RX %@ · %lu B\ntcble rcomm: %@",
+                             [self label:characteristic], (unsigned long)value.length, DemoBLEHex(value)]];
 }
 
 - (void)peripheral:(CBPeripheral *)peripheral didWriteValueForCharacteristic:(CBCharacteristic *)characteristic error:(NSError *)error {

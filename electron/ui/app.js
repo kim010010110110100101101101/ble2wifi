@@ -4,6 +4,9 @@ const bridge = window.bleBridge;
 const get = (id) => document.getElementById(id);
 const host = get('host');
 const port = get('port');
+const profile = get('listener-profile');
+const projectSource = get('project-source');
+profile.value = localStorage.getItem('listener-profile') ?? 'project';
 port.value = localStorage.getItem('listener-port') ?? port.value;
 const vciFile = get('vci-file');
 const vciSource = get('vci-source');
@@ -76,6 +79,7 @@ function renderTraffic() {
   if (active) {
     try { detail = JSON.stringify(JSON.parse(active.json), null, 2); }
     catch { detail = active.json; }
+    if (active.packet) detail = packetPreview(active.packet) + '\n\n' + detail;
   }
   if (get('frame-json').textContent !== detail) get('frame-json').textContent = detail;
 }
@@ -83,6 +87,27 @@ function renderTraffic() {
 function render() {
   if (!state) return;
   const running = Boolean(state.endpoint);
+  if (state.profile) profile.value = state.profile;
+  const projectMode = profile.value === 'project';
+  const vciMode = profile.value === 'vci';
+  profile.disabled = pending || running;
+  const projectChoices = state.projectChoices ?? [];
+  options(projectSource, projectChoices.map(({ id, group }) => [id, group ?? '共用配置的分组']));
+  const activeProject = state.activeProject;
+  if (activeProject) projectSource.value = activeProject.id;
+  const project = activeProject ?? projectChoices.find(({ id }) => id === projectSource.value) ??
+    { project: state.project, protocolName: state.protocolName, ...state.mock };
+  get('project-source-field').hidden = !projectMode || !projectChoices.length;
+  projectSource.disabled = pending || running;
+  const shortUuid = (uuid) => uuid?.replace(/^0000([\da-f]{4})-0000-1000-8000-00805f9b34fb$/i, '$1').toUpperCase();
+  get('project-summary').hidden = !projectMode;
+  const ecu = project.ecuFormat ? ` · ${project.ecuFormat === 'elm327' ? 'ELM327' : 'OBD-II'} ECU` : '';
+  get('project-summary').textContent = `${project.protocolName}${ecu} · ${project.count} 条指令体规则${state.mock.enabled ? '' : ' · 请在 Mock 管理启用并保存'}`;
+  get('vci-source-field').hidden = get('pick-vci').hidden = !vciMode;
+  get('notify-data-label').textContent = projectMode ? '响应指令体（自动封装）' : '原始通知字节';
+  get('notify-hint').hidden = !projectMode;
+  if (projectMode) { vciName.value = project.project.name; vciAddress.value = project.project.address; }
+  else if (!vciMode) { vciName.value = 'BLE2WiFi Echo'; vciAddress.value = '02:00:00:00:00:01'; }
   options(host, state.interfaces.map(({ address, name }) => [address,
     address === '127.0.0.1' ? '本机 · 127.0.0.1' : `局域网 · ${name} · ${address}`]));
   if (!restoredHost) {
@@ -96,16 +121,21 @@ function render() {
   get('stop').disabled = pending;
   get('start').disabled = pending;
   vciName.disabled = vciAddress.disabled = vciSource.disabled = get('pick-vci').disabled = pending || running;
+  vciName.disabled ||= !vciMode;
+  vciAddress.disabled ||= !vciMode;
   const sources = running && state.activeVci ? [state.activeVci] : [...state.vciSources];
   if (!running && state.externalVci) sources.push(state.externalVci);
   const entries = sources.map(({ id, name, group }) => [id, group ? `${group} / ${name}` : `文件 · ${name}`]);
   if (!running) entries.unshift(['', sources.length ? '选择 VCI 日志' : '暂无 VCI 日志']);
   options(vciSource, entries);
   const trace = state.activeVci ?? sources.find(({ id }) => id === selectedVci) ?? (sources.length === 1 ? sources[0] : null);
+  const gatt = projectMode ? project.project : vciMode ? trace?.gatt : undefined;
+  get('fixture-service').textContent = gatt ? shortUuid(gatt.serviceUuid) : 'FFF0';
+  get('fixture-channels').textContent = gatt ? `${shortUuid(gatt.writeCharacteristicUuid)} / ${shortUuid(gatt.notifyCharacteristicUuid)}` : vciMode ? 'FFF2 / FFF1' : 'FFF1 / FFF1';
   vciSource.value = trace?.id ?? '';
   const summary = get('vci-summary');
-  summary.hidden = !trace;
-  summary.textContent = trace ? `${trace.count} 条请求` : '';
+  summary.hidden = !vciMode || !trace;
+  summary.textContent = trace ? `${trace.gatt ? 'TC · ' : ''}${trace.count} 条请求` : '';
   summary.title = trace ? `${trace.name}：忽略 ${trace.duplicates} 条相邻重复响应、${trace.unrelated} 条未配对响应` : '';
   get('status').textContent = running ? '监听中' : '未监听';
   get('status').parentElement.classList.toggle('on', running);
@@ -170,7 +200,7 @@ async function listener(action, parameters) {
 get('listener-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   if (pending || !state || state.endpoint) return;
-  if (!vciSource.value) {
+  if (profile.value === 'vci' && !vciSource.value) {
     showFeedback('请在模拟外设中选择已保存的 VCI 日志，或打开日志文件。', true);
     vciSource.focus();
     return;
@@ -178,16 +208,28 @@ get('listener-form').addEventListener('submit', async (event) => {
   const name = vciName.value.trim();
   const address = vciAddress.value.toUpperCase();
   selectedVci = vciSource.value;
-  await listener('start', [host.value, port.valueAsNumber, name, address, selectedVci]);
+  await listener('start', [host.value, port.valueAsNumber, name, address, selectedVci, profile.value, projectSource.value]);
   if (state?.endpoint) {
     vciName.value = name;
     vciAddress.value = address;
-    localStorage.setItem('vci-name', name);
-    localStorage.setItem('vci-address', address);
+    if (profile.value === 'vci') {
+      localStorage.setItem('vci-name', name);
+      localStorage.setItem('vci-address', address);
+    }
+    localStorage.setItem('listener-profile', profile.value);
     localStorage.setItem('vci-source', selectedVci);
     localStorage.setItem('listener-host', host.value);
     localStorage.setItem('listener-port', port.value);
   }
+});
+projectSource.addEventListener('change', () => { showFeedback(); render(); });
+profile.addEventListener('change', () => {
+  if (profile.value === 'vci') {
+    vciName.value = localStorage.getItem('vci-name') ?? 'BLE2WiFi VCI';
+    vciAddress.value = localStorage.getItem('vci-address') ?? '02:00:00:00:00:01';
+  }
+  showFeedback();
+  render();
 });
 vciSource.addEventListener('change', () => { selectedVci = vciSource.value; showFeedback(); render(); });
 get('pick-vci').addEventListener('click', () => vciFile.click());

@@ -1,0 +1,32 @@
+{
+  "version": 2,
+  "project": {
+    "name": "BLE2WiFi ELM327",
+    "address": "02:00:00:00:00:02",
+    "serviceUuid": "FFF0",
+    "writeCharacteristicUuid": "FFF2",
+    "notifyCharacteristicUuid": "FFF1",
+    "writeProperties": 12,
+    "chunkSize": 20
+  },
+  "ecu": {
+    "format": "elm327",
+    "voltage": 12.6,
+    "ecus": [
+      {
+        "requestId": "7E0",
+        "responseId": "7E8",
+        "pids": { "05": "7B", "0C": ["0B B8", "14 50", "1F 40"], "0D": ["00", "28", "50"] },
+        "vin": "TESTECU0000000001",
+        "dtcs": ["P0133"]
+      },
+      {
+        "requestId": "7E1",
+        "responseId": "7E9",
+        "pids": { "0C": "0B B8" },
+        "dtcs": ["P0700"]
+      }
+    ]
+  },
+  "groups": []
+}

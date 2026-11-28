@@ -39,6 +39,6 @@ NS_ASSUME_NONNULL_BEGIN
 @end
 
 NSData * _Nullable DemoHexData(NSString * _Nullable text);
-NSString *DemoBLEBytes(NSData *data);
+NSString *DemoBLEHex(NSData *data);
 
 NS_ASSUME_NONNULL_END

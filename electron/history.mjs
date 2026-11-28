@@ -6,10 +6,21 @@ export const historyLimit = 1000;
 const listenerStatuses = ['listening', 'stopped', 'incomplete'];
 const requestStatuses = ['success', 'error', 'pending', 'incomplete', 'event'];
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+const packetLimit = 2 * 65536 + 1024;
+
+function validPacket(packet) {
+  if (!packet || typeof packet !== 'object') return false;
+  return ['raw', 'header', 'body', 'end'].every((key) => {
+    if (typeof packet[key] !== 'string' || packet[key].length > Math.ceil(packetLimit / 3) * 4) return false;
+    const bytes = Buffer.from(packet[key], 'base64');
+    return bytes.length <= packetLimit && bytes.toString('base64') === packet[key];
+  }) && packet.fields && typeof packet.fields === 'object' && !Array.isArray(packet.fields) &&
+    Object.values(packet.fields).every(Number.isSafeInteger);
+}
 
 function validEntry(entry) {
   if (typeof entry?.id !== 'string' || !Number.isFinite(new Date(entry.timestamp).getTime()) ||
-      !Array.isArray(entry.frames) || entry.frames.some((frame) => typeof frame?.json !== 'string')) return false;
+      !Array.isArray(entry.frames) || entry.frames.some((frame) => typeof frame?.json !== 'string' || frame.packet !== undefined && !validPacket(frame.packet))) return false;
   if (entry.type === 'listener') {
     return typeof entry.endpoint === 'string' && listenerStatuses.includes(entry.status) &&
       (entry.mockTextName === undefined || typeof entry.mockTextName === 'string') &&
@@ -24,6 +35,7 @@ function matchesQuery(entry, query) {
   if ([entry.endpoint, entry.mockTextName, entry.action, entry.sessionId, entry.connectionId, entry.rule, entry.requestId].some(matches)) return true;
   return entry.frames.some((frame) => {
     if ([frame.action, frame.sessionId, frame.connectionId, frame.rule, frame.requestId].some(matches)) return true;
+    if (frame.packet && frameMatch(frame, query, query.replace(/\s/g, ''))) return true;
     if (typeof frame.value !== 'string') return false;
     const bytes = Buffer.from(frame.value, 'base64');
     if (bytes.toString('hex').match(/../g)?.join(' ').includes(query)) return true;
@@ -35,6 +47,14 @@ function frameMatch(frame, query, hexQuery) {
   const includes = (value) => typeof value === 'string' && value.toLowerCase().includes(query);
   for (const field of ['action', 'sessionId', 'requestId', 'connectionId', 'rule']) {
     if (includes(frame[field])) return field;
+  }
+  if (frame.packet) {
+    for (const value of [frame.packet.body, frame.packet.raw]) {
+      const bytes = Buffer.from(value, 'base64');
+      try { if (includes(decoder.decode(bytes))) return 'packet'; } catch {}
+      if (hexQuery && bytes.toString('hex').includes(hexQuery)) return 'packet';
+    }
+    if (includes(JSON.stringify(frame.packet.fields))) return 'packet';
   }
   if (typeof frame.value === 'string') {
     const bytes = Buffer.from(frame.value, 'base64');
@@ -83,6 +103,9 @@ export function createHistory() {
       }
       active.frames.push({
         direction, action, timestamp, json, value, sessionId: sessionId ?? undefined,
+        packet: validPacket(frame.packet) ? frame.packet : undefined,
+        state: typeof frame.state === 'string' ? frame.state.slice(0, 64) : undefined,
+        step: Number.isSafeInteger(frame.step) && frame.step >= 0 ? frame.step : undefined,
         requestId: frame.id ?? requestId,
         connectionId: typeof frame.connectionId === 'string' ? frame.connectionId.slice(0, 64) : undefined,
         rule: direction === 'system' && action === 'mock.hit' ? frame.rule : undefined,

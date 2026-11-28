@@ -152,7 +152,7 @@ function installHistory({ get, bridge, element, applyState }) {
       text: ['UTF-8', payload?.text ?? ''],
       hex: ['Hex', payload?.hex ?? ''],
     };
-    if (format === 'json' || frame.json !== '{}' || payload || field === 'json') {
+    if ((!frame.packet || format === 'json' || field === 'json') && (format === 'json' || frame.json !== '{}' || payload || field === 'json')) {
       const [label, value] = content[contentType];
       appendContent(label, value || '（空载荷）', field === contentType, contentType === 'hex');
     }
@@ -162,6 +162,10 @@ function installHistory({ get, bridge, element, applyState }) {
     } else if (field === 'requestId' || field === 'connectionId' || field === 'rule') {
       const label = { requestId: '请求 ID', connectionId: 'GATT 连接', rule: 'Mock 规则' }[field];
       appendContent(label, frame[field], true);
+    }
+    if (frame.packet && (format !== 'json' || field === 'packet')) {
+      appendContent('协议帧', packetPreview(frame.packet), field === 'packet');
+      if (frame.state !== undefined) appendContent('场景', `步骤 ${(frame.step ?? 0) + 1} · 状态 ${frame.state}`, false);
     }
     return item;
   }

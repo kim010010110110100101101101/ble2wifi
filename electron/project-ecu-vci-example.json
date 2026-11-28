@@ -1,0 +1,51 @@
+{
+  "version": 2,
+  "project": {
+    "name": "BLE2WiFi VCI ECU",
+    "address": "02:00:00:00:00:01",
+    "serviceUuid": "FFF0",
+    "writeCharacteristicUuid": "FFF2",
+    "notifyCharacteristicUuid": "FFF1",
+    "chunkSize": 20
+  },
+  "protocol": {
+    "name": "VCI · OBD-II 指令体",
+    "request": [
+      { "name": "header", "type": "literal", "hex": "55 AA F0 F8" },
+      { "name": "length", "type": "length", "bytes": 2, "endian": "be", "count": "body", "adjustment": 3 },
+      { "name": "sequence", "type": "uint", "bytes": 1, "source": "counter", "validate": false },
+      { "name": "messageType", "type": "uint", "bytes": 1, "value": 33 },
+      { "name": "subcommand", "type": "uint", "bytes": 1, "value": 1 },
+      { "name": "body", "type": "body" },
+      { "name": "checksum", "type": "checksum", "algorithm": "xor8", "from": 2 }
+    ],
+    "response": [
+      { "name": "header", "type": "literal", "hex": "55 AA F8 F0" },
+      { "name": "length", "type": "length", "bytes": 2, "endian": "be", "count": "body", "adjustment": 3 },
+      { "name": "sequence", "type": "uint", "bytes": 1, "source": "request" },
+      { "name": "messageType", "type": "uint", "bytes": 1, "source": "request", "add": 64 },
+      { "name": "subcommand", "type": "uint", "bytes": 1, "source": "request" },
+      { "name": "body", "type": "body" },
+      { "name": "checksum", "type": "checksum", "algorithm": "xor8", "from": 2 }
+    ]
+  },
+  "scenario": { "retry": "repeat" },
+  "ecu": {
+    "format": "obd2",
+    "ecus": [
+      {
+        "pids": {
+          "05": "7B",
+          "0C": ["0B B8", "14 50", "1F 40"],
+          "0D": ["00", "28", "50"],
+          "2F": "80"
+        },
+        "vin": "TESTECU0000000001",
+        "dtcs": ["P0133", "C0123"],
+        "pendingDtcs": ["P0301"],
+        "permanentDtcs": ["P0420"]
+      }
+    ]
+  },
+  "groups": []
+}

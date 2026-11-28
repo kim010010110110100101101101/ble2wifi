@@ -29,6 +29,12 @@ test('legacy import retains the whole document and only replays unambiguous stat
   assert.equal(mock.match(Buffer.from([0x02])), null);
   assert.equal(mock.match(Buffer.from([0x03])), null);
   assert.deepEqual(mock.match(Buffer.from([0x04])).values, ['QQ==', 'Qg==']);
+  const { groups: draft } = importMock('json', source);
+  const saved = compileDesktopMock(JSON.stringify({ version: 2, groups: draft }));
+  assert.deepEqual(saved.tooling, mock.tooling);
+  assert.deepEqual(saved.match(Buffer.from([0x04])).values, mock.match(Buffer.from([0x04])).values);
+  assert.throws(() => compileDesktopMock(JSON.stringify({ version: 2, groups: draft, scenario: { mode: 'sequence' } })), /无法解析/);
+  assert.throws(() => compileDesktopMock(JSON.stringify({ version: 2, groups })), /无法解析/);
   assert.throws(() => importMock('text', 'Req: 22\nAns: MN 33\n'), /第 2 行.*Hex/);
   assert.throws(() => importMock('text', 'Req: 22\n'), /第 1 行.*缺少 Ans/);
   assert.throws(() => importMock('text', '[COMMAND]\nAns: 22'), /第 2 行/);
@@ -70,7 +76,10 @@ test('tooling batch import keeps each file intact and lets the active file selec
   assert.deepEqual(compileDesktopMock(source()).match(command), { name: files[0].name, values: ['EA=='] });
   group.activeFile = files[1].name;
   assert.deepEqual(compileDesktopMock(source()).match(command), { name: files[1].name, values: ['IA=='] });
-  assert.deepEqual(importMock('json', exportMock('json', source())).groups, [group]);
+  assert.deepEqual(importMock('json', exportMock('json', source())).groups, [{
+    ...group,
+    files: group.files.map((file) => ({ ...file, toolingMode: 'legacy' })),
+  }]);
   assert.throws(() => exportMock('text', source()), /JSON/);
   assert.deepEqual(importToolingGroup(group, files), { group, added: 0 });
   assert.throws(() => importToolingGroup(group, [file(files[0].name, 'FF')]), /同名/);

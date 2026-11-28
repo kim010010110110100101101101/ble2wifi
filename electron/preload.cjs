@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('bleBridge', {
   loadVciTrace: call('loadVciTrace'),
   clear: call('clear'), notify: call('notify'), disconnect: call('disconnect'), copy: call('copy'),
   mockConfig: call('mockConfig'), saveMock: call('saveMock'), previewMock: call('previewMock'),
+  protocolPreview: call('protocolPreview'),
   importMock: call('importMock'), exportMock: call('exportMock'), saveMockFile: call('saveMockFile'),
   importToolingGroup: call('importToolingGroup'), importVciGroup: call('importVciGroup'),
   historyList: call('historyList'), historyDetail: call('historyDetail'), clearHistory: call('clearHistory'),

@@ -161,10 +161,9 @@
 - (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
     if (![scene isKindOfClass:UIWindowScene.class]) return;
     self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
-    ObjCDemoViewController *automatic = [[ObjCDemoViewController alloc] init];
     NSArray<NSString *> *arguments = NSProcessInfo.processInfo.arguments;
     if ([arguments containsObject:@"--smoke"] || [arguments containsObject:@"--vci-smoke"]) {
-        self.window.rootViewController = automatic;
+        self.window.rootViewController = [[ObjCDemoViewController alloc] init];
     } else {
 #if BLE2WIFI
         BOOL usesBridge = YES;
@@ -173,12 +172,7 @@
 #endif
         BLEConsole *console = [[BLEConsole alloc] initWithSession:[[ObjCBLESession alloc] init]
                                                           title:@"Objective-C 蓝牙联调" usesBridge:usesBridge];
-        UINavigationController *manual = [[UINavigationController alloc] initWithRootViewController:console];
-        manual.tabBarItem = [[UITabBarItem alloc] initWithTitle:@"手动联调" image:[UIImage systemImageNamed:@"antenna.radiowaves.left.and.right"] tag:0];
-        automatic.tabBarItem = [[UITabBarItem alloc] initWithTitle:@"自动测试" image:[UIImage systemImageNamed:@"checkmark.circle"] tag:1];
-        UITabBarController *tabs = [[UITabBarController alloc] init];
-        tabs.viewControllers = @[manual, automatic];
-        self.window.rootViewController = tabs;
+        self.window.rootViewController = [[UINavigationController alloc] initWithRootViewController:console];
     }
     [self.window makeKeyAndVisible];
 }

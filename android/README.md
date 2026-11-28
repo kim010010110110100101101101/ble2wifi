@@ -2,6 +2,8 @@
 
 ## 运行 Demo
 
+现有 Demo 验证 `FFF1` 原始字节回显。使用 Electron 时选择 **原始字节 / Echo**；它也支持已启用的原始 Mock 规则。使用项目模式接入真实宿主时，按项目配置发现写入和通知特征，App 自身业务代码产生完整帧，桥接 SDK 透传，PC 端仅编辑指令体。
+
 需要 JDK 17、Android SDK 35 和放入 `PATH` 的 `adb`，运行设备为 Android API 24+。Gradle Wrapper 固定为 8.13。先启动 [Electron 联调台](../electron/README.md) 或 [独立 WS 模拟器](../README.md#运行测试)，从仓库根目录执行：
 
 ```sh

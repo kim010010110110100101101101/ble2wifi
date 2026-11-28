@@ -1,5 +1,27 @@
 import UIKit
 
+private enum DemoTestMode {
+    case vciHex, elm327, vciECU, tcLog
+
+    static var launchMode: Self? {
+        let arguments = CommandLine.arguments
+        if arguments.contains("--tc-replay") { return .tcLog }
+        if arguments.contains("--elm327-smoke") { return .elm327 }
+        if arguments.contains("--vci-ecu-smoke") { return .vciECU }
+        if arguments.contains("--vci-smoke") || arguments.contains("--smoke") { return .vciHex }
+        return nil
+    }
+
+    var fixture: String? {
+        switch self {
+        case .vciHex: return nil
+        case .elm327: return "elm327"
+        case .vciECU: return "vci"
+        case .tcLog: return "tc"
+        }
+    }
+}
+
 @main
 final class DemoAppDelegate: UIResponder, UIApplicationDelegate {}
 
@@ -9,9 +31,8 @@ final class DemoSceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: scene)
-        let automatic = DemoViewController()
-        if CommandLine.arguments.contains("--smoke") || CommandLine.arguments.contains("--vci-smoke") {
-            window.rootViewController = automatic
+        if let mode = DemoTestMode.launchMode {
+            window.rootViewController = DemoViewController(mode: mode)
         } else {
             #if BLE2WIFI
             let usesBridge = true
@@ -19,19 +40,15 @@ final class DemoSceneDelegate: UIResponder, UIWindowSceneDelegate {
             let usesBridge = false
             #endif
             let console = BLEConsole(session: SwiftBLESession(), title: "Swift 蓝牙联调", usesBridge: usesBridge)
-            let manual = UINavigationController(rootViewController: console)
-            manual.tabBarItem = UITabBarItem(title: "手动联调", image: UIImage(systemName: "antenna.radiowaves.left.and.right"), tag: 0)
-            automatic.tabBarItem = UITabBarItem(title: "自动测试", image: UIImage(systemName: "checkmark.circle"), tag: 1)
-            let tabs = UITabBarController()
-            tabs.viewControllers = [manual, automatic]
-            window.rootViewController = tabs
+            window.rootViewController = UINavigationController(rootViewController: console)
         }
         window.makeKeyAndVisible()
         self.window = window
     }
 }
 
-final class DemoViewController: UIViewController {
+private final class DemoViewController: UIViewController {
+    private let mode: DemoTestMode
     private let endpoint = UITextField()
     private let token = UITextField()
     private let payload = UITextField()
@@ -41,6 +58,16 @@ final class DemoViewController: UIViewController {
     private let runButton = UIButton(type: .system)
     private var activeRun: VCIRun?
     private var started = false
+    private var successMessage = ""
+
+    init(mode: DemoTestMode) {
+        self.mode = mode
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("Use init(mode:)")
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -66,9 +93,11 @@ final class DemoViewController: UIViewController {
         payload.placeholder = "VCI request Hex"
         configure(expected, text: environment["BLE2WIFI_DEMO_EXPECTED"] ?? "", accessibility: "Expected VCI response Hex")
         expected.placeholder = "Expected VCI response Hex"
-        runButton.setTitle("Run VCI test", for: .normal)
+        payload.isHidden = self.mode.fixture != nil
+        expected.isHidden = self.mode.fixture != nil
+        runButton.setTitle("重新运行测试", for: .normal)
         runButton.titleLabel?.font = .preferredFont(forTextStyle: .headline)
-        runButton.addTarget(self, action: #selector(runVCI), for: .touchUpInside)
+        runButton.addTarget(self, action: #selector(runTest), for: .touchUpInside)
         state.text = "Ready"
         state.font = .preferredFont(forTextStyle: .headline)
         state.textColor = .secondaryLabel
@@ -86,7 +115,6 @@ final class DemoViewController: UIViewController {
         stack.axis = .vertical
         stack.spacing = 8
         stack.setCustomSpacing(22, after: subtitle)
-        stack.setCustomSpacing(16, after: expected)
         stack.translatesAutoresizingMaskIntoConstraints = false
         #if BLE2WIFI
         stack.insertArrangedSubview(token, at: 4)
@@ -111,9 +139,9 @@ final class DemoViewController: UIViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        if !started, CommandLine.arguments.contains("--smoke") || CommandLine.arguments.contains("--vci-smoke") {
+        if !started {
             started = true
-            runVCI()
+            runTest()
         }
     }
 
@@ -133,19 +161,37 @@ final class DemoViewController: UIViewController {
         field.clearButtonMode = .whileEditing
     }
 
-    @objc private func runVCI() {
+    @objc private func runTest() {
         guard activeRun == nil else { return }
         view.endEditing(true)
         output.text = ""
-        guard let request = DemoHexData(payload.text), let response = DemoHexData(expected.text) else {
-            report(.failure(DemoError("Enter complete Hex byte pairs for both VCI fields")))
+        let sessions: [[DiagnosticScenario.Exchange]]
+        let gatt: DiagnosticScenario.Gatt?
+        let fixture = mode.fixture
+        do {
+            if let fixture = fixture {
+                let scenario = try DiagnosticScenario.load(fixture)
+                sessions = scenario.sessions
+                gatt = scenario.gatt
+                let count = sessions.reduce(0) { $0 + $1.count }
+                successMessage = "\(scenario.name) (\(count) exchanges, \(sessions.count) sessions)"
+            } else {
+                guard let request = DemoHexData(payload.text), let response = DemoHexData(expected.text) else {
+                    throw DemoError("Enter complete Hex byte pairs for both VCI fields")
+                }
+                sessions = [[.init(name: "VCI round trip", request: request, expected: response)]]
+                gatt = nil
+                successMessage = "VCI notification matched"
+            }
+        } catch {
+            report(.failure(error))
             return
         }
         let address = (endpoint.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         state.text = "Running"
         state.textColor = .label
         runButton.isEnabled = false
-        let run = VCIRun(payload: request, expected: response,
+        let run = VCIRun(sessions: sessions, verifyReadback: fixture != nil && gatt == nil, gatt: gatt,
                           trace: { [weak self] in self?.append($0) },
                           finished: { [weak self] in self?.report($0) })
         activeRun = run
@@ -166,7 +212,7 @@ final class DemoViewController: UIViewController {
         case .success:
             state.text = "PASS"
             state.textColor = .systemGreen
-            append("PASS: VCI notification matched")
+            append("PASS: \(successMessage)")
         case .failure(let error):
             state.text = "FAIL"
             state.textColor = .systemRed

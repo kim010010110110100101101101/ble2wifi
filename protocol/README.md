@@ -11,6 +11,14 @@ radio identities. The fixture advertises service `FFF0` and characteristic `FFF1
 Electron's optional VCI trace fixture uses that same service, with write-without-response
 on `FFF2` and notifications on `FFF1`. Each notification carries at most 20 bytes.
 
+Project simulation configures the advertised service and write/notification UUIDs,
+properties and notification fragment size. The WebSocket `value` always contains
+the original GATT bytes, including application headers and checksums. Project codecs
+reassemble and validate complete frames, match their bodies, and encode responses;
+mobile SDKs do not add or remove application framing. A GATT write stays within
+512 bytes while one complete application frame can span multiple writes. See
+[body-only project configuration](PROJECTS.md) for protocol fields and scenarios.
+
 Every client operation has `{"v":1,"kind":"request","id":"<unique>","op":"..."}`.
 The response is `{"v":1,"kind":"result","id":"<same>","ok":true}` (plus result
 fields), or `ok:false` with a string `error`. Send the success result before

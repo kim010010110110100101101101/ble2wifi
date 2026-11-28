@@ -24,6 +24,14 @@ function installMock({ get, bridge, element, applyState }) {
   let format = 'text';
   let importWarning;
   let fileEdited = false;
+  const defaultSettingsKey = {};
+  let defaultSettings;
+  let presets;
+  let settingsDrafts = new WeakMap();
+  let displayedSettingsKey;
+  let displayedSettingsSignature;
+  const projectSettings = installProjectSettings({ get, bridge, onChange: updateSettingsDraft,
+    onError: (message) => setFeedback(message, Boolean(message)) });
 
   function setFeedback(message, error = false, target = 'mock-feedback') {
     const output = get(target);
@@ -45,7 +53,40 @@ function installMock({ get, bridge, element, applyState }) {
   const countFiles = () => [...walk(groups)].reduce((count, group) => count + (group.files?.length ?? 0), 0);
   const activePathName = () => groupPath.map((_, index) => groupAt(groupPath.slice(0, index + 1)).name).join(' / ');
   const responseType = (group, index) => group.responseTypes[Math.min(index, group.responseTypes.length - 1)];
-  const draftDirty = () => Boolean(saved && (enabled.checked !== saved.enabled || JSON.stringify(groups) !== JSON.stringify(saved.groups)));
+  const settingsEdited = () => settingsDrafts.has(defaultSettingsKey) || groups.some((root) => settingsDrafts.has(root));
+  const draftDirty = () => Boolean(saved && (enabled.checked !== saved.enabled || defaultSettings !== saved.settings ||
+    settingsEdited() || JSON.stringify(groups) !== JSON.stringify(saved.groups)));
+  const rememberDraft = () => ({ groups: structuredClone(groups), enabled: enabled.checked,
+    settings: defaultSettings });
+
+  function syncProjectSettings(root) {
+    if (!defaultSettings) return;
+    const key = root ?? defaultSettingsKey;
+    if (key === displayedSettingsKey) return;
+    displayedSettingsKey = key;
+    projectSettings.load(root?.projectSettings ?? defaultSettings, presets);
+    displayedSettingsSignature = JSON.stringify(projectSettings.capture().fields);
+    const draft = settingsDrafts.get(key);
+    if (draft) projectSettings.restore(draft);
+  }
+
+  function updateSettingsDraft(refresh = true) {
+    const draft = projectSettings.capture();
+    if (JSON.stringify(draft.fields) === displayedSettingsSignature) settingsDrafts.delete(displayedSettingsKey);
+    else settingsDrafts.set(displayedSettingsKey, draft);
+    if (refresh) changed(false);
+  }
+
+  function settingsFor(root) {
+    const draft = settingsDrafts.get(root ?? defaultSettingsKey);
+    try { return draft ? projectSettings.read(draft) : root?.projectSettings ?? defaultSettings; }
+    catch (error) { throw new Error(root ? `「${root.name}」：${error.message}` : error.message); }
+  }
+
+  function clearSettingsDrafts() {
+    settingsDrafts = new WeakMap();
+    displayedSettingsKey = undefined;
+  }
 
   window.addEventListener('beforeunload', (event) => {
     if (!draftDirty() && !(dialog.open && fileEdited)) return;
@@ -62,14 +103,19 @@ function installMock({ get, bridge, element, applyState }) {
     return draft;
   }
 
-  function source() {
+  function configuration(roots = groups) {
     function jsonRequests(group) {
       return { ...group, children: group.children?.map(jsonRequests), rules: group.rules.map((rule) => {
         try { return { ...rule, request: JSON.parse(rule.request) }; }
         catch { throw new Error(`「${group.name}」中的「${rule.name || '未命名规则'}」需要有效的 JSON 匹配内容`); }
       }) };
     }
-    return JSON.stringify({ groups: groups.map((root) => root.matchType === 'json' ? jsonRequests(root) : root) });
+    return { version: 2, ...settingsFor(), groups: roots.map((root) => {
+      const group = root.matchType === 'json' ? jsonRequests(root) : root;
+      if (!settingsDrafts.has(root)) return group;
+      const settings = settingsFor(root);
+      return { ...group, projectSettings: { ...settings, ecu: settings.ecu ?? null } };
+    }) };
   }
 
   function clearPreview() {
@@ -164,6 +210,7 @@ function installMock({ get, bridge, element, applyState }) {
     const groupLimitReached = [...walk(groups)].length >= ruleLimit;
     const hasTooling = root && [...walk([root])].some((node) => node.files?.some(({ type }) => type !== 'vci'));
     const dirty = draftDirty();
+    syncProjectSettings(root);
     renderList();
     get('mock-group-editor').hidden = !group || Boolean(rule || file);
     get('mock-rule-editor').hidden = !rule;
@@ -179,12 +226,18 @@ function installMock({ get, bridge, element, applyState }) {
     if (rule && syncFields) {
       get('mock-name').value = rule.name;
       get('mock-match').value = rule.request;
+      get('mock-rule-state').value = rule.when ?? '';
+      get('mock-rule-next-state').value = rule.nextState ?? '';
+      get('mock-rule-delay').value = rule.delayMs ?? 0;
+      get('mock-rule-silent').checked = rule.noResponse ?? false;
       renderResponses(root, rule.responses);
     }
     for (const field of get('mock-group-editor').querySelectorAll('[data-mock-root-only]')) field.hidden = isChild;
     get('mock-group-heading').textContent = isChild ? '子分组设置' : '分组设置';
-    get('mock-group-inheritance').hidden = !isChild;
-    get('mock-group-path').textContent = group && isChild ? activePathName() : '';
+    const inheritsSettings = Boolean(root && (isChild || rule || file));
+    get('project-settings').hidden = !defaultSettings || inheritsSettings;
+    get('mock-group-inheritance').hidden = !inheritsSettings;
+    get('mock-project-owner').textContent = inheritsSettings ? `使用「${root.name}」的项目与协议设置` : '';
     const current = get('mock-tooling-current');
     current.hidden = isChild || !root?.activeFile;
     current.textContent = root?.activeFile ? `当前工装文本 · ${root.activeFile}` : '';
@@ -201,7 +254,8 @@ function installMock({ get, bridge, element, applyState }) {
     if (group) get('mock-group-match-hint').textContent = hints[root.matchType];
     if (rule) get('match-hint').textContent = `${activePathName()} · ${hints[root.matchType]}`;
     renderEditMode();
-    get('mock-save-state').textContent = dirty ? '有未保存的更改。' : '按目录顺序匹配，首条命中生效。';
+    get('mock-save-state').textContent = dirty ? '有未保存的更改。' : get('scenario-mode').value === 'sequence' ?
+      '按指令顺序匹配，每个连接独立推进。' : '按目录顺序和当前状态匹配，首条命中生效。';
     for (const control of get('page-mock').querySelectorAll('button:not([data-toggle-group]), input, textarea, select')) control.disabled = saving || !saved;
     get('mock-add-group').disabled ||= groupLimitReached;
     get('mock-add-child').disabled ||= !group || groupLimitReached || groupPath.length >= groupDepthLimit;
@@ -215,18 +269,22 @@ function installMock({ get, bridge, element, applyState }) {
     get('mock-use-tooling').disabled ||= !file || file.type === 'vci' || root.activeFile === file.name;
     get('mock-add-response-type').disabled ||= !root || isChild || Boolean(hasTooling) || root.responseTypes.length >= responseLimit;
     get('mock-add-response').disabled ||= !rule || rule.responses.length >= responseLimit;
+    get('mock-add-response').disabled ||= Boolean(rule?.noResponse);
+    get('mock-rule-silent').disabled ||= !editing;
     for (const button of get('page-mock').querySelectorAll('button[data-boundary=true]')) button.disabled = true;
     get('mock-up').disabled ||= !rule || ruleIndex <= 0;
     get('mock-down').disabled ||= !rule || ruleIndex >= group.rules.length - 1;
     get('mock-save').disabled ||= !dirty;
     get('mock-revert').disabled ||= !dirty;
+    projectSettings.render(saving || !saved);
   }
 
   function renderEditMode() {
     const page = get('page-mock');
-    for (const field of page.querySelectorAll('#mock-name, #mock-match, #mock-responses textarea, #mock-tooling-text')) {
+    for (const field of page.querySelectorAll('#mock-name, #mock-match, #mock-responses textarea, #mock-tooling-text, #mock-rule-state, #mock-rule-next-state, #mock-rule-delay')) {
       field.readOnly = !editing;
     }
+    get('mock-rule-silent').disabled = saving || !saved || !editing;
     for (const control of page.querySelectorAll('[data-mock-edit-only]')) control.hidden = !editing;
     for (const id of ['mock-edit-rule', 'mock-edit-tooling']) {
       const button = get(id);
@@ -280,7 +338,7 @@ function installMock({ get, bridge, element, applyState }) {
       const field = element('label', '返回内容', 'field');
       const text = element('textarea');
       text.rows = 3;
-      text.maxLength = 4096;
+      text.maxLength = 524288;
       text.spellcheck = false;
       text.value = response;
       text.addEventListener('input', () => { responses[index] = text.value; changed(false); });
@@ -297,7 +355,10 @@ function installMock({ get, bridge, element, applyState }) {
   }
 
   function selectEntry({ path, index }) {
-    if (path.join('.') !== groupPath.join('.') || index !== ruleIndex) editing = false;
+    if (path.join('.') !== groupPath.join('.') || index !== ruleIndex) {
+      editing = false;
+      clearPreview();
+    }
     groupPath = path;
     ruleIndex = index;
     render();
@@ -383,6 +444,7 @@ function installMock({ get, bridge, element, applyState }) {
     get(id).addEventListener('click', () => {
       editing = !editing;
       renderEditMode();
+      get('mock-rule-silent').disabled = !editing || saving;
       if (editing) get(field).focus();
     });
   }
@@ -394,8 +456,28 @@ function installMock({ get, bridge, element, applyState }) {
     });
   }
   enabled.addEventListener('change', () => changed(false));
+  for (const [id, key] of [['mock-rule-state', 'when'], ['mock-rule-next-state', 'nextState'], ['mock-rule-delay', 'delayMs']]) {
+    get(id).addEventListener('input', () => {
+      const value = get(id).value;
+      if (value === '') delete activeRule()[key];
+      else activeRule()[key] = key === 'delayMs' ? Number(value) : value;
+      changed(false);
+    });
+  }
+  get('mock-rule-silent').addEventListener('change', () => {
+    const rule = activeRule();
+    if (get('mock-rule-silent').checked) { rule.noResponse = true; rule.responses = []; }
+    else { delete rule.noResponse; rule.responses = ['']; }
+    changed();
+  });
   get('mock-add-group').addEventListener('click', () => {
-    groups.push({ name: '新建分组', matchType: 'text', responseTypes: ['text'], rules: [] });
+    const root = { name: '新建分组', matchType: 'text', responseTypes: ['text'], rules: [] };
+    const draft = settingsDrafts.get(defaultSettingsKey);
+    if (!groups.length && draft) {
+      settingsDrafts.set(root, draft);
+      settingsDrafts.delete(defaultSettingsKey);
+    }
+    groups.push(root);
     groupPath = [groups.length - 1];
     ruleIndex = -1;
     editing = false;
@@ -464,9 +546,9 @@ function installMock({ get, bridge, element, applyState }) {
     get('mock-group-name').focus();
   });
   get('mock-root-settings').addEventListener('click', () => {
-    groupPath = [groupPath[0]];
-    render();
-    get('mock-match-type').focus();
+    selectEntry({ path: [groupPath[0]], index: -1 });
+    get('project-settings').open = true;
+    get('project-settings').querySelector('summary').focus();
   });
   get('mock-use-tooling').addEventListener('click', () => {
     activeRoot().activeFile = activeTooling().name;
@@ -577,6 +659,8 @@ function installMock({ get, bridge, element, applyState }) {
     const fileIndex = activeGroup()?.files?.findIndex(({ name }) => name === fileName) ?? -1;
     ruleIndex = fileIndex < 0 ? -1 : activeGroup().rules.length + fileIndex;
     editing = false;
+    defaultSettings = saved.settings;
+    clearSettingsDrafts();
     changed();
   }
   get('mock-revert').addEventListener('click', () => {
@@ -598,13 +682,19 @@ function installMock({ get, bridge, element, applyState }) {
   }
 
   async function importSource(kind, data, name) {
-    const { value, error } = await bridge.importMock(kind, data, name);
+    const context = kind === 'text' ? textImportContext() : {};
+    const { value, error } = await bridge.importMock(kind, data, name, context);
     if (error) throw new Error(error);
-    return value;
+    return kind === 'text' ? { ...value, importedDefaults: context } : value;
+  }
+
+  function textImportContext() {
+    const { ecu, ...settings } = settingsFor(activeRoot());
+    return { version: 2, ...settings, ...(ecu ? { ecu } : {}) };
   }
 
   async function exportSource(kind, json) {
-    const { value, error } = await bridge.exportMock(kind, json);
+    const { value, error } = await bridge.exportMock(kind, json, { bodyOnly: kind === 'text' });
     if (error) throw new Error(error);
     return value;
   }
@@ -614,16 +704,16 @@ function installMock({ get, bridge, element, applyState }) {
     importWarning = undefined;
     fileEdited = false;
     fileFeedback();
-    showFormat(countFiles() || groups.some(({ children }) => children?.length) ? 'json' : 'text');
+    showFormat('json');
     dialog.showModal();
-    fileAction(async () => { fileSource.value = await exportSource(format, source()); });
+    fileAction(async () => { fileSource.value = await exportSource(format, JSON.stringify(configuration())); });
   });
   fileFormat.addEventListener('change', () => {
     const next = fileFormat.value;
     fileFormat.value = format;
     fileAction(async () => {
       const current = fileSource.value.trim() ? await importSource(format, fileSource.value) : { groups: [] };
-      const text = await exportSource(next, JSON.stringify({ groups: current.groups }));
+      const text = await exportSource(next, current.source ?? JSON.stringify({ groups: current.groups }));
       showFormat(next);
       fileSource.value = text;
       importWarning = current.warning ?? importWarning;
@@ -638,8 +728,9 @@ function installMock({ get, bridge, element, applyState }) {
     const load = () => fileAction(async () => {
       const inputFormat = /\.json$/i.test(file.name) ? 'json' : 'text';
       if (file.size > (inputFormat === 'json' ? 16 : 4) * 1024 * 1024) throw new Error('规则文件超过大小限制');
-      const { groups: imported, format: next, warning } = await importSource(inputFormat, new Uint8Array(await file.arrayBuffer()), file.name);
-      const text = await exportSource(next, JSON.stringify({ groups: imported }));
+      const importedConfig = await importSource(inputFormat, new Uint8Array(await file.arrayBuffer()), file.name);
+      const { groups: imported, format: next, warning } = importedConfig;
+      const text = await exportSource(next, importedConfig.source);
       showFormat(next);
       fileSource.value = text;
       importWarning = warning;
@@ -660,26 +751,30 @@ function installMock({ get, bridge, element, applyState }) {
   get('mock-json-cancel').addEventListener('click', closeRuleFile);
   dialog.addEventListener('cancel', (event) => { event.preventDefault(); closeRuleFile(); });
   get('mock-json-apply').addEventListener('click', () => fileAction(async () => {
-    const { groups: imported, warning } = await importSource(format, fileSource.value);
+    const { groups: imported, warning, settings, defaults, importedDefaults } = await importSource(format, fileSource.value);
     const draft = toDraft(imported);
+    const nextDefaults = importedDefaults ?? (Object.keys(settings ?? {}).length ? defaults : defaultSettings);
+    const replacesSettings = JSON.stringify(nextDefaults) !== JSON.stringify(defaultSettings);
     const apply = () => {
       groups = draft;
       groupPath = [0];
       collapsed = new WeakSet();
       ruleIndex = -1;
       editing = false;
+      if (replacesSettings) defaultSettings = nextDefaults;
+      clearSettingsDrafts();
       get('mock-search').value = '';
       changed();
       setFeedback(warning ?? importWarning ?? `已载入 ${groups.length} 个分组、${countRules()} 条规则和 ${countFiles()} 个文件到草稿。`);
       dialog.close();
     };
-    if ((groups.length || draftDirty()) && JSON.stringify(draft) !== JSON.stringify(groups)) {
+    if ((groups.length || draftDirty()) && (JSON.stringify(draft) !== JSON.stringify(groups) || replacesSettings || settingsEdited())) {
       const summary = draftDirty() ? '导入将替换整个 Mock 草稿，现有未保存的更改会丢失。' : '导入将替换草稿中的全部分组。保存前可撤销。';
       confirmDraftAction('替换 Mock 草稿？', summary, '替换草稿', apply);
     } else apply();
   }));
   get('mock-export').addEventListener('click', () => fileAction(async () => {
-    const { value, error } = await bridge.saveMockFile(format, fileSource.value);
+    const { value, error } = await bridge.saveMockFile(format, fileSource.value, format === 'text' ? textImportContext() : {});
     if (error) throw new Error(error);
     if (value) fileFeedback('规则文件已导出。');
   }));
@@ -690,12 +785,15 @@ function installMock({ get, bridge, element, applyState }) {
     setFeedback();
     const preview = previewSequence;
     try {
-      const { value, error } = await bridge.previewMock(source(), get('mock-encoding').value, get('mock-command').value);
+      const root = activeRoot();
+      const source = JSON.stringify(configuration(root ? [root] : []));
+      const { value, error } = await bridge.previewMock(source, get('mock-encoding').value, get('mock-command').value, root ? '0' : '');
       if (preview !== previewSequence) return;
       if (error) throw new Error(error);
       const output = get('mock-result');
-      output.textContent = value ? [`命中：${value.name}`, ...value.responses.map(({ text, hex }, index) =>
-        `响应 ${index + 1}\nUTF-8: ${text}\nHex:   ${hex}`)].join('\n\n') : '未命中';
+      output.textContent = value ? [`命中：${value.name} · 状态 ${value.state}`, `请求封装\n${packetPreview(value.request)}`,
+        ...value.responses.map(({ text, hex, packet }, index) => `响应 ${index + 1} 指令体\nUTF-8: ${text}\nHex: ${hex}\n${packetPreview(packet)}`),
+        ...(value.responses.length ? [] : ['此指令不产生响应'])].join('\n\n') : '当前初始状态或首个步骤未命中';
       output.hidden = false;
     } catch (error) { if (preview === previewSequence) setFeedback(error.message, true); }
   });
@@ -703,9 +801,15 @@ function installMock({ get, bridge, element, applyState }) {
     saving = true;
     render(false);
     try {
-      const response = await bridge.saveMock(enabled.checked, source());
+      const config = configuration();
+      const response = await bridge.saveMock(enabled.checked, JSON.stringify(config));
       if (response.error) throw new Error(response.error);
-      saved = { groups: structuredClone(groups), enabled: enabled.checked };
+      defaultSettings = settingsFor();
+      for (const [index, root] of groups.entries()) {
+        if (settingsDrafts.has(root)) root.projectSettings = config.groups[index].projectSettings;
+      }
+      clearSettingsDrafts();
+      saved = rememberDraft();
       editing = false;
       applyState(response.state);
       setFeedback('Mock 规则已保存并应用。');
@@ -730,7 +834,10 @@ function installMock({ get, bridge, element, applyState }) {
       responseLimit = value.responseLimit;
       groupDepthLimit = value.groupDepthLimit;
       enabled.checked = value.enabled;
-      saved = { groups: structuredClone(groups), enabled: enabled.checked };
+      const { project, protocol, scenario, ecu } = value;
+      defaultSettings = { project, protocol, scenario, ecu };
+      presets = value.presets;
+      saved = rememberDraft();
       setFeedback(value.warning, Boolean(value.warning));
     } catch (error) { setFeedback(error.message, true); }
     finally { loading = false; render(); }

@@ -12,6 +12,7 @@
 		A70100000000000000000011 /* VCIRun.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7010000000000000000000D /* VCIRun.swift */; };
 		A70100000000000000000020 /* SwiftBLESession.swift in Sources */ = {isa = PBXBuildFile; fileRef = A70100000000000000000021 /* SwiftBLESession.swift */; };
 		A70100000000000000000022 /* BLEConsole.m in Sources */ = {isa = PBXBuildFile; fileRef = A70300000000000000000002 /* BLEConsole.m */; };
+		A70100000000000000000023 /* mobile-diagnostics.json in Resources */ = {isa = PBXBuildFile; fileRef = A70100000000000000000024 /* mobile-diagnostics.json */; };
 		A70200000000000000000010 /* ObjCDemoApp.m in Sources */ = {isa = PBXBuildFile; fileRef = A7020000000000000000000C /* ObjCDemoApp.m */; };
 		A70200000000000000000011 /* ObjCVCIRun.m in Sources */ = {isa = PBXBuildFile; fileRef = A7020000000000000000000D /* ObjCVCIRun.m */; };
 		A70200000000000000000020 /* ObjCBLESession.m in Sources */ = {isa = PBXBuildFile; fileRef = A70200000000000000000021 /* ObjCBLESession.m */; };
@@ -26,6 +27,7 @@
 		A7010000000000000000000C /* DemoApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoApp.swift; sourceTree = "<group>"; };
 		A7010000000000000000000D /* VCIRun.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VCIRun.swift; sourceTree = "<group>"; };
 		A70100000000000000000021 /* SwiftBLESession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwiftBLESession.swift; sourceTree = "<group>"; };
+		A70100000000000000000024 /* mobile-diagnostics.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = "mobile-diagnostics.json"; path = "../../protocol/fixtures/mobile-diagnostics.json"; sourceTree = SOURCE_ROOT; };
 		A7010000000000000000000E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A70200000000000000000007 /* BLE2WiFiObjCDemo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BLE2WiFiObjCDemo.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A7020000000000000000000C /* ObjCDemoApp.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = ObjCDemoApp.m; sourceTree = "<group>"; };
@@ -81,6 +83,7 @@
 				A70200000000000000000006 /* BLE2WiFiObjCDemo */,
 				A70300000000000000000003 /* Shared */,
 				A7010000000000000000000E /* Info.plist */,
+				A70100000000000000000024 /* mobile-diagnostics.json */,
 				A70100000000000000000004 /* Products */,
 				070EB5272F4E3384BAE53982 /* Pods */,
 				CBA3B2DD7D09C883B439CF41 /* Frameworks */,
@@ -206,6 +209,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A70100000000000000000023 /* mobile-diagnostics.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

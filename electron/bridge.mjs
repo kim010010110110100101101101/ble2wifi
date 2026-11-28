@@ -3,15 +3,39 @@ import { networkInterfaces } from 'node:os';
 import { mockResponseLimit, mockRuleLimit, payloadBytes } from 'ble2wifi-simulator/mock.mjs';
 import { startSimulator } from 'ble2wifi-simulator/server.mjs';
 import { decodeVciTrace, parseVciTrace } from 'ble2wifi-simulator/vci-replay.mjs';
+import { describePacket, protocolPresets, compileProtocol } from 'ble2wifi-simulator/protocol.mjs';
+import { createProjectMatcher } from 'ble2wifi-simulator/project.mjs';
 import { createHistory } from './history.mjs';
-import { compileDesktopMock, mockGroupDepthLimit } from './mock-text.mjs';
+import { compileDesktopMock, mockGroupDepthLimit, projectSettingsConfig } from './mock-text.mjs';
 
 export const localHost = '127.0.0.1';
 const logLimit = 250;
 const emptyMockSource = JSON.stringify({ groups: [] });
 
 function traceInfo(id, { name, group, trace }) {
-  return { id, name, group, count: trace.exchanges.length, duplicates: trace.duplicates, unrelated: trace.unrelated };
+  return { id, name, group, count: trace.exchanges.length, duplicates: trace.duplicates, unrelated: trace.unrelated,
+    gatt: trace.gatt };
+}
+
+const playable = ({ count, ecu }) => Boolean(count || ecu);
+
+function projectChoices(compiled) {
+  if (!compiled.projects.some(({ scoped }) => scoped)) return [];
+  const shared = compiled.projects.filter(({ scoped }) => !scoped);
+  const choices = compiled.projects.filter(playable);
+  if (shared.length > 1 && playable(compiled)) choices.unshift(compiled);
+  return choices;
+}
+
+function selectProject(compiled, id) {
+  if (id === undefined || id === '') return projectChoices(compiled)[0] ?? compiled;
+  const selected = compiled.projects.find((project) => project.id === id);
+  if (!selected) throw new Error('所选一级分组不存在，请重新选择模拟分组');
+  return selected;
+}
+
+function projectInfo({ id = '', group, project, protocol, count, ecu }) {
+  return { id, group, project, protocolName: protocol.name, count, ecuFormat: ecu?.format };
 }
 
 export function interfaces() {
@@ -32,23 +56,39 @@ export function createBridge(onChange = () => {}, getInterfaces = interfaces) {
   let externalTrace;
   let activeVci;
   let runningProfile = null;
+  let runningProject;
   let mock = { enabled: false, source: emptyMockSource };
   let compiled = compileDesktopMock(mock.source);
+  let choices = [];
   let sequence = 0;
   let counts = { in: 0, out: 0 };
   const traffic = [];
   const history = createHistory();
+
+  function matchRawMock(bytes) {
+    if (!mock.enabled) return;
+    const projects = compiled.projects.length ? compiled.projects : [compiled];
+    let searched = false;
+    for (const project of projects) {
+      if (project.codec.framed) continue;
+      searched = true;
+      const result = project.match(bytes);
+      if (result) return result;
+    }
+    return searched ? null : undefined;
+  }
 
   function record({ sessionId = null, direction = 'system', action, frame = {}, requestId }) {
     if (direction === 'in' || direction === 'out') counts[direction]++;
     const json = JSON.stringify(frame);
     const log = { id: ++sequence, timestamp: Date.now(), sessionId, direction, action: action.slice(0, 96),
       summary: (action === 'mock.hit' ? frame.rule : action === 'mock.miss' ? frame.fallback :
+        frame.packet ? `${Buffer.from(frame.packet.body, 'base64').length} B 指令体` :
         frame.reason ? [frame.status, frame.reason].filter(Boolean).join(' ') : null) ??
         (direction === 'out' && frame.kind === 'result' ? (frame.ok ? 'OK' : frame.error) :
         typeof frame.value === 'string' ? (frame.value.length <= 684 ? `${Buffer.from(frame.value, 'base64').length} B` : 'Oversized') :
         (frame.address ?? (typeof frame.connectionId === 'string' ? frame.connectionId : ''))),
-      json: json.length > 2048 ? `${json.slice(0, 2048)}…` : json };
+      json: json.length > 2048 ? `${json.slice(0, 2048)}…` : json, packet: frame.packet };
     traffic.push(log);
     if (traffic.length > logLimit) traffic.shift();
     history.record(log, frame, requestId);
@@ -58,11 +98,13 @@ export function createBridge(onChange = () => {}, getInterfaces = interfaces) {
     onChange();
   }
 
-  async function start(host, port, profile = 'echo', name, address, sourceId = 'external') {
+  async function start(host, port, profile = 'echo', name, address, sourceId = 'external', projectId) {
     if (server || pending) throw new Error('Stop the current listener first');
     if (!getInterfaces().some((entry) => entry.address === host)) throw new Error('Select an available network interface');
     if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Port must be between 1024 and 65535');
-    if (!['echo', 'vci'].includes(profile)) throw new Error('无效的模拟外设模式');
+    if (!['echo', 'vci', 'project'].includes(profile)) throw new Error('无效的模拟外设模式');
+    const project = profile === 'project' ? selectProject(compiled, projectId) : undefined;
+    if (project && (!mock.enabled || !playable(project))) throw new Error('请先在 Mock 管理中启用并保存指令体规则或 ECU 配置');
     let vci;
     let source;
     if (profile === 'vci') {
@@ -74,9 +116,9 @@ export function createBridge(onChange = () => {}, getInterfaces = interfaces) {
       vci = { name: name.trim(), address: mac, trace: source.trace };
     }
     const bearerToken = host === localHost ? null : randomBytes(24).toString('base64url');
-    pending = startSimulator({ host, port, bearerToken, onActivity: record, vci,
-      matchWrite: (bytes) => mock.enabled ? compiled.match(bytes) : undefined });
+    runningProfile = profile;
     try {
+      pending = startSimulator({ host, port, bearerToken, onActivity: record, vci, project, matchWrite: matchRawMock });
       await new Promise((resolve, reject) => {
         const failed = (error) => { pending.off('listening', started); reject(error); };
         const started = () => { pending.off('error', failed); resolve(); };
@@ -86,11 +128,12 @@ export function createBridge(onChange = () => {}, getInterfaces = interfaces) {
       server.setEcho(echo);
       endpoint = `ws://${host}:${port}/ble`;
       token = bearerToken;
-      runningProfile = profile;
+      runningProject = project;
       activeVci = source ? traceInfo(sourceId, source) : null;
-      const mockTextName = source?.name ?? compiled.tooling?.map(({ name }) => name).join('、');
+      const mockTextName = source?.name ?? (project ? project.group ?? project.project.name : compiled.tooling?.map(({ name }) => name).join('、'));
       record({ action: 'listener.start', frame: { endpoint, profile, mockTextName } });
     } catch (error) {
+      runningProfile = null;
       if (error.code === 'EADDRINUSE') throw new Error(`Port ${port} is already in use`);
       throw error;
     } finally {
@@ -106,6 +149,7 @@ export function createBridge(onChange = () => {}, getInterfaces = interfaces) {
     endpoint = null;
     token = null;
     runningProfile = null;
+    runningProject = undefined;
     activeVci = null;
     // The HTTP close callback can run before the WebSocket close events.
     const socketsClosed = current.sessions().length ?
@@ -129,28 +173,47 @@ export function createBridge(onChange = () => {}, getInterfaces = interfaces) {
       externalTrace = { name, trace: parseVciTrace(decodeVciTrace(bytes)) };
       onChange();
     },
-    snapshot: () => ({ endpoint, token, echo, counts: { ...counts }, traffic: [...traffic],
-      vciSources: [...compiled.vciTraces ?? []].map(([id, source]) => traceInfo(id, source)),
-      externalVci: externalTrace ? traceInfo('external', externalTrace) : null, activeVci, profile: runningProfile,
-      sessions: endpoint ? server.sessions() : [], interfaces: getInterfaces(),
-      mock: { enabled: mock.enabled, count: compiled.count }, history: history.info() }),
+    snapshot: () => {
+      const activeProject = runningProject ? projectInfo(runningProject) : null;
+      const { project, protocolName, count, ecuFormat } = activeProject ?? choices[0] ?? projectInfo(compiled);
+      return { endpoint, token, echo, counts: { ...counts }, traffic: [...traffic],
+        vciSources: [...compiled.vciTraces ?? []].map(([id, source]) => traceInfo(id, source)),
+        externalVci: externalTrace ? traceInfo('external', externalTrace) : null, activeVci, profile: runningProfile,
+        sessions: endpoint ? server.sessions() : [], interfaces: getInterfaces(),
+        mock: { enabled: mock.enabled, count, ecuFormat }, project, protocolName, projectChoices: choices,
+        activeProject, history: history.info() };
+    },
     mockConfig: () => ({ ...mock, groups: compiled.groups, ruleLimit: mockRuleLimit, responseLimit: mockResponseLimit,
-      groupDepthLimit: mockGroupDepthLimit }),
+      groupDepthLimit: mockGroupDepthLimit, ...projectSettingsConfig(compiled), presets: protocolPresets() }),
     setMock: (enabled, source, persist = () => {}) => {
+      if ((server || pending) && runningProfile === 'project') throw new Error('请先停止项目监听，再修改项目、协议或指令体');
       if (typeof enabled !== 'boolean') throw new Error('无效的 Mock 开关');
       const next = compileDesktopMock(source);
-      if (enabled && !next.count) throw new Error('启用 Mock 至少需要一条规则');
+      const nextChoices = projectChoices(next);
+      if (enabled && !nextChoices.length && !playable(next)) throw new Error('启用 Mock 至少需要一条规则或 ECU 配置');
       persist({ enabled, source });
       mock = { enabled, source };
       compiled = next;
+      choices = nextChoices.map(projectInfo);
       onChange();
     },
-    previewMock: (source, type, text) => {
-      const result = compileDesktopMock(source).match(payloadBytes(type, text));
-      if (!result) return null;
-      return { name: result.name, responses: result.values.map((value) => {
+    protocolPreview: (profile, type, text) => {
+      const codec = compileProtocol(profile);
+      const body = payloadBytes(type, text, codec.maxBodyLength, codec.framed);
+      const request = codec.encode('request', body, { counters: {} });
+      const response = codec.encode('response', body, { request: request.fields, counters: {} });
+      return { request: describePacket(request), response: describePacket(response) };
+    },
+    previewMock: (source, type, text, projectId) => {
+      const draft = selectProject(compileDesktopMock(source), projectId);
+      const request = draft.codec.encode('request', payloadBytes(type, text, draft.codec.requestBodyLimit, draft.codec.framed), { counters: {} });
+      const result = createProjectMatcher(draft).handle(request.body);
+      if (result.error) return null;
+      const counters = {};
+      return { name: result.name, request: describePacket(request), state: result.state, responses: result.values.map((value) => {
         const bytes = Buffer.from(value, 'base64');
-        return { text: bytes.toString('utf8'), hex: bytes.toString('hex').match(/../g).join(' ').toUpperCase() };
+        const packet = draft.codec.encode('response', bytes, { request: request.fields, counters });
+        return { text: bytes.toString('utf8'), hex: bytes.toString('hex').match(/../g)?.join(' ').toUpperCase() ?? '', packet: describePacket(packet) };
       }) };
     },
     clear: () => { traffic.length = 0; counts = { in: 0, out: 0 }; onChange(); },
@@ -162,15 +225,17 @@ export function createBridge(onChange = () => {}, getInterfaces = interfaces) {
     },
     notify: (sessionId, connectionId, encoding, text) => {
       if (!endpoint) throw new Error('Listener is stopped');
-      if (typeof text !== 'string' || text.length > 8192) throw new Error('Invalid payload');
+      if (typeof text !== 'string' || text.length > 524288) throw new Error('Invalid payload');
+      const codec = runningProject?.codec;
       let bytes;
       if (encoding === 'hex') {
         const hex = text.replace(/\s/g, '');
-        if (!/^(?:[\da-f]{2})+$/i.test(hex)) throw new Error('Enter complete hexadecimal byte pairs');
+        if ((!hex && !codec?.framed) || !/^(?:[\da-f]{2})*$/i.test(hex)) throw new Error('Enter complete hexadecimal byte pairs');
         bytes = Buffer.from(hex, 'hex');
       } else if (encoding === 'utf8') bytes = Buffer.from(text, 'utf8');
       else throw new Error('Unknown encoding');
-      if (!bytes.length || bytes.length > 512) throw new Error('Payload must be 1–512 bytes');
+      const maxBytes = codec?.responseBodyLimit ?? 512;
+      if (!bytes.length && !codec?.framed || bytes.length > maxBytes) throw new Error(`Payload must be 1–${maxBytes} bytes`);
       server.notify(sessionId, connectionId, bytes.toString('base64'));
     },
     disconnect: (sessionId, connectionId) => {

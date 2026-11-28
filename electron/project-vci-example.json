@@ -1,0 +1,135 @@
+{
+  "version": 2,
+  "project": {
+    "name": "BLE2WiFi VCI",
+    "address": "02:00:00:00:00:01",
+    "serviceUuid": "FFF0",
+    "writeCharacteristicUuid": "FFF2",
+    "notifyCharacteristicUuid": "FFF1",
+    "writeProperties": 4,
+    "chunkSize": 20,
+    "notificationIntervalMs": 0
+  },
+  "protocol": {
+    "name": "VCI · 独立消息类型 / XOR",
+    "maxFrameLength": 32774,
+    "receiveTimeoutMs": 5000,
+    "request": [
+      {
+        "name": "header",
+        "type": "literal",
+        "hex": "55 AA F0 F8"
+      },
+      {
+        "name": "length",
+        "type": "length",
+        "bytes": 2,
+        "endian": "be",
+        "count": "body",
+        "adjustment": 3
+      },
+      {
+        "name": "sequence",
+        "type": "uint",
+        "bytes": 1,
+        "source": "counter",
+        "initial": 0,
+        "step": 1
+      },
+      {
+        "name": "messageType",
+        "type": "uint",
+        "bytes": 1,
+        "value": 33,
+        "validate": false
+      },
+      {
+        "name": "subcommand",
+        "type": "uint",
+        "bytes": 1,
+        "value": 1,
+        "validate": false
+      },
+      {
+        "name": "body",
+        "type": "body"
+      },
+      {
+        "name": "checksum",
+        "type": "checksum",
+        "algorithm": "xor8",
+        "from": 2
+      }
+    ],
+    "response": [
+      {
+        "name": "header",
+        "type": "literal",
+        "hex": "55 AA F8 F0"
+      },
+      {
+        "name": "length",
+        "type": "length",
+        "bytes": 2,
+        "endian": "be",
+        "count": "body",
+        "adjustment": 3
+      },
+      {
+        "name": "sequence",
+        "type": "uint",
+        "bytes": 1,
+        "source": "request",
+        "initial": 0,
+        "step": 1
+      },
+      {
+        "name": "messageType",
+        "type": "uint",
+        "bytes": 1,
+        "source": "request",
+        "add": 64
+      },
+      {
+        "name": "subcommand",
+        "type": "uint",
+        "bytes": 1,
+        "source": "request"
+      },
+      {
+        "name": "body",
+        "type": "body"
+      },
+      {
+        "name": "checksum",
+        "type": "checksum",
+        "algorithm": "xor8",
+        "from": 2
+      }
+    ]
+  },
+  "scenario": {
+    "mode": "sequence",
+    "initialState": "start",
+    "loop": false,
+    "retry": "repeat"
+  },
+  "groups": [
+    {
+      "name": "VCI 指令体示例",
+      "matchType": "hex",
+      "responseTypes": [
+        "hex"
+      ],
+      "rules": [
+        {
+          "name": "VCI smoke 首次交互",
+          "request": "12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12",
+          "responses": [
+            "34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34"
+          ]
+        }
+      ]
+    }
+  ]
+}

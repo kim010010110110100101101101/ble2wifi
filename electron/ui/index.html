@@ -7,6 +7,7 @@
   <title>BLE2WiFi · 联调台</title>
   <link rel="stylesheet" href="styles.css">
   <script defer src="mock-directory.js"></script>
+  <script defer src="project.js"></script>
   <script defer src="mock.js"></script>
   <script defer src="history.js"></script>
   <script defer src="app.js"></script>
@@ -62,10 +63,13 @@
         <section class="panel" aria-labelledby="fixture-heading">
           <div class="panel-header"><h2 id="fixture-heading"><img class="icon" src="../node_modules/lucide-static/icons/bluetooth.svg" alt="">模拟外设</h2><span class="tag">BLE</span></div>
           <div class="panel-body fixture">
-            <dl><div><dt>服务</dt><dd>FFF0</dd></div><div><dt>写入 / 通知</dt><dd>FFF2 / FFF1</dd></div></dl>
+            <label class="field">模拟模式<select id="listener-profile"><option value="project">项目指令体模拟</option><option value="vci">完整 VCI 日志回放</option><option value="echo">原始字节 / Echo</option></select></label>
+            <label class="field" id="project-source-field" hidden>模拟分组<select id="project-source"></select></label>
+            <dl><div><dt>服务</dt><dd id="fixture-service">FFF0</dd></div><div><dt>写入 / 通知</dt><dd id="fixture-channels">FFF2 / FFF1</dd></div></dl>
             <label class="field">蓝牙名称<input id="vci-name" form="listener-form" maxlength="64" value="BLE2WiFi VCI" required></label>
             <label class="field">MAC 地址<input id="vci-address" class="mono" form="listener-form" maxlength="17" pattern="([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}" title="XX:XX:XX:XX:XX:XX" value="02:00:00:00:00:01" spellcheck="false" required></label>
-            <label class="field">VCI 回放来源<select id="vci-source"></select></label>
+            <p id="project-summary" class="muted">在 Mock 管理中设置项目协议并保存指令体。</p>
+            <label class="field" id="vci-source-field">VCI 回放来源<select id="vci-source"></select></label>
             <button id="pick-vci" type="button"><img class="icon" src="../node_modules/lucide-static/icons/file-up.svg" alt="">打开 VCI 日志文件</button>
             <input id="vci-file" type="file" hidden>
             <output id="vci-summary" aria-live="polite" hidden></output>
@@ -80,7 +84,8 @@
           <form class="panel-body notify" id="notify-form">
             <label class="field">GATT 连接<select id="link"><option value="">暂无连接</option></select></label>
             <label class="field">编码<select id="encoding"><option value="utf8">UTF-8</option><option value="hex">Hex</option></select></label>
-            <label class="field">数据<textarea id="payload" rows="2" maxlength="8192">BLE2WiFi</textarea></label>
+            <label class="field"><span id="notify-data-label">响应指令体（自动封装）</span><textarea id="payload" rows="2" maxlength="524288">BLE2WiFi</textarea></label>
+            <p id="notify-hint" class="muted">沿用最近一次有效请求的字段；独立计数器按协议递增。</p>
             <div class="notify-actions"><button id="notify" type="submit" class="primary" disabled><img class="icon" src="../node_modules/lucide-static/icons/send.svg" alt="">发送通知</button><button id="disconnect" type="button" class="icon-btn" title="断开 GATT 连接" aria-label="断开 GATT 连接" disabled><img class="icon" src="../node_modules/lucide-static/icons/unplug.svg" alt=""></button></div>
           </form>
         </section>
@@ -92,7 +97,7 @@
     <aside class="catalog" aria-labelledby="mock-catalog-heading">
       <header class="catalog-heading"><h2 id="mock-catalog-heading" tabindex="-1">Mock 管理</h2><button id="mock-add-group" class="primary" type="button"><img class="icon" src="../node_modules/lucide-static/icons/plus.svg" alt="">新建分组</button></header>
       <label class="search"><img class="icon" src="../node_modules/lucide-static/icons/search.svg" alt=""><input id="mock-search" type="search" aria-label="搜索分组或规则" placeholder="搜索分组或规则"></label>
-      <div class="catalog-group"><img class="icon" src="../node_modules/lucide-static/icons/bluetooth.svg" alt=""><span>写入特征</span><code>FFF1</code><span id="mock-rule-count" class="tag"></span></div>
+      <div class="catalog-group"><img class="icon" src="../node_modules/lucide-static/icons/bluetooth.svg" alt=""><span>请求 / 响应指令体</span><span id="mock-rule-count" class="tag"></span></div>
       <ul id="mock-rules" class="entry-list" aria-label="Mock 规则"></ul>
       <p id="mock-empty" class="catalog-empty" hidden></p>
       <div class="catalog-footer"><button id="mock-json" type="button">规则文件</button></div>
@@ -104,6 +109,71 @@
       </header>
       <p id="mock-feedback" class="feedback editor-feedback" role="status" hidden></p>
       <div class="editor-body">
+        <details class="panel project-settings" id="project-settings" hidden>
+          <summary>项目与协议设置 · 指令体自动拆帧与封装</summary>
+          <div class="panel-body">
+            <div class="project-grid">
+              <label class="field">外设名称<input id="project-name" maxlength="64"></label>
+              <label class="field">MAC 地址<input id="project-address" maxlength="17" spellcheck="false"></label>
+              <label class="field">服务 UUID<input id="project-service" spellcheck="false"></label>
+              <label class="field">写入特征 UUID<input id="project-write" spellcheck="false"></label>
+              <label class="field">通知 / 读取特征 UUID<input id="project-notify" spellcheck="false"></label>
+              <label class="field">写入方式<select id="project-write-properties"><option value="4">无响应写入</option><option value="8">有响应写入</option><option value="12">两种均支持</option></select></label>
+              <label class="field">通知每片字节数<input id="project-chunk" type="number" min="1" max="512"></label>
+              <label class="field">分片间隔（毫秒）<input id="project-interval" type="number" min="0" max="60000"></label>
+              <label class="field">匹配方式<select id="scenario-mode"><option value="rules">按规则及状态匹配</option><option value="sequence">严格按指令顺序</option></select></label>
+              <label class="field">初始状态<input id="scenario-state" maxlength="64"></label>
+              <label class="field">完全相同请求重试<select id="scenario-retry"><option value="advance">作为下一次请求处理</option><option value="repeat">重发上次响应，步骤不前进</option></select></label>
+              <label class="echo">顺序结束后循环<input id="scenario-loop" type="checkbox"></label>
+            </div>
+            <hr>
+            <div class="project-grid">
+              <label class="field">协议预置<select id="protocol-preset"><option value="custom">当前协议</option><option value="vciBody">VCI · 消息类型与指令体分离</option><option value="vci">VCI · 消息类型包含在指令体中</option><option value="elm327">ELM327 · 文本命令</option><option value="raw">原始字节</option></select></label>
+              <label class="field">协议名称<input id="protocol-name" maxlength="64"></label>
+              <label class="field">请求帧头 Hex<input id="protocol-request-header" spellcheck="false"></label>
+              <label class="field">响应帧头 Hex<input id="protocol-response-header" spellcheck="false"></label>
+              <label class="field">请求固定结束符 Hex<input id="protocol-request-end" spellcheck="false"></label>
+              <label class="field">响应固定结束符 Hex<input id="protocol-response-end" spellcheck="false"></label>
+              <label class="field">长度字段宽度<select id="protocol-length-bytes"><option value="0">无</option><option value="1">1 字节</option><option value="2">2 字节</option><option value="4">4 字节</option></select></label>
+              <label class="field">长度统计<select id="protocol-length-count"><option value="body">指令体</option><option value="frame">完整帧</option><option value="afterLength">长度字段之后的内容</option></select></label>
+              <label class="field">长度修正值<input id="protocol-length-adjustment" type="number"></label>
+              <label class="field">长度字节序<select id="protocol-length-endian"><option value="be">大端</option><option value="le">小端</option></select></label>
+              <label class="field">序号字段宽度<select id="protocol-counter-bytes"><option value="0">无</option><option value="1">1 字节</option><option value="2">2 字节</option><option value="4">4 字节</option></select></label>
+              <label class="field">响应序号<select id="protocol-counter-source"><option value="request">沿用当前请求</option><option value="counter">独立递增</option></select></label>
+              <label class="field">计数器初值<input id="protocol-counter-initial" type="number" min="0"></label>
+              <label class="field">计数器步长<input id="protocol-counter-step" type="number"></label>
+              <label class="field">校验算法<select id="protocol-checksum"><option value="none">无</option><option value="xor8">XOR8</option><option value="sum8">SUM8</option><option value="sum16">SUM16</option><option value="crc8">CRC8</option><option value="crc16">CRC16</option><option value="crc32">CRC32</option></select></label>
+              <label class="field">校验结果字节序<select id="protocol-checksum-endian"><option value="be">大端</option><option value="le">小端</option></select></label>
+              <label class="field">校验起点<input id="protocol-checksum-from" placeholder="0 或字段名" spellcheck="false"></label>
+              <label class="field">校验终点（不含）<input id="protocol-checksum-to" placeholder="checksum 或 frameEnd" spellcheck="false"></label>
+              <label class="field">CRC 多项式<input id="protocol-polynomial" placeholder="0x1021" spellcheck="false"></label>
+              <label class="field">CRC 初值<input id="protocol-initial" placeholder="0xFFFF" spellcheck="false"></label>
+              <label class="field">CRC 最终异或<input id="protocol-xor-out" placeholder="0x0000" spellcheck="false"></label>
+              <div class="toolbar"><label class="echo">输入反射<input id="protocol-reflect-in" type="checkbox"></label><label class="echo">输出反射<input id="protocol-reflect-out" type="checkbox"></label></div>
+              <label class="field">完整帧最大字节数<input id="protocol-max-frame" type="number" min="1" max="65536"></label>
+              <label class="field">分片接收超时（毫秒）<input id="protocol-timeout" type="number" min="10" max="60000"></label>
+            </div>
+            <p class="muted project-help">Req / Ans 只填写指令体。基础设置同时调整两方向的同类字段；长度修正值用于额外计入序号等字节。校验范围可填写从 0 开始的偏移、字段名或 frameEnd，并自动排除校验字段本身。</p>
+            <details>
+              <summary>高级字段布局与转义规则</summary>
+              <label class="field">请求与响应的有序字段定义<textarea id="protocol-source" rows="16" spellcheck="false" wrap="off"></textarea></label>
+              <p class="muted">可为请求和响应设置不同布局、额外的固定整数、请求字段映射或转义。body 字段的位置决定指令体边界。修改后可试封装，保存时会校验配置。</p>
+            </details>
+            <details>
+              <summary>ECU 模拟</summary>
+              <label class="field">ECU 配置 JSON<textarea id="project-ecu" rows="12" spellcheck="false" wrap="off" placeholder="留空可关闭 ECU 模拟"></textarea></label>
+              <p class="muted">可配置 PID 采样值、VIN 与故障码。命中指令体规则时使用规则的响应。</p>
+            </details>
+            <div class="project-preview">
+              <label class="field">试封装指令体 Hex<input id="protocol-sample" value="12 34" spellcheck="false"></label>
+              <button id="protocol-preview" type="button">预览请求与响应封装</button>
+              <pre id="protocol-result" hidden></pre>
+            </div>
+          </div>
+        </details>
+        <div class="panel panel-body toolbar" id="mock-group-inheritance" hidden>
+          <p class="muted" id="mock-project-owner"></p><button id="mock-root-settings" type="button">前往一级分组设置</button>
+        </div>
         <section class="panel" id="mock-group-editor" aria-labelledby="mock-group-heading" hidden>
           <header class="panel-header">
             <h3 id="mock-group-heading">分组设置</h3>
@@ -123,7 +193,6 @@
           </header>
           <div class="panel-body rule-fields">
             <label class="field rule-name">分组名称<input id="mock-group-name" maxlength="64"></label>
-            <div class="toolbar rule-name" id="mock-group-inheritance" hidden><p class="muted" id="mock-group-path"></p><button id="mock-root-settings" type="button">一级分组规则</button></div>
             <p class="muted rule-name" id="mock-tooling-current" data-mock-root-only hidden></p>
             <div class="rule-section" data-mock-root-only>
               <label class="field">匹配方式<select id="mock-match-type"><option value="text">UTF-8 文本</option><option value="json">JSON 字段</option><option value="hex">Hex 字节</option></select></label>
@@ -149,12 +218,18 @@
           </header>
           <div class="panel-body rule-fields">
             <label class="field rule-name">规则名称<input id="mock-name" maxlength="64" placeholder="例如 查询设备状态" readonly></label>
+            <div class="project-grid rule-name">
+              <label class="field">仅在状态（留空为任意）<input id="mock-rule-state" maxlength="64" readonly></label>
+              <label class="field">命中后进入状态（留空保持）<input id="mock-rule-next-state" maxlength="64" readonly></label>
+              <label class="field">响应延迟（毫秒）<input id="mock-rule-delay" type="number" min="0" max="60000" readonly></label>
+              <label class="echo">此指令不产生响应<input id="mock-rule-silent" type="checkbox" disabled></label>
+            </div>
             <section class="rule-section" aria-labelledby="match-heading">
               <div><h3 id="match-heading">请求匹配</h3><p class="muted" id="match-hint"></p></div>
-              <label class="field">匹配内容<textarea id="mock-match" rows="4" maxlength="4096" spellcheck="false" readonly></textarea></label>
+              <label class="field">请求指令体<textarea id="mock-match" rows="4" maxlength="524288" spellcheck="false" readonly></textarea></label>
             </section>
             <section class="rule-section" aria-labelledby="response-heading">
-              <div><h3 id="response-heading">响应数据</h3><p class="muted">按列表顺序通知，读回最后一条。</p></div>
+              <div><h3 id="response-heading">响应指令体</h3><p class="muted">项目模式自动生成完整帧，再按配置分片通知。多条响应按列表顺序发送。</p></div>
               <div id="mock-responses"></div>
               <button id="mock-add-response" type="button" data-mock-edit-only hidden>添加响应</button>
             </section>
@@ -177,10 +252,10 @@
         </section>
         <p class="panel empty" id="mock-editor-empty">暂无 Mock 分组</p>
         <section class="panel" aria-labelledby="mock-preview-heading">
-          <div class="panel-header"><h3 id="mock-preview-heading">试匹配</h3><span class="muted">使用当前编辑中的规则</span></div>
+          <div class="panel-header"><h3 id="mock-preview-heading">试匹配</h3><span class="muted">使用当前一级分组的项目与协议设置</span></div>
           <div class="panel-body mock-preview">
             <label class="field">指令编码<select id="mock-encoding"><option value="text">UTF-8</option><option value="hex">Hex</option></select></label>
-            <label class="field">试匹配指令<textarea id="mock-command" rows="1" maxlength="4096" spellcheck="false">GET_STATUS</textarea></label>
+            <label class="field">试匹配请求指令体<textarea id="mock-command" rows="1" maxlength="524288" spellcheck="false">GET_STATUS</textarea></label>
             <button id="mock-try" type="button">试匹配</button>
             <pre id="mock-result" aria-live="polite" hidden></pre>
           </div>

@@ -257,6 +257,47 @@ test('listener rejects unavailable interfaces, invalid ports, and occupied ports
   assert.equal(second.snapshot().endpoint, `ws://${localHost}:${port}/ble`);
 });
 
+test('TC log replay advertises the capture GATT layout and returns unchanged notification fragments', async (context) => {
+  const request = Buffer.from('5443a0a8040003100105deadbeef', 'hex');
+  const response = Buffer.from('5443a8a004000c10410500aabbccddeeff0102b1b2b3b4', 'hex');
+  const line = (tag, frame) => '"' + tag + ': ' + frame.toString('hex').match(/../g).join(' ') + ' "';
+  const content = Buffer.from([line('tcblesend', request), 'tcble rcomm processedData : ignored',
+    line('tcble rcomm', response)].join('\r\n'));
+  const bridge = createBridge();
+  context.after(() => bridge.stop());
+  bridge.loadVciTrace('tc.log', content);
+  const { serviceUuid, writeCharacteristicUuid, notifyCharacteristicUuid } = bridge.snapshot().externalVci.gatt;
+  assert.equal(serviceUuid, '49535343-fe7d-4ae5-8fa9-9fafd205e455');
+  await bridge.start(localHost, await openPort(), 'vci', 'TC', '02:00:00:00:00:01');
+  const socket = new WebSocket(bridge.snapshot().endpoint);
+  const client = protocolClient(socket);
+  await once(socket, 'open');
+  await client.request('scan.start', { scanId: 'tc-scan', serviceUuids: [serviceUuid] });
+  const advert = await client.receive();
+  assert.deepEqual(advert.serviceUuids, [serviceUuid]);
+  const connectionId = 'tc';
+  assert.ok((await client.request('connect', { connectionId, deviceId: advert.deviceId })).ok);
+  const { services } = await client.request('discover', { connectionId });
+  assert.deepEqual(services[0].characteristics, [
+    { uuid: notifyCharacteristicUuid, properties: 16 }, { uuid: writeCharacteristicUuid, properties: 4 },
+  ]);
+  const fields = { connectionId, serviceUuid };
+  assert.ok((await client.request('subscribe', { ...fields, characteristicUuid: notifyCharacteristicUuid, enabled: true })).ok);
+  const write = (value) => client.request('write', { ...fields, characteristicUuid: writeCharacteristicUuid,
+    withResponse: false, value: value.toString('base64') });
+  const wrong = Buffer.from(request);
+  wrong[4]++;
+  assert.ok((await write(wrong)).ok);
+  assert.ok(bridge.snapshot().traffic.some(({ action }) => action === 'mock.miss'));
+  assert.ok((await write(request.subarray(0, 8))).ok);
+  assert.ok((await write(request.subarray(8))).ok);
+  for (const fragment of [response.subarray(0, 20), response.subarray(20)]) {
+    const notification = await client.receive();
+    assert.equal(notification.characteristicUuid, notifyCharacteristicUuid);
+    assert.equal(notification.value, fragment.toString('base64'));
+  }
+});
+
 test('a saved Mock VCI log starts a listener and replays tagged responses over WebSocket', async (context) => {
   const root = { name: 'Lab', matchType: 'text', responseTypes: ['text'], rules: [],
     children: [{ name: 'App recordings', rules: [] }] };

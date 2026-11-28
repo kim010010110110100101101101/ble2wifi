@@ -1,4 +1,5 @@
 import { isDeepStrictEqual, TextDecoder } from 'node:util';
+import { createScenario } from './scenario.mjs';
 
 export const mockSourceLimit = 256 * 1024;
 export const mockRuleLimit = 512;
@@ -11,16 +12,16 @@ export function responseTypeAt(types, index) {
   return types[Math.min(index, types.length - 1)];
 }
 
-export function payloadBytes(type, value) {
-  if (typeof value !== 'string' || value.length > 4096) throw new Error('数据必须是字符串');
+export function payloadBytes(type, value, maxBytes = 512, allowEmpty = false) {
+  if (typeof value !== 'string' || value.length > maxBytes * 8) throw new Error('数据必须是字符串或超过大小限制');
   let bytes;
   if (type === 'text') bytes = Buffer.from(value, 'utf8');
   else if (type === 'hex') {
     const hex = value.replace(/\s/g, '');
-    if (!/^(?:[\da-f]{2})+$/i.test(hex)) throw new Error('Hex 必须由完整的十六进制字节组成');
+    if ((!hex && !allowEmpty) || !/^(?:[\da-f]{2})*$/i.test(hex)) throw new Error('Hex 必须由完整的十六进制字节组成');
     bytes = Buffer.from(hex, 'hex');
   } else throw new Error('数据类型必须是 text 或 hex');
-  if (!bytes.length || bytes.length > 512) throw new Error('数据必须为 1–512 字节');
+  if (!bytes.length && !allowEmpty || bytes.length > maxBytes) throw new Error(`数据必须为 ${allowEmpty ? 0 : 1}–${maxBytes} 字节`);
   return bytes;
 }
 
@@ -31,8 +32,8 @@ function objectFromBytes(bytes) {
   } catch { return null; }
 }
 
-export function parseMock(source) {
-  if (typeof source !== 'string' || source.length > mockSourceLimit) throw new Error('Mock 规则文本太长');
+export function parseMock(source, maxSourceLength = mockSourceLimit) {
+  if (typeof source !== 'string' || source.length > maxSourceLength) throw new Error('Mock 规则文本太长');
   let data;
   try { data = JSON.parse(source); }
   catch (error) { throw new Error(`Mock JSON 格式错误：${error.message}`); }
@@ -58,24 +59,24 @@ function flattenGroups(groups) {
       throw new Error(`${label}需要 rules 数组，合计最多 ${mockRuleLimit} 条规则`);
     }
     for (const rule of group.rules) {
-      if (!isObject(rule) || !Array.isArray(rule.responses) || !rule.responses.length || rule.responses.length > mockResponseLimit) {
+      if (!isObject(rule) || !Array.isArray(rule.responses) || (!rule.responses.length && !rule.noResponse) || rule.responses.length > mockResponseLimit) {
         throw new Error(`${label}中的规则需要 1–${mockResponseLimit} 条响应`);
       }
-      rules.push({ name: rule.name, match: { type: matchType, value: rule.request },
+      rules.push({ ...rule, match: { type: matchType, value: rule.request },
         responses: rule.responses.map((value, position) => ({ type: responseTypeAt(responseTypes, position), value })) });
     }
   }
   return rules;
 }
 
-export function groupMock(source) {
-  const data = parseMock(source);
+export function groupMock(source, options = {}) {
+  const data = parseMock(source, options.maxSourceLength);
   if (!Array.isArray(data)) return data;
   const groups = [];
   const names = new Map();
-  for (const { name, match, response, responses } of data) {
+  for (const { name, match, response, responses, ...metadata } of data) {
     const replies = responses ?? [response];
-    const responseTypes = replies.map(({ type }) => type);
+    const responseTypes = replies.length ? replies.map(({ type }) => type) : [match.type === 'hex' ? 'hex' : 'text'];
     while (responseTypes.length > 1 && responseTypes.at(-1) === responseTypes.at(-2)) responseTypes.pop();
     let group = groups.at(-1);
     if (!group || group.matchType !== match.type || !isDeepStrictEqual(group.responseTypes, responseTypes)) {
@@ -85,42 +86,51 @@ export function groupMock(source) {
       group = { name: ordinal === 1 ? base : `${base} ${ordinal}`, matchType: match.type, responseTypes, rules: [] };
       groups.push(group);
     }
-    group.rules.push({ name, request: match.value, responses: replies.map(({ value }) => value) });
+    group.rules.push({ ...metadata, name, request: match.value, responses: replies.map(({ value }) => value) });
   }
   return { groups };
 }
 
-export function compileMock(source) {
-  const data = parseMock(source);
+export function compileMock(source, { maxPayloadBytes = 512, maxResponsePayloadBytes = maxPayloadBytes,
+  maxSourceLength = mockSourceLimit, maxRules = mockRuleLimit, allowEmpty = false } = {}) {
+  const data = parseMock(source, maxSourceLength);
   const rules = Array.isArray(data) ? data : flattenGroups(data.groups);
-  if (rules.length > mockRuleLimit) throw new Error(`最多 ${mockRuleLimit} 条规则`);
+  if (rules.length > maxRules) throw new Error(`最多 ${maxRules} 条规则`);
   const compiled = rules.map((rule, index) => {
     try {
-      const { name, match, response, responses } = rule;
+      const { name, match, response, responses, when, nextState, delayMs, noResponse } = rule;
       if (typeof name !== 'string' || !name.trim() || name.length > 64) throw new Error('name 必须为 1–64 个字符');
       if (!isObject(match)) throw new Error('需要 match 对象');
       if (response !== undefined && responses !== undefined) throw new Error('response 和 responses 只能使用其中一个');
       const replies = responses === undefined ? [response] : responses;
-      if (!Array.isArray(replies) || !replies.length || replies.length > mockResponseLimit || !replies.every(isObject)) {
+      if (!Array.isArray(replies) || (!replies.length && !noResponse) || replies.length > mockResponseLimit || !replies.every(isObject)) {
         throw new Error(`需要 1–${mockResponseLimit} 条响应`);
       }
-      const values = replies.map((reply) => payloadBytes(reply.type, reply.value).toString('base64'));
+      if (noResponse !== undefined && typeof noResponse !== 'boolean') throw new Error('noResponse 必须为布尔值');
+      if (noResponse && replies.length) throw new Error('无响应规则不能包含响应指令体');
+      for (const value of [when, nextState]) if (value !== undefined && (typeof value !== 'string' || !value || value.length > 64)) throw new Error('状态名称必须为 1–64 个字符');
+      if (delayMs !== undefined && (!Number.isInteger(delayMs) || delayMs < 0 || delayMs > 60000)) throw new Error('响应延迟必须为 0–60000 毫秒');
+      const values = replies.map((reply) => payloadBytes(reply.type, reply.value, maxResponsePayloadBytes, allowEmpty).toString('base64'));
+      const entry = { name, values, when, nextState, delayMs };
       if (match.type === 'json') {
         if (!isObject(match.value) || !Object.keys(match.value).length) throw new Error('json match.value 必须是非空对象');
-        payloadBytes('text', JSON.stringify(match.value));
-        return { name, values, fields: Object.entries(match.value) };
+        payloadBytes('text', JSON.stringify(match.value), maxPayloadBytes);
+        const fields = Object.entries(match.value);
+        return { ...entry, matches(bytes) {
+          const json = objectFromBytes(bytes);
+          return json && fields.every(([key, value]) => Object.hasOwn(json, key) && isDeepStrictEqual(json[key], value));
+        } };
       }
-      return { name, values, expected: payloadBytes(match.type, match.value) };
+      const expected = payloadBytes(match.type, match.value, maxPayloadBytes, allowEmpty);
+      return { ...entry, matches: (bytes) => bytes.equals(expected) };
     } catch (error) { throw new Error(`规则 ${index + 1}：${error.message}`); }
   });
   return {
-    count: compiled.length,
+    count: compiled.length, entries: compiled,
+    createSession: (options) => createScenario(compiled, options),
     match(bytes) {
-      let json;
-      for (const { name, values, expected, fields } of compiled) {
-        if (fields && json === undefined) json = objectFromBytes(bytes);
-        if (expected ? bytes.equals(expected) : json && fields.every(([key, value]) =>
-          Object.hasOwn(json, key) && isDeepStrictEqual(json[key], value))) return { name, values };
+      for (const { name, values, matches, when } of compiled) {
+        if (!when && matches(bytes)) return { name, values };
       }
       return null;
     },

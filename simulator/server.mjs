@@ -1,8 +1,10 @@
 import { randomUUID, timingSafeEqual } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { WebSocket, WebSocketServer } from 'ws';
-import { createVciReplay } from './vci-replay.mjs';
+import { createVciReplay, decodeVciTrace, parseVciTrace } from './vci-replay.mjs';
+import { createProjectSession, projectDevice, wireUuid } from './project.mjs';
 
 export const device = {
   deviceId: '1d65cb91-f6ab-441a-891d-dfccc6c53061',
@@ -16,15 +18,22 @@ const path = '/ble';
 const limit = 64 * 1024;
 const prefix = { serviceUuid: service, characteristicUuid: characteristic };
 
-const normalize = (value) => typeof value !== 'string' ? null :
-  /^[\da-f]{4}$/i.test(value) ? `0000${value.toLowerCase()}-0000-1000-8000-00805f9b34fb` :
-  value.toLowerCase();
+const normalize = (value) => { try { return wireUuid(value); } catch { return null; } };
 
-export function startSimulator({ host = '127.0.0.1', port = 8765, bearerToken, onActivity = () => {}, matchWrite, vci } = {}) {
+export function startSimulator({ host = '127.0.0.1', port = 8765, bearerToken, onActivity = () => {}, matchWrite, vci, project: compiled } = {}) {
   if (host !== '127.0.0.1' && !bearerToken) throw new Error('LAN listening requires a Bearer token');
-  const peripheral = vci ? { ...device, name: vci.name, address: vci.address ?? device.address } : device;
-  const services = [{ uuid: service, characteristics: vci ?
-    [{ uuid: characteristic, properties: 18 }, { uuid: vciWrite, properties: 4 }] :
+  if (compiled && vci) throw new Error('请选择项目模拟或日志回放');
+  const project = compiled?.project;
+  const replayGatt = vci?.trace.gatt;
+  const gatt = project ?? replayGatt;
+  const rx = gatt ? { serviceUuid: gatt.serviceUuid, characteristicUuid: gatt.notifyCharacteristicUuid } : prefix;
+  const tx = gatt?.writeCharacteristicUuid ?? (vci ? vciWrite : characteristic);
+  const peripheral = project ? projectDevice(project) : vci ? { ...device, name: vci.name,
+    address: vci.address ?? device.address, serviceUuids: [rx.serviceUuid] } : device;
+  const services = project ? [{ uuid: project.serviceUuid, characteristics:
+    project.writeCharacteristicUuid === project.notifyCharacteristicUuid ? [{ uuid: tx, properties: 18 | project.writeProperties }] :
+      [{ uuid: project.notifyCharacteristicUuid, properties: 18 }, { uuid: tx, properties: project.writeProperties }] }] : [{ uuid: rx.serviceUuid, characteristics: vci ?
+    [{ uuid: rx.characteristicUuid, properties: replayGatt ? 16 : 18 }, { uuid: tx, properties: 4 }] :
     [{ uuid: characteristic, properties: 30 }] }];
   const authorization = bearerToken ? Buffer.from(`Bearer ${bearerToken}`) : null;
   const server = createServer((_request, response) => response.writeHead(404).end());
@@ -69,13 +78,17 @@ export function startSimulator({ host = '127.0.0.1', port = 8765, bearerToken, o
       const peer = peers.get(sessionId);
       const link = peer?.links.get(connectionId);
       if (!link?.subscribed || peer.socket.readyState !== WebSocket.OPEN) throw new Error('Link is not subscribed');
-      if (!validValue(value)) throw new Error('Invalid value');
+      if (!validValue(value, compiled?.codec.responseBodyLimit ?? 512)) throw new Error('Invalid value');
+      if (link.runtime) return link.runtime.notify(Buffer.from(value, 'base64'));
       link.value = value;
-      peer.send({ kind: 'event', event: 'notification', connectionId, ...prefix, value });
+      peer.send({ kind: 'event', event: 'notification', connectionId, ...rx, value });
     },
     disconnectLink: (sessionId, connectionId) => {
       const peer = peers.get(sessionId);
-      if (!peer?.links.delete(connectionId)) throw new Error('Link is no longer connected');
+      const link = peer?.links.get(connectionId);
+      if (!link) throw new Error('Link is no longer connected');
+      link.runtime?.close();
+      peer.links.delete(connectionId);
       peer.send({ kind: 'event', event: 'disconnected', connectionId });
     },
   });
@@ -102,6 +115,8 @@ export function startSimulator({ host = '127.0.0.1', port = 8765, bearerToken, o
     record('system', 'socket.open', { address: peer.address });
     socket.on('error', () => {});
     socket.on('close', (code) => {
+      for (const link of links.values()) link.runtime?.close();
+      links.clear();
       peers.delete(id);
       record('system', 'socket.close', { code });
     });
@@ -124,7 +139,7 @@ export function startSimulator({ host = '127.0.0.1', port = 8765, bearerToken, o
         if (typeof scanId !== 'string' || scanId.length > 64 || !Array.isArray(filters)) return fail('Invalid scan');
         peer.scanId = scanId;
         reply();
-        if (!filters.length || filters.some((filter) => normalize(filter) === service)) {
+        if (!filters.length || filters.some((filter) => normalize(filter) === rx.serviceUuid)) {
           event('scan.result', { scanId, ...peripheral });
         }
         return;
@@ -138,18 +153,27 @@ export function startSimulator({ host = '127.0.0.1', port = 8765, bearerToken, o
         if (typeof connectionId !== 'string' || connectionId.length > 64 || links.has(connectionId) || links.size >= 16) {
           return fail('Invalid connection');
         }
-        links.set(connectionId, { value: '', subscribed: false, replay: vci && createVciReplay(vci.trace) });
+        const link = { value: '', subscribed: false, replay: vci && createVciReplay(vci.trace) };
+        if (compiled) link.runtime = createProjectSession({ compiled,
+          activity: (action, frame) => record('system', action, { connectionId, ...frame }),
+          emit: (value) => {
+            link.value = value;
+            if (link.subscribed) send({ kind: 'event', event: 'notification', connectionId, ...rx, value });
+          },
+        });
+        links.set(connectionId, link);
         return reply();
       }
       const link = links.get(connectionId);
       if (!link) return fail('Not connected');
       if (op === 'disconnect') {
+        link.runtime?.close();
         links.delete(connectionId);
         return reply();
       }
       if (op === 'discover') return reply({ services });
-      const target = vci && op === 'write' ? vciWrite : characteristic;
-      if (normalize(request.serviceUuid) !== service || normalize(request.characteristicUuid) !== target) {
+      const target = op === 'write' ? tx : rx.characteristicUuid;
+      if (normalize(request.serviceUuid) !== rx.serviceUuid || normalize(request.characteristicUuid) !== target) {
         return fail('Unknown characteristic');
       }
       if (op === 'read') return reply({ value: link.value });
@@ -160,6 +184,12 @@ export function startSimulator({ host = '127.0.0.1', port = 8765, bearerToken, o
       if (op === 'write') {
         if (!validValue(request.value)) return fail('Invalid value');
         const bytes = Buffer.from(request.value, 'base64');
+        if (link.runtime) {
+          if (typeof request.withResponse !== 'boolean' || !(project.writeProperties & (request.withResponse ? 8 : 4))) return fail('Unsupported write type');
+          reply();
+          link.runtime.write(bytes);
+          return;
+        }
         if (link.replay) {
           if (!bytes.length) return fail('Invalid value');
           reply();
@@ -171,7 +201,7 @@ export function startSimulator({ host = '127.0.0.1', port = 8765, bearerToken, o
             record('system', 'mock.hit', { requestId: id, connectionId, rule: name, noResponse: !values.length }, id);
             for (const value of values) {
               link.value = value;
-              if (link.subscribed) event('notification', { connectionId, ...prefix, value });
+              if (link.subscribed) event('notification', { connectionId, ...rx, value });
             }
           }
           return;
@@ -193,13 +223,16 @@ export function startSimulator({ host = '127.0.0.1', port = 8765, bearerToken, o
   return server.listen(port, host);
 }
 
-function validValue(encoded) {
-  if (typeof encoded !== 'string' || encoded.length > 684) return false;
+function validValue(encoded, maxBytes = 512) {
+  if (typeof encoded !== 'string' || encoded.length > Math.ceil(maxBytes / 3) * 4) return false;
   const value = Buffer.from(encoded, 'base64');
-  return value.length <= 512 && value.toString('base64') === encoded;
+  return value.length <= maxBytes && value.toString('base64') === encoded;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const server = startSimulator({ port: Number(process.env.PORT ?? 8765) });
-  server.on('listening', () => console.log(`BLE echo simulator: ws://127.0.0.1:${server.address().port}${path}`));
+  const tracePath = process.env.BLE2WIFI_VCI_LOG;
+  const trace = tracePath ? parseVciTrace(decodeVciTrace(readFileSync(tracePath))) : undefined;
+  const vci = trace ? { name: trace.gatt ? 'BLE2WiFi TC Replay' : 'BLE2WiFi VCI Replay', trace } : undefined;
+  const server = startSimulator({ port: Number(process.env.PORT ?? 8765), vci });
+  server.on('listening', () => console.log(`${vci?.name ?? 'BLE echo simulator'}: ws://127.0.0.1:${server.address().port}${path}`));
 }
