@@ -43,17 +43,6 @@ function installHistory({ get, bridge, element, applyState }) {
   let limit = 60;
   const currentQuery = () => search.value.trim().toLowerCase();
 
-  function payloadViews(value) {
-    if (value === undefined) return null;
-    try {
-      const bytes = Uint8Array.from(atob(value), (char) => char.charCodeAt(0));
-      let text;
-      try { text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); } catch {}
-      const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0').toUpperCase()).join(' ');
-      return { text, hex, length: bytes.length };
-    } catch { return null; }
-  }
-
   function warning(message) {
     const output = get('history-warning');
     output.textContent = message ?? '';
@@ -144,8 +133,7 @@ function installHistory({ get, bridge, element, applyState }) {
     const payload = payloadViews(frame.value);
     let contentType = 'json';
     if (format !== 'json' && payload) {
-      const readable = payload.text !== undefined && !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/.test(payload.text);
-      contentType = format === 'hex' || !readable ? 'hex' : 'text';
+      contentType = format === 'hex' || !payload.readable ? 'hex' : 'text';
     }
     const content = {
       json: ['JSON', frame.json],

@@ -96,12 +96,30 @@ test('imports an ECU-only profile, previews generated data, and restores edited 
   await field.fill(JSON.stringify(config));
   await page.locator('#mock-command').fill('ATRV');
   await page.locator('#mock-try').click();
-  await expect(page.locator('#mock-result')).toContainText('13.2V');
+  await expect(page.locator('#mock-result')).toContainText(/UTF-8: ATRV\s+13\.2V/);
   await page.locator('#mock-save').click();
   await expect(page.locator('#mock-feedback')).toContainText('已保存并应用');
   await page.reload();
   await mockPage(page);
   expect((await backendConfig(page)).ecu).toEqual(config);
+});
+
+test('tooling previews show binary responses as hex and keep readable UTF-8', async ({ page }) => {
+  await importProject(page, { version: 2, groups: [{ name: 'CAN', matchType: 'hex', responseTypes: ['hex'], rules: [],
+    activeFile: 'CAN_Double.txt', files: [{ name: 'CAN_Double.txt', text: '[BASIC SETTING]\n[COMMAND]\n' +
+      'Req: 01\nAns: 03 01 00 00 30 80 00 00 00\nAns: 41 00 42\nReq: 02\nAns: E5 B7 B2 E8 BF 9E E6 8E A5' }] }] });
+  await page.locator('#mock-encoding').selectOption('hex');
+  const command = page.locator('#mock-command');
+  const result = page.locator('#mock-result');
+  await command.fill('01');
+  await page.locator('#mock-try').click();
+  await expect(result).toContainText('Hex: 03 01 00 00 30 80 00 00 00');
+  await expect(result).toContainText('Hex: 41 00 42');
+  await expect(result).not.toContainText('UTF-8:');
+  await command.fill('02');
+  await page.locator('#mock-try').click();
+  await expect(result).toContainText('UTF-8: 已连接');
+  await expect(result).toContainText('Hex: E5 B7 B2 E8 BF 9E E6 8E A5');
 });
 
 test('disabling and restoring the counter preserves message type, subcommand and field positions', async ({ page }) => {

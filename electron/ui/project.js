@@ -1,5 +1,19 @@
 'use strict';
 
+const payloadTextDecoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+
+function payloadViews(value) {
+  if (value === undefined) return null;
+  try {
+    const bytes = Uint8Array.from(atob(value), (char) => char.charCodeAt(0));
+    let text;
+    try { text = payloadTextDecoder.decode(bytes); } catch {}
+    const readable = text !== undefined && !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/.test(text);
+    const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0').toUpperCase()).join(' ');
+    return { text, readable, hex, length: bytes.length };
+  } catch { return null; }
+}
+
 function packetPreview(packet) {
   const hex = (value) => Array.from(atob(value ?? ''), (byte) => byte.charCodeAt(0).toString(16).padStart(2, '0').toUpperCase()).join(' ');
   return [`Header: ${hex(packet.header) || '（无）'}`, `Body:   ${hex(packet.body) || '（空）'}`,

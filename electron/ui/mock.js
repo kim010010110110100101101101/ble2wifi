@@ -792,7 +792,11 @@ function installMock({ get, bridge, element, applyState }) {
       if (error) throw new Error(error);
       const output = get('mock-result');
       output.textContent = value ? [`命中：${value.name} · 状态 ${value.state}`, `请求封装\n${packetPreview(value.request)}`,
-        ...value.responses.map(({ text, hex, packet }, index) => `响应 ${index + 1} 指令体\nUTF-8: ${text}\nHex: ${hex}\n${packetPreview(packet)}`),
+        ...value.responses.map(({ hex, packet }, index) => {
+          const payload = payloadViews(packet.body);
+          return [`响应 ${index + 1} 指令体`, ...(payload?.readable && payload.text ? [`UTF-8: ${payload.text}`] : []),
+            `Hex: ${hex || '（空）'}`, packetPreview(packet)].join('\n');
+        }),
         ...(value.responses.length ? [] : ['此指令不产生响应'])].join('\n\n') : '当前初始状态或首个步骤未命中';
       output.hidden = false;
     } catch (error) { if (preview === previewSequence) setFeedback(error.message, true); }
