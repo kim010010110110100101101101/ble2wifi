@@ -51,6 +51,8 @@ public final class CBCentralManager: NSObject {
     @objc public var isScanning: Bool { scanID != nil }
     let queue: DispatchQueue
     private var socket: BridgeSocket?
+    private let reconnects: Bool
+    private var reconnectDelay: TimeInterval = 0.5
     private var scanID: String?
     private var allowDuplicates = false
     private var seen: Set<UUID> = []
@@ -65,6 +67,7 @@ public final class CBCentralManager: NSObject {
     @objc(initWithDelegate:queue:options:)
     public init(delegate: CBCentralManagerDelegate?, queue: DispatchQueue?, options: [String: Any]?) {
         self.delegate = delegate
+        reconnects = options?["BLE2WiFiReconnect"] as? Bool == true
         self.queue = DispatchQueue(label: "BLE2WiFi.central", target: queue ?? .main)
         super.init()
         self.queue.async { [weak self] in self?.open() }
@@ -86,6 +89,7 @@ public final class CBCentralManager: NSObject {
         })
         self.socket = socket
         socket.start { [weak self] in
+            self?.reconnectDelay = 0.5
             self?.changeState(.poweredOn)
         }
     }
@@ -169,12 +173,27 @@ public final class CBCentralManager: NSObject {
         scanID = nil
         changeState(.poweredOff)
         for id in Array(links.keys) { end(id, error: error) }
+        if reconnects {
+            let delay = reconnectDelay
+            reconnectDelay = min(delay * 2, 8)
+            queue.asyncAfter(deadline: .now() + delay) { [weak self] in self?.open() }
+        }
+    }
+
+    @objc(synchronizeCallbacks:)
+    public func synchronizeCallbacks(_ block: @escaping () -> Void) {
+        queue.async { block() }
     }
 
     private func end(_ id: String, error: Error?) {
         guard let peripheral = links.removeValue(forKey: id) else { return }
         let previous = peripheral.state
         peripheral.connectionID = nil
+        for service in peripheral.services ?? [] {
+            for characteristic in service.characteristics ?? [] {
+                characteristic.isNotifying = false
+            }
+        }
         peripheral.services = nil
         peripheral.state = .disconnected
         if previous == .connecting {

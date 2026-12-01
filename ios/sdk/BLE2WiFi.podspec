@@ -8,5 +8,15 @@ Pod::Spec.new do |spec|
   spec.ios.deployment_target = '13.0'
   spec.swift_version = '5.0'
   spec.frameworks = 'CoreBluetooth', 'Network'
-  spec.source_files = 'Sources/BLE2WiFi/*.swift'
+  spec.default_subspecs = 'Core'
+
+  spec.subspec 'Core' do |core|
+    core.source_files = 'Sources/BLE2WiFi/*.swift'
+  end
+
+  spec.subspec 'Thinkcar' do |thinkcar|
+    thinkcar.dependency 'BLE2WiFi/Core'
+    thinkcar.source_files = 'Sources/Thinkcar/*.{m,h}'
+    thinkcar.private_header_files = 'Sources/Thinkcar/*.h'
+  end
 end

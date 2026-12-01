@@ -416,10 +416,32 @@ test('UI starts real WebSocket interaction, shows parsed history and protects ru
       characteristicUuid: 'FFF2', withResponse: false, value: smoke[0].subarray(offset, offset + 20).toString('base64') });
     await expect.poll(() => Buffer.concat(peer.notifications).toString('hex')).toBe(smoke[1].toString('hex'));
     await page.getByRole('button', { name: '请求历史', exact: true }).click();
-    await expect(page.locator('#history-frames')).toContainText('Header:');
-    await expect(page.locator('#history-frames')).toContainText('Body:');
-    await page.locator('#history-frame-search').fill('34 34 34');
-    await expect(page.locator('#history-frame-match-count')).toHaveText(/1 \/ [1-9]/);
+    const frames = page.locator('#history-frames');
+    const frameSearch = page.locator('#history-frame-search');
+    const matchCount = page.locator('#history-frame-match-count');
+    const labels = async () => [...new Set(await frames.locator('.history-frame-content > span').allTextContents())];
+    const response = frames.locator('.history-frame').filter({
+      has: page.getByRole('heading', { name: 'protocol.response', exact: true }),
+    });
+    await expect(response).toContainText('Header:');
+    await expect(response).toContainText('Body:');
+    await frameSearch.fill('34 34 34');
+    await expect(matchCount).toHaveText(/1 \/ [1-9]/);
+
+    await page.getByRole('button', { name: '原始 JSON', exact: true }).click();
+    await expect.poll(labels).toEqual(['JSON']);
+    expect(JSON.parse(await response.locator('code').textContent()).packet.raw).toBe(smoke[1].toString('base64'));
+
+    await page.getByRole('button', { name: 'Hex', exact: true }).click();
+    await expect.poll(labels).toEqual(['Hex']);
+    await expect(response.locator('code')).toHaveText(smoke[1].toString('hex').toUpperCase().match(/../g).join(' '));
+    await expect(response.locator('mark')).toHaveText('34 34 34');
+    await frameSearch.fill('"profile":"project"');
+    await expect(matchCount).toHaveText('1 / 1');
+    const located = frames.locator('.located');
+    await expect(located.getByRole('heading')).toHaveText('listener.start');
+    await expect(located.locator('code')).toHaveCount(0);
+    await expect.poll(labels).toEqual(['Hex']);
     await mockPage(page);
     await settings(page);
     await page.locator('#project-name').fill('Must not apply while running');

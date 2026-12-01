@@ -36,7 +36,28 @@ xcrun simctl spawn booted log show --last 1m --predicate 'eventMessage CONTAINS 
 
 自定义自动联调地址、Token、写入值和期望值分别使用 `SIMCTL_CHILD_BLE2WIFI_DEMO_URL`、`SIMCTL_CHILD_BLE2WIFI_DEMO_TOKEN`、`SIMCTL_CHILD_BLE2WIFI_DEMO_PAYLOAD` 和 `SIMCTL_CHILD_BLE2WIFI_DEMO_EXPECTED`。要验证失败路径，可指定未监听的端口（如 `ws://127.0.0.1:1/ble`），然后查看日志中的 `FAIL`。
 
-## 宿主 App 接入
+## Thinkcar 诊断 App 自动接入
+
+宿主启用了 `use_frameworks!` 时，在 App target 内加入一条 Pod 声明并执行 `pod install`。路径按宿主 Podfile 的位置填写。
+
+```ruby
+pod 'BLE2WiFi/Thinkcar', :path => '../ble2wifi/ios/sdk', :configurations => ['Debug']
+```
+
+用生成的 workspace 打开宿主。在 Xcode 的 **Edit Scheme → Run → Arguments → Environment Variables** 中配置以下变量。重新启动 App 后生效。
+
+| 变量 | 用途 |
+| --- | --- |
+| `BLE2WIFI_MODE` | `mock` 启用诊断模拟。默认使用原生 CoreBluetooth。 |
+| `BLE2WIFI_URL` | 默认为 `ws://127.0.0.1:8765/ble`，适合同机 iOS 模拟器。真机填写可访问的桌面地址或 `wss://` 地址。 |
+| `BLE2WIFI_TOKEN` | 桌面监听要求 Bearer Token 时填写该次监听生成的值。 |
+| `BLE2WIFI_ALLOW_INSECURE` | 使用局域网明文 `ws://` 时填写 `1`。本机 `ws://` 和使用受信证书的 `wss://` 无需填写。 |
+
+Thinkcar 子规格由 Debug App 自动加载，接管 `NTBluetoothManager` 的诊断 GATT 会话。写入和通知特征就绪后才报告连接成功。WebSocket 恢复时会重新建立 GATT 会话并订阅。真蓝牙与 Mock 的选择在启动时生效，固件修复的独立 `FEBluetoothSDK`、DFU 和经典蓝牙配件属于其他链路。
+
+在桌面端导入 [Thinkcar 虚拟接头示例](../electron/project-thinkcar-example.json)，选择与诊断产品相符的 Tcar 或 WeiXin 分组，启用 Mock 并启动「项目指令体模拟」。将外设名称和 `21 03` 应答里的序列号设成 App 选择的接头序列号。示例中的固件版本、随机数和 CAN 应答是固定测试数据。需要跑指定车型时，按实际会话补齐 Req/Ans。
+
+## 手动接入其他宿主
 
 SDK 支持 iOS 13+。[Demo Podfile](demo/Podfile) 使用 `use_frameworks!`，仅在 Debug 链接桥接库。宿主项目使用相对于自身 Podfile 的 `ios/sdk/` 路径：
 

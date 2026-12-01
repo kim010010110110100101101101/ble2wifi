@@ -1,0 +1,194 @@
+{
+  "version": 2,
+  "project": {
+    "name": "989150000123",
+    "address": "02:00:00:00:00:01",
+    "serviceUuid": "FFF0",
+    "writeCharacteristicUuid": "FFF2",
+    "notifyCharacteristicUuid": "FFF1",
+    "writeProperties": 4,
+    "chunkSize": 20
+  },
+  "protocol": {
+    "name": "VCI · 55AA / XOR",
+    "request": [
+      {
+        "name": "header",
+        "type": "literal",
+        "hex": "55 AA F0 F8"
+      },
+      {
+        "name": "length",
+        "type": "length",
+        "bytes": 2,
+        "endian": "be",
+        "count": "body",
+        "adjustment": 1
+      },
+      {
+        "name": "sequence",
+        "type": "uint",
+        "bytes": 1,
+        "source": "counter",
+        "initial": 0,
+        "step": 1
+      },
+      {
+        "name": "body",
+        "type": "body"
+      },
+      {
+        "name": "checksum",
+        "type": "checksum",
+        "algorithm": "xor8",
+        "from": 2
+      }
+    ],
+    "response": [
+      {
+        "name": "header",
+        "type": "literal",
+        "hex": "55 AA F8 F0"
+      },
+      {
+        "name": "length",
+        "type": "length",
+        "bytes": 2,
+        "endian": "be",
+        "count": "body",
+        "adjustment": 1
+      },
+      {
+        "name": "sequence",
+        "type": "uint",
+        "bytes": 1,
+        "source": "request"
+      },
+      {
+        "name": "body",
+        "type": "body"
+      },
+      {
+        "name": "checksum",
+        "type": "checksum",
+        "algorithm": "xor8",
+        "from": 2
+      }
+    ]
+  },
+  "groups": [
+    {
+      "name": "Thinkcar Tcar（模拟接头）",
+      "matchType": "hex",
+      "responseTypes": [
+        "hex"
+      ],
+      "rules": [
+        {
+          "name": "模拟硬件识别",
+          "request": "21 03",
+          "responses": [
+            "61 03 00 09 42 4C 45 32 57 49 46 49 00 00 0D 39 38 39 31 35 30 30 30 30 31 32 33 00"
+          ]
+        },
+        {
+          "name": "模拟固件版本",
+          "request": "21 05",
+          "responses": [
+            "61 05 00 07 56 30 31 2E 30 30 00 00 07 56 31 31 2E 39 38 00 00 07 56 30 31 2E 30 30 00"
+          ]
+        },
+        {
+          "name": "模拟诊断模式确认",
+          "request": "24 07",
+          "responses": [
+            "64 07 00"
+          ]
+        },
+        {
+          "name": "模拟接头随机数",
+          "request": "24 05",
+          "responses": [
+            "64 05 00 08 01 23 45 67 89 AB CD EF"
+          ]
+        },
+        {
+          "name": "DPU 复位测试应答",
+          "request": "25 05",
+          "responses": [
+            "65 05 00"
+          ]
+        }
+      ],
+      "activeFile": "CAN_Double-6条示例.txt",
+      "files": [
+        {
+          "name": "CAN_Double-6条示例.txt",
+          "text": "[BASIC SETTING]\n[COMMAND]\nReq: 08 48 60 02 1A 98 00 00 00 00 00\nAns: 08 C8 60 07 5A 98 00 12 13 02 4E\nReq: 08 48 60 02 1A 9B 00 00 00 00 00\nAns: 08 C8 60 07 5A 9B 00 12 13 02 51\nReq: 08 48 60 02 1A 9C 00 00 00 00 00\nAns: 08 C8 60 07 5A 9C 00 12 13 02 52\nReq: 08 48 60 02 1A 9D 00 00 00 00 00\nAns: 08 C8 60 07 5A 9D 00 12 13 02 53\nReq: 08 48 60 02 1A 9F 00 00 00 00 00\nAns: 08 C8 60 07 5A 9F 00 12 13 02 55\nReq: 08 48 60 02 1A A0 00 00 00 00 00\nAns: 08 C8 60 07 5A A0 00 12 13 02 56\n"
+        }
+      ]
+    },
+    {
+      "name": "Thinkcar WeiXin（模拟接头）",
+      "matchType": "hex",
+      "responseTypes": [
+        "hex"
+      ],
+      "rules": [
+        {
+          "name": "模拟硬件识别",
+          "request": "21 03",
+          "responses": [
+            "61 03 00 09 42 4C 45 32 57 49 46 49 00 00 0D 39 37 39 38 36 30 30 30 30 31 32 33 00"
+          ]
+        },
+        {
+          "name": "模拟固件版本",
+          "request": "21 05",
+          "responses": [
+            "61 05 00 07 56 30 31 2E 30 30 00 00 07 56 31 31 2E 39 38 00 00 07 56 30 31 2E 30 30 00"
+          ]
+        },
+        {
+          "name": "模拟诊断模式确认",
+          "request": "24 07",
+          "responses": [
+            "64 07 00"
+          ]
+        },
+        {
+          "name": "模拟接头随机数",
+          "request": "24 05",
+          "responses": [
+            "64 05 00 08 01 23 45 67 89 AB CD EF"
+          ]
+        },
+        {
+          "name": "DPU 复位测试应答",
+          "request": "25 05",
+          "responses": [
+            "65 05 00"
+          ]
+        }
+      ],
+      "activeFile": "CAN_Double-6条示例.txt",
+      "files": [
+        {
+          "name": "CAN_Double-6条示例.txt",
+          "text": "[BASIC SETTING]\n[COMMAND]\nReq: 08 48 60 02 1A 98 00 00 00 00 00\nAns: 08 C8 60 07 5A 98 00 12 13 02 4E\nReq: 08 48 60 02 1A 9B 00 00 00 00 00\nAns: 08 C8 60 07 5A 9B 00 12 13 02 51\nReq: 08 48 60 02 1A 9C 00 00 00 00 00\nAns: 08 C8 60 07 5A 9C 00 12 13 02 52\nReq: 08 48 60 02 1A 9D 00 00 00 00 00\nAns: 08 C8 60 07 5A 9D 00 12 13 02 53\nReq: 08 48 60 02 1A 9F 00 00 00 00 00\nAns: 08 C8 60 07 5A 9F 00 12 13 02 55\nReq: 08 48 60 02 1A A0 00 00 00 00 00\nAns: 08 C8 60 07 5A A0 00 12 13 02 56\n"
+        }
+      ],
+      "projectSettings": {
+        "project": {
+          "name": "979860000123",
+          "address": "02:00:00:00:00:01",
+          "serviceUuid": "49535343-FE7D-4AE5-8FA9-9FAFD205E455",
+          "writeCharacteristicUuid": "49535343-8841-43F4-A8D4-ECBE34729BB3",
+          "notifyCharacteristicUuid": "49535343-1E4D-4BD9-BA61-23C647249616",
+          "writeProperties": 4,
+          "chunkSize": 20
+        }
+      }
+    }
+  ]
+}

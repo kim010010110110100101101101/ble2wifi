@@ -134,17 +134,24 @@ function installHistory({ get, bridge, element, applyState }) {
       item.append(line);
     }
 
-    const payload = payloadViews(frame.value);
-    let contentType = 'json';
-    if (format !== 'json' && payload) {
-      contentType = format === 'hex' || !payload.readable ? 'hex' : 'text';
+    if (format === 'json') {
+      appendContent('JSON', frame.json, Boolean(field));
+      return item;
     }
+    if (format === 'hex') {
+      const bytes = payloadViews(frame.packet?.raw ?? frame.value);
+      if (bytes) appendContent('Hex', bytes.hex || '（空载荷）', Boolean(field), true);
+      return item;
+    }
+
+    const payload = payloadViews(frame.value);
+    const contentType = payload ? (payload.readable ? 'text' : 'hex') : 'json';
     const content = {
       json: ['JSON', frame.json],
       text: ['UTF-8', payload?.text ?? ''],
       hex: ['Hex', payload?.hex ?? ''],
     };
-    if ((!frame.packet || format === 'json' || field === 'json') && (format === 'json' || frame.json !== '{}' || payload || field === 'json')) {
+    if ((!frame.packet || field === 'json') && (frame.json !== '{}' || payload || field === 'json')) {
       const [label, value] = content[contentType];
       appendContent(label, value || '（空载荷）', field === contentType, contentType === 'hex');
     }
@@ -155,7 +162,7 @@ function installHistory({ get, bridge, element, applyState }) {
       const label = { requestId: '请求 ID', connectionId: 'GATT 连接', rule: 'Mock 规则' }[field];
       appendContent(label, frame[field], true);
     }
-    if (frame.packet && (format !== 'json' || field === 'packet')) {
+    if (frame.packet) {
       appendContent('协议帧', packetPreview(frame.packet), field === 'packet');
       if (frame.state !== undefined) appendContent('场景', `步骤 ${(frame.step ?? 0) + 1} · 状态 ${frame.state}`, false);
     }

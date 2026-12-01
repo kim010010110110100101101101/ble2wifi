@@ -15,22 +15,27 @@ const [recordedRequest, recordedResponse] = readFileSync(new URL('../ios/demo/vc
 const body = Buffer.from(fixture.groups[0].rules[0].request.replaceAll(' ', ''), 'hex');
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function frame(body, sequence, response = false) {
-  const result = Buffer.concat([Buffer.from(response ? '55aaf8f00000006101' : '55aaf0f80000002101', 'hex'), body, Buffer.alloc(1)]);
-  result.writeUInt16BE(body.length + 3, 4);
+function vciFrame(body, sequence, response = false) {
+  const result = Buffer.concat([Buffer.from(response ? '55aaf8f0000000' : '55aaf0f8000000', 'hex'), body, Buffer.alloc(1)]);
+  result.writeUInt16BE(body.length + 1, 4);
   result[6] = sequence;
   result[result.length - 1] = result.subarray(2, -1).reduce((sum, byte) => sum ^ byte, 0);
   return result;
 }
 
-async function connection(context, config = fixture) {
+function frame(payload, sequence, response = false) {
+  const command = Buffer.from(response ? '6101' : '2101', 'hex');
+  return vciFrame(Buffer.concat([command, payload]), sequence, response);
+}
+
+async function connection(context, config = fixture, groupId, gatt = config.project) {
   const bridge = createBridge();
   bridge.setMock(true, JSON.stringify(config));
   const probe = createServer().listen(0, '127.0.0.1');
   await once(probe, 'listening');
   const port = probe.address().port;
   await new Promise((resolve) => probe.close(resolve));
-  await bridge.start('127.0.0.1', port, 'project');
+  await bridge.start('127.0.0.1', port, 'project', groupId);
   const socket = new WebSocket(bridge.snapshot().endpoint);
   const replies = new Map();
   const events = [];
@@ -62,20 +67,20 @@ async function connection(context, config = fixture) {
     return events.shift();
   }
   async function open(id) {
-    await rpc('connect', { connectionId: id, address: config.project.address });
-    await rpc('subscribe', { connectionId: id, serviceUuid: config.project.serviceUuid, characteristicUuid: config.project.notifyCharacteristicUuid, enabled: true });
+    await rpc('connect', { connectionId: id, address: gatt.address });
+    await rpc('subscribe', { connectionId: id, serviceUuid: gatt.serviceUuid, characteristicUuid: gatt.notifyCharacteristicUuid, enabled: true });
   }
   async function send(bytes, id = 'link') {
-    for (let offset = 0; offset < bytes.length; offset += 20) await rpc('write', { connectionId: id, serviceUuid: config.project.serviceUuid,
-      characteristicUuid: config.project.writeCharacteristicUuid, withResponse: false, value: bytes.subarray(offset, offset + 20).toString('base64') });
+    for (let offset = 0; offset < bytes.length; offset += 20) await rpc('write', { connectionId: id, serviceUuid: gatt.serviceUuid,
+      characteristicUuid: gatt.writeCharacteristicUuid, withResponse: false, value: bytes.subarray(offset, offset + 20).toString('base64') });
   }
   async function receive(expected) {
     const parts = [];
-    for (let offset = 0; offset < expected.length; offset += config.project.chunkSize) {
+    for (let offset = 0; offset < expected.length; offset += gatt.chunkSize) {
       const next = await event();
       assert.equal(next.event, 'notification');
       const part = Buffer.from(next.value, 'base64');
-      assert.ok(part.length <= config.project.chunkSize);
+      assert.ok(part.length <= gatt.chunkSize);
       parts.push(part);
     }
     assert.deepEqual(Buffer.concat(parts), expected);
@@ -134,6 +139,33 @@ test('DPU reset and CAN_Double tooling use the same 55 AA connection', async (co
   assert.equal(hits.filter((name) => name === 'DPU 复位测试应答').length, 2);
   assert.equal(hits.filter((name) => name === '规则 · 第 3 行').length, 1);
   assert.equal(hits.length, exchanges.length);
+});
+
+test('Thinkcar sample profiles expose their own GATT layout and return connector identity', async (context) => {
+  const source = readFileSync(new URL('./project-thinkcar-example.json', import.meta.url), 'utf8');
+  const config = JSON.parse(importMock('json', source).source);
+  for (const [groupId, name, service] of [
+    ['0', '989150000123', '0000fff0-0000-1000-8000-00805f9b34fb'],
+    ['1', '979860000123', '49535343-fe7d-4ae5-8fa9-9fafd205e455'],
+  ]) {
+    const gatt = config.groups[Number(groupId)].projectSettings?.project ?? config.project;
+    const client = await connection(context, config, groupId, gatt);
+    await client.rpc('scan.start', { scanId: 'scan' });
+    const advert = await client.event();
+    assert.equal(advert.name, name);
+    assert.deepEqual(advert.serviceUuids, [service]);
+    await client.open('link');
+    const exchanges = [
+      ['2103', Buffer.concat([Buffer.from('61030009424c45325749464900000d', 'hex'), Buffer.from(name + '\0')])],
+      ['2105', Buffer.from('610500075630312e30300000075631312e39380000075630312e303000', 'hex')],
+      ['2407', Buffer.from('640700', 'hex')],
+      ['2405', Buffer.from('640500080123456789abcdef', 'hex')],
+    ];
+    for (const [sequence, [request, response]] of exchanges.entries()) {
+      await client.send(vciFrame(Buffer.from(request, 'hex'), sequence));
+      await client.receive(vciFrame(response, sequence, true));
+    }
+  }
 });
 
 test('sequence, retries, bad checksums, multiple links and reconnect keep independent state', async (context) => {
