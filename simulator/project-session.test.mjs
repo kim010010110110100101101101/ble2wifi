@@ -101,6 +101,38 @@ test('idle response counters allow independent manual notifications before any r
   assert.deepEqual(packets.map(({ packet }) => packet.body.toString('hex')), ['610110', '610120']);
 });
 
+test('each automatic answer samples the group delay once before its first frame', (context) => {
+  context.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1000 });
+  let sample = 0;
+  const random = context.mock.method(Math, 'random', () => sample);
+  const { session, values } = runtime({
+    project: { responseDelayMinMs: 20, responseDelayMaxMs: 50 },
+    scenario: { retry: 'repeat' },
+  }, [{ name: 'first', request: '01', responses: ['10', '20'], delayMs: 5 }]);
+  context.after(() => session.close());
+
+  const request = vci('01', 3);
+  const replies = [vci('10', 3, true), vci('20', 3, true)];
+  session.write(request);
+  context.mock.timers.tick(24);
+  assert.deepEqual(values, []);
+  context.mock.timers.tick(1);
+  assert.deepEqual(values, replies);
+  assert.equal(random.mock.callCount(), 1);
+
+  sample = 0.999;
+  session.write(request);
+  context.mock.timers.tick(49);
+  assert.deepEqual(values, replies);
+  context.mock.timers.tick(1);
+  assert.deepEqual(values, [...replies, ...replies]);
+  assert.equal(random.mock.callCount(), 2);
+
+  session.notify(Buffer.from('30', 'hex'));
+  assert.deepEqual(values.at(-1), vci('30', 3, true));
+  assert.equal(random.mock.callCount(), 2);
+});
+
 test('queued notification bytes are bounded, overflow is atomic, and closing cancels all scheduled work', (context) => {
   context.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1000 });
   const protocol = protocolPresets().raw; protocol.maxFrameLength = 65536;

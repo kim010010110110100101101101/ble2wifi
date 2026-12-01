@@ -118,11 +118,14 @@
               <label class="field">写入方式<select id="project-write-properties"><option value="4">无响应写入</option><option value="8">有响应写入</option><option value="12">两种均支持</option></select></label>
               <label class="field">通知每片字节数<input id="project-chunk" type="number" min="1" max="512"></label>
               <label class="field">分片间隔（毫秒）<input id="project-interval" type="number" min="0" max="60000"></label>
+              <label class="field">最短回包延迟（毫秒）<input id="project-response-delay-min" type="number" min="0" max="60000" aria-describedby="response-delay-help"></label>
+              <label class="field">最长回包延迟（毫秒）<input id="project-response-delay-max" type="number" min="0" max="60000" aria-describedby="response-delay-help"></label>
               <label class="field">匹配方式<select id="scenario-mode"><option value="rules">按规则及状态匹配</option><option value="sequence">严格按指令顺序</option></select></label>
               <label class="field">初始状态<input id="scenario-state" maxlength="64"></label>
               <label class="field">完全相同请求重试<select id="scenario-retry"><option value="advance">作为下一次请求处理</option><option value="repeat">重发上次响应，步骤不前进</option></select></label>
               <label class="echo">顺序结束后循环<input id="scenario-loop" type="checkbox"></label>
             </div>
+            <p class="muted project-help" id="response-delay-help">每次自动应答在首帧前随机等待，叠加单条规则的延迟。两值相同时固定等待，均为 0 时关闭。</p>
             <hr>
             <div class="project-grid">
               <label class="field">协议预置<select id="protocol-preset"><option value="custom">当前协议</option><option value="vciBody">VCI · 消息类型与指令体分离</option><option value="vci">VCI · 消息类型包含在指令体中</option><option value="elm327">ELM327 · 文本命令</option><option value="raw">原始字节</option></select></label>

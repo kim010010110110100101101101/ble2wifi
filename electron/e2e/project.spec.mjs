@@ -345,6 +345,62 @@ test('edited body, checksum and project settings survive a backend restart', asy
   await expect(page.locator('#mock-responses textarea')).toHaveValue('10 20 30');
 });
 
+test('a saved group delay applies to both ordinary rules and tooling responses', async ({ page, request }) => {
+  await importProject(page, { version: 2, groups: [
+    { name: 'Delayed', matchType: 'hex', responseTypes: ['hex'], rules: [{ name: 'Rule', request: '01', responses: ['11'] }],
+      activeFile: 'sample.txt', files: [{ name: 'sample.txt', text: '[BASIC SETTING]\n[COMMAND]\nReq: 02\nAns: 22' }] },
+    { name: 'Default', matchType: 'hex', responseTypes: ['hex'], rules: [{ name: 'Rule', request: '01', responses: ['33'] }] },
+  ] });
+  const selectGroup = (index) => page.locator(`[data-group="${index}"][data-rule="-1"]`).click();
+  const min = page.getByLabel('最短回包延迟（毫秒）');
+  const max = page.getByLabel('最长回包延迟（毫秒）');
+  const save = page.locator('#mock-save');
+  await selectGroup(0);
+  await settings(page);
+  await expect(min).toHaveValue('0');
+  await expect(max).toHaveValue('0');
+  await min.fill('100');
+  await save.click();
+  await expect(page.locator('#mock-feedback')).toContainText('最短不能大于最长');
+  await max.fill('180');
+  await save.click();
+  await expect(page.locator('#mock-feedback')).toContainText('已保存并应用');
+
+  await request.post('/__test/restart');
+  await page.reload();
+  await mockPage(page);
+  await selectGroup(1);
+  await settings(page);
+  await expect(min).toHaveValue('0');
+  await expect(max).toHaveValue('0');
+  await selectGroup(0);
+  await settings(page);
+  await expect(min).toHaveValue('100');
+  await expect(max).toHaveValue('180');
+
+  await page.getByRole('button', { name: '联调台', exact: true }).click();
+  await page.locator('#project-source').selectOption({ label: 'Delayed' });
+  await page.locator('#port').fill(String(await unusedPort()));
+  await page.locator('#start').click();
+  await expect(page.locator('#status')).toHaveText('监听中');
+  const peer = await client(await page.locator('#endpoint').textContent());
+  try {
+    const link = { connectionId: 'delay', serviceUuid: 'FFF0' };
+    const address = await page.locator('#fixture-address').inputValue();
+    await peer.rpc('connect', { connectionId: link.connectionId, address });
+    await peer.rpc('subscribe', { ...link, characteristicUuid: 'FFF1', enabled: true });
+    for (const [command, reply] of [['01', '11'], ['02', '22']]) {
+      await peer.rpc('write', { ...link, characteristicUuid: 'FFF2', withResponse: false, value: Buffer.from(command, 'hex').toString('base64') });
+      await expect.poll(() => Buffer.concat(peer.notifications).toString('hex')).toBe(reply);
+      peer.notifications.length = 0;
+      const traffic = await page.evaluate(async () => (await window.bleBridge.snapshot()).state.traffic);
+      const sent = traffic.findLast(({ action }) => action === 'protocol.response');
+      const received = traffic.findLast(({ action }) => action === 'protocol.request');
+      expect(sent.timestamp - received.timestamp).toBeGreaterThanOrEqual(100);
+    }
+  } finally { peer.socket.terminate(); }
+});
+
 test('UI starts real WebSocket interaction, shows parsed history and protects running settings', async ({ page }) => {
   await importProject(page);
   await page.getByRole('button', { name: '联调台', exact: true }).click();

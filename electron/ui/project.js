@@ -33,8 +33,9 @@ function installProjectSettings({ get, bridge, onChange, onError }) {
   };
   const projectFields = { name: 'project-name', address: 'project-address', serviceUuid: 'project-service',
     writeCharacteristicUuid: 'project-write', notifyCharacteristicUuid: 'project-notify', writeProperties: 'project-write-properties',
-    chunkSize: 'project-chunk', notificationIntervalMs: 'project-interval' };
-  const numeric = new Set(['writeProperties', 'chunkSize', 'notificationIntervalMs']);
+    chunkSize: 'project-chunk', notificationIntervalMs: 'project-interval',
+    responseDelayMinMs: 'project-response-delay-min', responseDelayMaxMs: 'project-response-delay-max' };
+  const numeric = new Set(['writeProperties', 'chunkSize', 'notificationIntervalMs', 'responseDelayMinMs', 'responseDelayMaxMs']);
   const source = get('protocol-source');
   const ecu = get('project-ecu');
   const settings = get('project-settings');

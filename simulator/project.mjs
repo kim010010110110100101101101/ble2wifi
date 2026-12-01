@@ -15,7 +15,8 @@ export function wireUuid(value) {
 export function compileProject(config = {}) {
   if (config.version !== undefined && config.version !== 2) throw new Error('不支持的项目配置版本');
   const project = { name: 'BLE2WiFi 项目', address: '02:00:00:00:00:01', serviceUuid: 'FFF0',
-    writeCharacteristicUuid: 'FFF2', notifyCharacteristicUuid: 'FFF1', writeProperties: 4, chunkSize: 20, notificationIntervalMs: 0, ...config.project };
+    writeCharacteristicUuid: 'FFF2', notifyCharacteristicUuid: 'FFF1', writeProperties: 4, chunkSize: 20, notificationIntervalMs: 0,
+    responseDelayMinMs: 0, responseDelayMaxMs: 0, ...config.project };
   if (typeof project.name !== 'string' || !project.name.trim() || project.name.length > 64) throw new Error('项目外设名称必须为 1–64 个字符');
   project.address = typeof project.address === 'string' ? project.address.trim().toUpperCase() : '';
   if (!/^(?:[\dA-F]{2}:){5}[\dA-F]{2}$/.test(project.address)) throw new Error('项目 MAC 地址格式无效');
@@ -24,6 +25,11 @@ export function compileProject(config = {}) {
   if (!Number.isInteger(project.chunkSize) || project.chunkSize < 1 || project.chunkSize > 512 ||
       !Number.isInteger(project.notificationIntervalMs) || project.notificationIntervalMs < 0 || project.notificationIntervalMs > 60000) {
     throw new Error('通知分片大小需要为 1–512，间隔需要为 0–60000 毫秒');
+  }
+  const { responseDelayMinMs, responseDelayMaxMs } = project;
+  if (!Number.isInteger(responseDelayMinMs) || !Number.isInteger(responseDelayMaxMs) ||
+      responseDelayMinMs < 0 || responseDelayMaxMs > 60000 || responseDelayMinMs > responseDelayMaxMs) {
+    throw new Error('回包延迟需要为 0–60000 毫秒的整数，最短不能大于最长');
   }
   const ecu = compileEcu(config.ecu);
   const codec = compileProtocol(config.protocol ?? protocolPresets()[ecu?.format === 'elm327' ? 'elm327' : 'raw']);
@@ -65,6 +71,7 @@ export function createProjectMatcher(compiled) {
 
 export function createProjectSession({ compiled, emit, activity }) {
   const { codec, project, scenario: options } = compiled;
+  const { responseDelayMinMs, responseDelayMaxMs } = project;
   const decoder = codec.createDecoder('request');
   const matcher = createProjectMatcher(compiled);
   const counters = {};
@@ -101,13 +108,20 @@ export function createProjectSession({ compiled, emit, activity }) {
   function checkQueue(packets) {
     if (queuedBytes + packets.reduce((sum, packet) => sum + packet.wire.length, 0) > queueLimit) throw new Error('待发送协议帧超过 1 MiB，请降低请求频率或通知间隔');
   }
-  function sendPacket(packet, result) {
-    const start = Math.max(Date.now() + result.delayMs, nextSendAt);
+  function sendPacket(packet, result, readyAt = Date.now()) {
+    const start = Math.max(readyAt, nextSendAt);
     const part = Math.ceil(packet.wire.length / project.chunkSize);
     outgoing.push({ packet, result, offset: 0, at: start });
     queuedBytes += packet.wire.length;
     nextSendAt = start + part * project.notificationIntervalMs;
     flush();
+  }
+  function sendResponses(responses, result, ruleDelayMs = result.delayMs) {
+    if (!responses.length) return;
+    const range = responseDelayMaxMs - responseDelayMinMs;
+    const extraDelayMs = responseDelayMinMs + (range ? Math.floor(Math.random() * (range + 1)) : 0);
+    const readyAt = Date.now() + ruleDelayMs + extraDelayMs;
+    for (const response of responses) sendPacket(response, result, readyAt);
   }
   function respond(packet) {
     activity('protocol.request', { packet: describePacket(packet), state: matcher.state, step: matcher.step });
@@ -115,7 +129,7 @@ export function createProjectSession({ compiled, emit, activity }) {
       try {
         checkQueue(lastResponses);
         activity('scenario.retry', { step: lastResult.step, state: lastResult.state });
-        for (const response of lastResponses) sendPacket(response, { ...lastResult, delayMs: 0 });
+        sendResponses(lastResponses, lastResult, 0);
       } catch (error) { activity('protocol.error', { reason: error.message, phase: 'encode' }); }
       return;
     }
@@ -133,7 +147,7 @@ export function createProjectSession({ compiled, emit, activity }) {
       lastResponses = responses;
       lastResult = result;
       activity('mock.hit', { rule: result.name, noResponse: !responses.length, state: result.state, step: result.step });
-      for (const response of responses) sendPacket(response, result);
+      sendResponses(responses, result);
     } catch (error) { activity('protocol.error', { reason: error.message, phase: 'encode' }); }
   }
   return {
@@ -154,7 +168,7 @@ export function createProjectSession({ compiled, emit, activity }) {
       const packet = codec.encode('response', body, { request: lastFields ?? {}, counters: nextCounters });
       checkQueue([packet]);
       Object.assign(counters, nextCounters);
-      sendPacket(packet, { delayMs: 0, state: matcher.state, step: matcher.step });
+      sendPacket(packet, { state: matcher.state, step: matcher.step });
     },
     close() {
       closed = true;
