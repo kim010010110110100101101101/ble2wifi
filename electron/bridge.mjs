@@ -11,7 +11,7 @@ export const localHost = '127.0.0.1';
 const logLimit = 250;
 const emptyMockSource = JSON.stringify({ groups: [] });
 
-const playable = ({ count, ecu }) => Boolean(count || ecu);
+const playable = ({ count, ecu, thinkcar }) => Boolean(count || ecu || thinkcar);
 
 function projectChoices(compiled) {
   if (!compiled.projects.some(({ scoped }) => scoped)) return [];
@@ -28,8 +28,8 @@ function selectProject(compiled, id) {
   return selected;
 }
 
-function projectInfo({ id = '', group, project, protocol, count, ecu }) {
-  return { id, group, project, protocolName: protocol.name, count, ecuFormat: ecu?.format };
+function projectInfo({ id = '', group, project, protocol, count, ecu, thinkcar }) {
+  return { id, group, project, protocolName: protocol.name, count, ecuFormat: ecu?.format, thinkcarProfile: thinkcar?.name };
 }
 
 export function interfaces() {
@@ -72,6 +72,12 @@ export function createBridge(onChange = () => {}, getInterfaces = interfaces) {
 
   function record({ sessionId = null, direction = 'system', action, frame = {}, requestId }) {
     if (direction === 'in' || direction === 'out') counts[direction]++;
+    if (action === 'mock.miss' && frame.request?.header === '55aaf0f8' && frame.request.prefix === '211802') {
+      const { length, sequence } = frame.request;
+      const sequenceLabel = Number.isInteger(sequence) ? ` · 序号 ${sequence.toString(16).toUpperCase().padStart(2, '0')}` : '';
+      frame = { ...frame, reason: frame.fallback,
+        fallback: `License 校验 21 18 02${sequenceLabel} · ${length} B · 无校验应答` };
+    }
     const json = JSON.stringify(frame);
     const log = { id: ++sequence, timestamp: Date.now(), sessionId, direction, action: action.slice(0, 96),
       summary: (action === 'mock.hit' ? frame.rule : action === 'mock.miss' ? frame.fallback :
@@ -149,11 +155,11 @@ export function createBridge(onChange = () => {}, getInterfaces = interfaces) {
     start, stop, history,
     snapshot: () => {
       const activeProject = runningProject ? projectInfo(runningProject) : null;
-      const { project, protocolName, count, ecuFormat } = activeProject ?? choices[0] ?? projectInfo(compiled);
+      const { project, protocolName, count, ecuFormat, thinkcarProfile } = activeProject ?? choices[0] ?? projectInfo(compiled);
       return { endpoint, token, echo, counts: { ...counts }, traffic: [...traffic],
         profile: runningProfile,
         sessions: endpoint ? server.sessions() : [], interfaces: getInterfaces(),
-        mock: { enabled: mock.enabled, count, ecuFormat }, project, protocolName, projectChoices: choices,
+        mock: { enabled: mock.enabled, count, ecuFormat, thinkcarProfile }, project, protocolName, projectChoices: choices,
         activeProject, history: history.info() };
     },
     mockConfig: () => ({ ...mock, groups: compiled.groups, ruleLimit: mockRuleLimit, responseLimit: mockResponseLimit,
@@ -163,7 +169,7 @@ export function createBridge(onChange = () => {}, getInterfaces = interfaces) {
       if (typeof enabled !== 'boolean') throw new Error('无效的 Mock 开关');
       const next = compileDesktopMock(source);
       const nextChoices = projectChoices(next);
-      if (enabled && !nextChoices.length && !playable(next)) throw new Error('启用 Mock 至少需要一条规则或 ECU 配置');
+      if (enabled && !nextChoices.length && !playable(next)) throw new Error('启用 Mock 至少需要一条规则、ECU 配置或 Thinkcar 接头模拟');
       const config = { enabled, source: next.source ?? source };
       persist(config);
       mock = config;

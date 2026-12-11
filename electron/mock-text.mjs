@@ -1,4 +1,4 @@
-import { compileMock, groupMock, mockResponseLimit, mockRuleLimit, mockSourceLimit, payloadBytes, responseTypeAt } from 'ble2wifi-simulator/mock.mjs';
+import { compileHexMatch, compileMock, groupMock, mockResponseLimit, mockRuleLimit, mockSourceLimit, payloadBytes, responseTypeAt } from 'ble2wifi-simulator/mock.mjs';
 import { compileProject } from 'ble2wifi-simulator/project.mjs';
 import { createScenario } from 'ble2wifi-simulator/scenario.mjs';
 
@@ -22,6 +22,7 @@ function parseValue(input, match, inheritedType, maxBytes = 512, allowEmpty = fa
   if (type === 'json' && !match) throw new Error('JSON 响应请用 TEXT 加 JSON 字符串表示');
   const raw = typed ? typed[2] : input;
   if (type === 'hex') {
+    if (match) return { type, value: compileHexMatch(raw, maxBytes, allowEmpty).value };
     payloadBytes('hex', raw, maxBytes, allowEmpty);
     return { type, value: raw.replace(/\s/g, '').toUpperCase().match(/../g)?.join(' ') ?? '' };
   }
@@ -131,23 +132,19 @@ function compileTooling({ name, text }, options = {}, sequence = false) {
   }
   let duplicate = 0;
   let conflict = 0;
-  const valuesByRequest = new Map();
-  for (const [request, entry] of legacyMatches) {
+  const unique = [];
+  for (const entry of legacyMatches.values()) {
     if (entry.conflict) {
       conflict += entry.count;
       continue;
     }
     duplicate += entry.count - 1;
-    valuesByRequest.set(request.replaceAll(' ', '').toLowerCase(),
-      entry.rule.responses.map(({ value }) => Buffer.from(value.replaceAll(' ', ''), 'hex').toString('base64')));
+    unique.push(entry.rule);
   }
+  const compiled = compileMock(JSON.stringify(unique), { ...options, maxRules: 65536 });
+  for (const entry of compiled.entries) entry.name = name;
   return {
-    name, count: valuesByRequest.size, skipped, duplicate, conflict,
-    entries: Array.from(valuesByRequest, ([hex, values]) => ({ name, values, matches: (bytes) => bytes.toString('hex') === hex })),
-    match(bytes) {
-      const values = valuesByRequest.get(bytes.toString('hex'));
-      return values ? { name, values } : null;
-    },
+    ...compiled, name, skipped, duplicate, conflict,
   };
 }
 

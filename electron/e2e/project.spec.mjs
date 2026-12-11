@@ -104,6 +104,69 @@ test('imports an ECU-only profile, previews generated data, and restores edited 
   expect((await backendConfig(page)).ecu).toEqual(config);
 });
 
+test('Thinkcar adapter settings are scoped, validated and restored after restart', async ({ page, request }) => {
+  const config = JSON.parse(readFileSync(new URL('../project-thinkcar-example.json', import.meta.url), 'utf8'));
+  await importProject(page, config);
+  await page.locator('[data-group="0"][data-rule="-1"]').click();
+  await settings(page);
+  const mode = page.getByLabel('Thinkcar 接头模拟');
+  const license = page.getByLabel('License 模拟场景');
+  await expect(mode).toHaveValue('off');
+  await expect(license).toBeDisabled();
+  await mode.selectOption('diag2');
+  await expect(license).toBeEnabled();
+  await license.selectOption('challenge');
+  await page.locator('[data-group="1"][data-rule="-1"]').click();
+  await expect(mode).toHaveValue('off');
+  await page.locator('[data-group="0"][data-rule="-1"]').click();
+  await expect(mode).toHaveValue('diag2');
+  await expect(license).toHaveValue('challenge');
+  await mode.selectOption('df51');
+  await expect(license).toHaveValue('pass');
+  await expect(license).toBeDisabled();
+  await page.locator('#mock-save').click();
+  await expect(page.locator('#mock-feedback')).toContainText('已保存并应用');
+  await request.post('/__test/restart');
+  await page.reload();
+  await mockPage(page);
+  await page.locator('[data-group="0"][data-rule="-1"]').click();
+  await settings(page);
+  await expect(mode).toHaveValue('df51');
+  await expect(license).toHaveValue('pass');
+  await page.locator('#mock-command').fill('21 18 02 02 11');
+  await page.locator('#mock-encoding').selectOption('hex');
+  await page.locator('#mock-try').click();
+  await expect(page.locator('#mock-result')).toContainText('61 18 00');
+});
+
+test('Hex patterns can be edited, previewed and restored while fixed fields still reject mismatches', async ({ page, request }) => {
+  const config = structuredClone(fixture);
+  config.scenario.mode = 'rules';
+  config.groups[0].rules = [
+    { name: 'masked', request: '22 F1 90 00', responses: ['62 F1 90 00'] },
+    { name: 'prefix', request: '2E F1 90 **', responses: ['6E F1 90'] },
+  ];
+  await importProject(page, config);
+  await page.locator('[data-group="0"][data-rule="0"]').click();
+  await expect(page.locator('#match-hint')).toContainText('??');
+  await expect(page.locator('#match-hint')).toContainText('外层序号');
+  await page.locator('#mock-edit-rule').click();
+  await page.locator('#mock-match').fill('22 F1 90 ??');
+  await page.locator('#mock-save').click();
+  await expect(page.locator('#mock-feedback')).toContainText('已保存并应用');
+  await request.post('/__test/restart');
+  await page.reload();
+  await mockPage(page);
+  await page.locator('[data-group="0"][data-rule="0"]').click();
+  await expect(page.locator('#mock-match')).toHaveValue('22 F1 90 ??');
+  await page.locator('#mock-encoding').selectOption('hex');
+  for (const [command, expected] of [['22 F1 90 A5', '命中：masked'], ['22 F1 91 A5', '未命中'], ['2E F1 90 01 02 03', '命中：prefix']]) {
+    await page.locator('#mock-command').fill(command);
+    await page.locator('#mock-try').click();
+    await expect(page.locator('#mock-result')).toContainText(expected);
+  }
+});
+
 test('tooling previews show binary responses as hex and keep readable UTF-8', async ({ page }) => {
   await importProject(page, { version: 2, groups: [{ name: 'CAN', matchType: 'hex', responseTypes: ['hex'], rules: [],
     activeFile: 'CAN_Double.txt', files: [{ name: 'CAN_Double.txt', text: '[BASIC SETTING]\n[COMMAND]\n' +

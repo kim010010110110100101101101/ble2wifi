@@ -29,6 +29,38 @@ test('JSON matches all listed top-level fields with typed values and ignores ext
   assert.equal(mock.match(Buffer.concat([Buffer.from('{"cmd":"info","x":"'), Buffer.from([255]), Buffer.from('"}') ])), null);
 });
 
+test('Hex request wildcards ignore only selected bytes and an explicit variable-length tail', () => {
+  const mock = compileMock(JSON.stringify([
+    rule('CAN request', { type: 'hex', value: '08 FC 00 03 22 F1 90 ?? ?? ?? ??' }, text('VIN')),
+    rule('variable data', { type: 'hex', value: '21 18 02 02 **' }, text('LICENSE')),
+  ]));
+  for (const padding of ['00000000', 'aaaaaaaa', '55ff7711']) {
+    assert.equal(mock.match(Buffer.from('08fc000322f190' + padding, 'hex')).name, 'CAN request');
+  }
+  for (const different of ['08fc010322f19000000000', '08fc000322f19100000000', '08fc000322f190000000', '08fc000322f1900000000000']) {
+    assert.equal(mock.match(Buffer.from(different, 'hex')), null);
+  }
+  for (const tail of ['', '00', 'abcd'.repeat(40)]) assert.equal(mock.match(Buffer.from('21180202' + tail, 'hex')).name, 'variable data');
+  assert.equal(mock.match(Buffer.from('211802', 'hex')), null);
+  assert.equal(mock.match(Buffer.from('21180203aabb', 'hex')), null);
+});
+
+test('Hex patterns keep rule order and reject malformed or unbounded conditions and wildcard replies', () => {
+  const source = (pattern, response = text('OK')) => JSON.stringify([rule('pattern', { type: 'hex', value: pattern }, response)]);
+  for (const pattern of ['2?', '?2', '21 ** 18', '21 ***', '**', '??', '?? **']) {
+    assert.throws(() => compileMock(source(pattern)), /Hex/);
+  }
+  assert.throws(() => compileMock(source('21', { type: 'hex', value: '61 ??' })), /Hex/);
+  assert.throws(() => compileMock(source('21 18 **'), { maxPayloadBytes: 1 }), /字节/);
+  const bounded = compileMock(source('21 **'), { maxPayloadBytes: 2 });
+  assert.equal(bounded.match(Buffer.from('210203', 'hex')), null);
+  const ordered = compileMock(JSON.stringify([
+    rule('first', { type: 'hex', value: '21 ??' }, text('FIRST')),
+    rule('exact', { type: 'hex', value: '21 03' }, text('EXACT')),
+  ]));
+  assert.equal(ordered.match(Buffer.from('2103', 'hex')).name, 'first');
+});
+
 test('rule parser rejects malformed JSON, bad Hex, empty conditions, and oversized values', () => {
   assert.throws(() => compileMock('['), /JSON/);
   assert.throws(() => compileMock('{}'), /数组/);

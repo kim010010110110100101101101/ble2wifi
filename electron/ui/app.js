@@ -94,7 +94,8 @@ function render() {
   const shortUuid = (uuid) => uuid?.replace(/^0000([\da-f]{4})-0000-1000-8000-00805f9b34fb$/i, '$1').toUpperCase();
   get('project-summary').hidden = !projectMode;
   const ecu = project.ecuFormat ? ` · ${project.ecuFormat === 'elm327' ? 'ELM327' : 'OBD-II'} ECU` : '';
-  get('project-summary').textContent = `${project.protocolName}${ecu} · ${project.count} 条指令体规则${state.mock.enabled ? '' : ' · 请在 Mock 管理启用并保存'}`;
+  const thinkcar = project.thinkcarProfile ? ` · ${project.thinkcarProfile}` : '';
+  get('project-summary').textContent = `${project.protocolName}${ecu}${thinkcar} · ${project.count} 条指令体规则${state.mock.enabled ? '' : ' · 请在 Mock 管理启用并保存'}`;
   get('notify-data-label').textContent = projectMode ? '响应指令体（自动封装）' : '原始通知字节';
   get('notify-hint').hidden = !projectMode;
   get('fixture-name').value = projectMode ? project.project.name : 'BLE2WiFi Echo';

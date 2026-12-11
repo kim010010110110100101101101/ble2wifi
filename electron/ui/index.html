@@ -126,6 +126,11 @@
               <label class="echo">顺序结束后循环<input id="scenario-loop" type="checkbox"></label>
             </div>
             <p class="muted project-help" id="response-delay-help">每次自动应答在首帧前随机等待，叠加单条规则的延迟。两值相同时固定等待，均为 0 时关闭。</p>
+            <div class="project-grid">
+              <label class="field">Thinkcar 接头模拟<select id="project-thinkcar-mode"><option value="off">关闭</option><option value="diag2">Diag2 / Diag3 · Audi V29.00</option><option value="df51">DF51 · Audi V29.00</option></select></label>
+              <label class="field">License 模拟场景<select id="project-thinkcar-license"><option value="pass">直接通过</option><option value="challenge">先返回 04，再等待新 License</option></select></label>
+            </div>
+            <p class="muted project-help">启用后处理接头识别、License、随机数及 Audi V29.00 功能校验，使用当前外设名称作为序列号。需要 VCI 消息类型包含在指令体中的协议。车辆指令由组内规则和当前工装文本回包。</p>
             <hr>
             <div class="project-grid">
               <label class="field">协议预置<select id="protocol-preset"><option value="custom">当前协议</option><option value="vciBody">VCI · 消息类型与指令体分离</option><option value="vci">VCI · 消息类型包含在指令体中</option><option value="elm327">ELM327 · 文本命令</option><option value="raw">原始字节</option></select></label>

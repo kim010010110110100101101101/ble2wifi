@@ -7,7 +7,7 @@ function installMock({ get, bridge, element, applyState }) {
   const fileFormat = get('mock-file-format');
   const fileInput = get('mock-file');
   const fileSource = get('mock-source');
-  const hints = { text: '精确匹配 UTF-8 文本，区分大小写与空格。', json: '填写 JSON 对象，指定字段须等值，允许额外字段。', hex: '精确匹配字节，例如 AA 01。' };
+  const hints = { text: '精确匹配 UTF-8 文本，区分大小写与空格。', json: '填写 JSON 对象，指定字段须等值，允许额外字段。', hex: '默认精确匹配指令体；?? 忽略一个字节，末尾 ** 接受任意长度尾部。例如 22 F1 90 ?? 或 21 18 02 02 **。项目协议中的外层序号、长度和校验由协议处理，无需写入规则。多条规则按列表顺序取首个命中。' };
   const formats = { text: 'TEXT', json: 'JSON', hex: 'HEX' };
   let groups = [];
   let saved;

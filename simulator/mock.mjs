@@ -25,6 +25,26 @@ export function payloadBytes(type, value, maxBytes = 512, allowEmpty = false) {
   return bytes;
 }
 
+export function compileHexMatch(value, maxBytes = 512, allowEmpty = false) {
+  if (typeof value !== 'string' || value.length > maxBytes * 8) throw new Error('Hex 请求超过大小限制');
+  const hex = value.replace(/\s/g, '').toUpperCase();
+  if (!/^(?:[\dA-F]{2}|\?\?)*(?:\*\*)?$/.test(hex)) {
+    throw new Error('Hex 请求需为完整字节，可用 ?? 忽略一个字节，末尾 ** 匹配任意长度尾部');
+  }
+  const prefix = hex.endsWith('**');
+  const tokens = (prefix ? hex.slice(0, -2) : hex).match(/../g) ?? [];
+  if ((!tokens.length && !allowEmpty) || tokens.length > maxBytes) throw new Error(`Hex 请求需要 ${allowEmpty ? 0 : 1}–${maxBytes} 字节`);
+  const fixed = tokens.flatMap((token, index) => token === '??' ? [] : [[index, Number.parseInt(token, 16)]]);
+  if ((prefix || tokens.includes('??')) && !fixed.length) throw new Error('Hex 通配请求至少需要一个固定字节');
+  const normalized = [...tokens, ...(prefix ? ['**'] : [])].join(' ');
+  if (!prefix && fixed.length === tokens.length) {
+    const expected = Buffer.from(hex, 'hex');
+    return { value: normalized, matches: (bytes) => bytes.equals(expected) };
+  }
+  return { value: normalized, matches: (bytes) => (prefix ? bytes.length >= tokens.length : bytes.length === tokens.length) &&
+    bytes.length <= maxBytes && fixed.every(([index, byte]) => bytes[index] === byte) };
+}
+
 function objectFromBytes(bytes) {
   try {
     const value = JSON.parse(decoder.decode(bytes));
@@ -121,6 +141,7 @@ export function compileMock(source, { maxPayloadBytes = 512, maxResponsePayloadB
           return json && fields.every(([key, value]) => Object.hasOwn(json, key) && isDeepStrictEqual(json[key], value));
         } };
       }
+      if (match.type === 'hex') return { ...entry, matches: compileHexMatch(match.value, maxPayloadBytes, allowEmpty).matches };
       const expected = payloadBytes(match.type, match.value, maxPayloadBytes, allowEmpty);
       return { ...entry, matches: (bytes) => bytes.equals(expected) };
     } catch (error) { throw new Error(`规则 ${index + 1}：${error.message}`); }

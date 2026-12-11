@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { compileProtocol, describePacket, protocolPresets } from './protocol.mjs';
 import { compileEcu, createEcuSession } from './ecu.mjs';
 import { scenarioOptions } from './scenario.mjs';
+import { compileThinkcar, createThinkcarSession } from './thinkcar.mjs';
 
 export function wireUuid(value) {
   if (typeof value !== 'string') throw new Error('服务或特征 UUID 无效');
@@ -16,7 +17,7 @@ export function compileProject(config = {}) {
   if (config.version !== undefined && config.version !== 2) throw new Error('不支持的项目配置版本');
   const project = { name: 'BLE2WiFi 项目', address: '02:00:00:00:00:01', serviceUuid: 'FFF0',
     writeCharacteristicUuid: 'FFF2', notifyCharacteristicUuid: 'FFF1', writeProperties: 4, chunkSize: 20, notificationIntervalMs: 0,
-    responseDelayMinMs: 0, responseDelayMaxMs: 0, ...config.project };
+    responseDelayMinMs: 0, responseDelayMaxMs: 0, thinkcarMode: 'off', thinkcarLicenseScenario: 'pass', ...config.project };
   if (typeof project.name !== 'string' || !project.name.trim() || project.name.length > 64) throw new Error('项目外设名称必须为 1–64 个字符');
   project.address = typeof project.address === 'string' ? project.address.trim().toUpperCase() : '';
   if (!/^(?:[\dA-F]{2}:){5}[\dA-F]{2}$/.test(project.address)) throw new Error('项目 MAC 地址格式无效');
@@ -34,6 +35,7 @@ export function compileProject(config = {}) {
   const ecu = compileEcu(config.ecu);
   const codec = compileProtocol(config.protocol ?? protocolPresets()[ecu?.format === 'elm327' ? 'elm327' : 'raw']);
   const scenario = scenarioOptions(config.scenario);
+  const thinkcar = compileThinkcar(project, codec);
   if (ecu?.format === 'elm327') {
     if (scenario.retry === 'repeat') throw new Error('ELM327 项目的重复请求须视为新指令');
     for (const [direction, end] of [['request', '0D'], ['response', '3E']]) {
@@ -41,7 +43,7 @@ export function compileProject(config = {}) {
       if (last.type !== 'literal' || !hexEqual(last.hex, end)) throw new Error('ELM327 请求需要以 0D 结束，响应需要以 3E 结束');
     }
   }
-  return { project, codec, protocol: codec.profile, scenario, ecu };
+  return { project, codec, protocol: codec.profile, scenario, ecu, thinkcar };
 }
 
 function hexEqual(value, expected) {
@@ -50,15 +52,20 @@ function hexEqual(value, expected) {
 
 export function createProjectMatcher(compiled) {
   const matcher = compiled.createSession(compiled.scenario);
-  if (!compiled.ecu) return matcher;
-  const ecu = createEcuSession(compiled.ecu);
+  if (!compiled.ecu && !compiled.thinkcar) return matcher;
+  const ecu = compiled.ecu && createEcuSession(compiled.ecu);
+  const thinkcar = compiled.thinkcar && createThinkcarSession(compiled.thinkcar);
   return {
     get step() { return matcher.step; },
     get state() { return matcher.state; },
     handle(body, prepare = () => {}) {
-      const rule = matcher.handle(body, prepare);
-      if (!rule.error) return rule;
-      const reply = ecu.prepare(body);
+      let reply = thinkcar?.prepare(body);
+      let rule;
+      if (!reply) {
+        rule = matcher.handle(body, prepare);
+        if (!rule.error) return rule;
+        reply = ecu?.prepare(body);
+      }
       if (!reply) return rule;
       const result = { name: reply.name, values: reply.values.map((bytes) => bytes.toString('base64')),
         state: matcher.state, step: matcher.step, delayMs: 0 };
@@ -140,7 +147,12 @@ export function createProjectSession({ compiled, emit, activity }) {
         responses = matched.values.map((value) => codec.encode('response', Buffer.from(value, 'base64'), { request: packet.fields, counters: nextCounters }));
         checkQueue(responses);
       });
-      if (result.error) { activity('mock.miss', { fallback: result.error, expected: result.expected, state: result.state, step: result.step }); return; }
+      if (result.error) {
+        activity('mock.miss', { fallback: result.error, expected: result.expected, state: result.state, step: result.step,
+          request: { header: packet.header.subarray(0, 4).toString('hex'), prefix: packet.body.subarray(0, 3).toString('hex'),
+            length: packet.body.length, sequence: packet.fields.sequence } });
+        return;
+      }
       Object.assign(counters, nextCounters);
       lastRequest = Buffer.from(packet.wire);
       lastFields = packet.fields;

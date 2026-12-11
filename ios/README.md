@@ -57,6 +57,8 @@ Thinkcar 子规格由 Debug App 自动加载，接管 `NTBluetoothManager` 的�
 
 在桌面端导入 [Thinkcar 虚拟接头示例](../electron/project-thinkcar-example.json)，选择与诊断产品相符的 Tcar 或 WeiXin 分组，启用 Mock 并启动「项目指令体模拟」。将外设名称和 `21 03` 应答里的序列号设成 App 选择的接头序列号。示例中的固件版本、随机数和 CAN 应答是固定测试数据。需要跑指定车型时，按实际会话补齐 Req/Ans。
 
+联调 Audi V29.00 时，在一级分组的「项目与协议设置」启用「Thinkcar 接头模拟」，可动态处理 License、诊断文件、功能随机数和 DLicense，详见 [桌面端配置](../electron/README.md)。如果 App 已收到 `61 18 02 00`，却在发送 `21 17` 前因 `__strcat_chk` 退出，应修复宿主 `PadIIRsa2.m` 的 255 字节路径数组：模拟器沙盒路径加上车型文件名可能超限，需要有边界检查的路径拼接。这一步发生在宿主读取文件时，桌面回包无法修复。
+
 ## 手动接入其他宿主
 
 SDK 支持 iOS 13+。[Demo Podfile](demo/Podfile) 使用 `use_frameworks!`，仅在 Debug 链接桥接库。宿主项目使用相对于自身 Podfile 的 `ios/sdk/` 路径：

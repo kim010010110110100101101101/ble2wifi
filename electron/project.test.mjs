@@ -7,6 +7,7 @@ import { WebSocket } from 'ws';
 import { createBridge } from './bridge.mjs';
 import { createHistory } from './history.mjs';
 import { compileDesktopMock, exportMock, importMock } from './mock-text.mjs';
+import { transformThinkcarBlocks } from '../simulator/thinkcar-aes.mjs';
 
 const fixture = JSON.parse(readFileSync(new URL('./project-vci-example.json', import.meta.url), 'utf8'));
 const ecuFixture = JSON.parse(readFileSync(new URL('./project-ecu-vci-example.json', import.meta.url), 'utf8'));
@@ -141,6 +142,27 @@ test('DPU reset and CAN_Double tooling use the same 55 AA connection', async (co
   assert.equal(hits.length, exchanges.length);
 });
 
+test('an unmatched VCI license request reports its sequence and reassembled length', async (context) => {
+  const source = readFileSync(new URL('./project-dpu-can-example.json', import.meta.url), 'utf8');
+  const config = JSON.parse(importMock('json', source).source);
+  const client = await connection(context, config);
+  await client.open('link');
+  const request = Buffer.alloc(526, 0x7a);
+  request.set([0x21, 0x18, 0x02]);
+  await client.send(vciFrame(request, 5));
+  await client.send(vciFrame(Buffer.from('2505', 'hex'), 6));
+  await client.receive(vciFrame(Buffer.from('650500', 'hex'), 6, true));
+
+  const message = 'License 校验 21 18 02 · 序号 05 · 526 B · 无校验应答';
+  const { traffic } = client.bridge.snapshot();
+  assert.equal(traffic.find(({ action }) => action === 'mock.miss').summary, message);
+  const [run] = client.bridge.history.list();
+  const miss = client.bridge.history.detail(run.id).frames.find(({ action }) => action === 'mock.miss');
+  const details = JSON.parse(miss.json);
+  assert.equal(details.fallback, message);
+  assert.deepEqual(details.request, { header: '55aaf0f8', prefix: '211802', length: 526, sequence: 5 });
+});
+
 test('Thinkcar sample profiles expose their own GATT layout and return connector identity', async (context) => {
   const source = readFileSync(new URL('./project-thinkcar-example.json', import.meta.url), 'utf8');
   const config = JSON.parse(importMock('json', source).source);
@@ -166,6 +188,99 @@ test('Thinkcar sample profiles expose their own GATT layout and return connector
       await client.receive(vciFrame(response, sequence, true));
     }
   }
+});
+
+test('Thinkcar completes dynamic startup, long DLicense and vehicle commands over the normal WS connection', async (context) => {
+  const config = JSON.parse(readFileSync(new URL('./project-thinkcar-example.json', import.meta.url), 'utf8'));
+  config.project = { ...config.project, thinkcarMode: 'diag2', thinkcarLicenseScenario: 'pass' };
+  const client = await connection(context, config, '0');
+  await client.open('link');
+  const exchange = async (request, expected, sequence) => {
+    await client.send(vciFrame(request, sequence));
+    await client.receive(vciFrame(expected, sequence, true));
+  };
+  const license = Buffer.alloc(526, 0x23);
+  license.set([0x21, 0x18, 2, 2]);
+  await client.send(vciFrame(license, 1));
+  const licenseResponse = Buffer.from((await client.event()).value, 'base64');
+  assert.equal(licenseResponse.length, 17);
+  assert.equal(licenseResponse.subarray(7, 11).toString('hex'), '61180200');
+  assert.equal(licenseResponse[6], 1);
+
+  const file = Buffer.alloc(181, 0x45);
+  file.set([0x21, 0x17, 0, 92]);
+  file.writeUInt16BE(83, 96);
+  await exchange(file, Buffer.from('611700', 'hex'), 2);
+  const nonce = Buffer.from('020004070a090e08', 'hex');
+  await client.send(vciFrame(Buffer.concat([Buffer.from('270160280108', 'hex'), nonce]), 3));
+  const seedPacket = Buffer.from((await client.event()).value, 'base64');
+  assert.equal(seedPacket.subarray(7, 10).toString('hex'), '670100');
+  const seed = Buffer.alloc(16);
+  seedPacket.copy(seed, 0, 10, 18);
+  const key = Buffer.alloc(16);
+  for (let i = 0; i < 4; i++) key[i] = seed[nonce[i]];
+  nonce.copy(key, 4, 4);
+  const plaintext = Buffer.alloc(16);
+  plaintext.write('AUDI+1+V29.00');
+  const proof = Buffer.concat([Buffer.from('270160280012', 'hex'), transformThinkcarBlocks(plaintext, key), Buffer.from('d29e', 'hex')]);
+  const replyKey = [...Buffer.from('292cbb75cf5fc6a5145187c1', 'hex')];
+  for (let i = 0; i < 4; i++) replyKey.splice(nonce[i + 4], 0, seed[nonce[i]]);
+  await exchange(proof, Buffer.concat([Buffer.from('670100', 'hex'), transformThinkcarBlocks(plaintext, Buffer.from(replyKey))]), 4);
+  const dlicense = Buffer.alloc(3172, 0x66);
+  dlicense.set([0x27, 1, 0x60, 0x28, 2, 0x5e, 0x0c, 0x5c]);
+  await exchange(dlicense, Buffer.from('6701ff00', 'hex'), 5);
+  await exchange(Buffer.from('084860021a980000000000', 'hex'), Buffer.from('08c860075a98001213024e', 'hex'), 6);
+  assert.ok(!client.bridge.snapshot().traffic.some(({ action }) => action === 'mock.miss'));
+});
+
+test('Thinkcar answers recorded adapter type retries and communication setup with the current sequence and checksum', async (context) => {
+  const config = JSON.parse(readFileSync(new URL('./project-thinkcar-example.json', import.meta.url), 'utf8'));
+  config.project = { ...config.project, thinkcarMode: 'diag2' };
+  config.groups[0].rules = [];
+  const client = await connection(context, config, '0');
+  await client.open('link');
+  const exchanges = [
+    ['55aaf0f800050c2701602760', '55aaf8f000050c6701000a6d'],
+    ['55aaf0f800050d2701602761', '55aaf8f000050d6701000a6c'],
+    ['55aaf0f800050e2701602762', '55aaf8f000050e6701000a6f'],
+    ['55aaf0f8000c0727016001ffff0a0900ff01b9', '55aaf8f00005076701ff0093'],
+    ['55aaf0f8001a0827016001ffff0a0900ff0160020000e100006003001e01001946', '55aaf8f00005086701ff009c'],
+    ['55aaf0f800120f27016105ff010755aa036005ff990003fcae', '55aaf8f0000b0f670100010555aa01000191'],
+    ['55aaf0f800121027016105ff010755aa036005ff990003fcb1', '55aaf8f0000b10670100010555aa0100018e'],
+    ['55aaf0f800121127016105ff010755aa036005ff990003fcb0', '55aaf8f0000b11670100010555aa0100018f'],
+  ];
+  for (const [request, response] of exchanges) {
+    await client.send(Buffer.from(request, 'hex'));
+    await client.receive(Buffer.from(response, 'hex'));
+  }
+  const { traffic } = client.bridge.snapshot();
+  assert.equal(traffic.filter(({ action }) => action === 'mock.hit').length, exchanges.length);
+  assert.ok(!traffic.some(({ action }) => action === 'mock.miss'));
+});
+
+test('request wildcards work over WS while preserving address, service and payload length checks', async (context) => {
+  const config = JSON.parse(readFileSync(new URL('./project-thinkcar-example.json', import.meta.url), 'utf8'));
+  config.groups[0].rules = [
+    { name: 'VIN with padding', request: '08 FC 00 03 22 F1 90 ?? ?? ?? ??', responses: ['62 F1 90 00'] },
+    { name: 'variable data', request: '2E F1 90 **', responses: ['6E F1 90'] },
+  ];
+  const client = await connection(context, config, '0');
+  await client.open('link');
+  for (const [request, expected, sequence] of [
+    ['08fc000322f19000000000', '62f19000', 1],
+    ['08fc000322f190aabbccdd', '62f19000', 255],
+    ['2ef190', '6ef190', 0],
+    ['2ef190aabbccdd', '6ef190', 2],
+  ]) {
+    await client.send(vciFrame(Buffer.from(request, 'hex'), sequence));
+    await client.receive(vciFrame(Buffer.from(expected, 'hex'), sequence, true));
+  }
+  for (const changed of ['08fc010322f19000000000', '08fc000322f19100000000', '08fc000322f190000000']) {
+    await client.send(vciFrame(Buffer.from(changed, 'hex'), 3));
+  }
+  await client.send(vciFrame(Buffer.from('2ef190', 'hex'), 4));
+  await client.receive(vciFrame(Buffer.from('6ef190', 'hex'), 4, true));
+  assert.equal(client.bridge.snapshot().traffic.filter(({ action }) => action === 'mock.miss').length, 3);
 });
 
 test('sequence, retries, bad checksums, multiple links and reconnect keep independent state', async (context) => {

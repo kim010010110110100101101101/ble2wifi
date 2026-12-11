@@ -40,6 +40,37 @@ test('legacy import retains the whole document and only replays unambiguous stat
   assert.throws(() => importMock('text', '[COMMAND]\nAns: 22'), /第 2 行/);
 });
 
+test('request patterns survive TXT and JSON export and preserve fixed CAN address and service bytes', () => {
+  const input = '[COMMAND]\nGroup: "CAN"\nMatch: HEX\nResponse: HEX\nName: "VIN"\nReq: 08 FC 00 03 22 F1 90 ?? ?? ?? ??\nAns: 62 F1 90 01\nName: "variable"\nReq: 21 18 02 02 **\nAns: 61 18 02 00';
+  const { source } = importMock('text', input);
+  for (const format of ['json', 'text']) {
+    const restored = importMock(format, exportMock(format, source));
+    const compiled = compileDesktopMock(restored.source);
+    assert.equal(compiled.match(Buffer.from('08fc000322f190aabbccdd', 'hex')).name, 'VIN');
+    assert.equal(compiled.match(Buffer.from('08fc010322f190aabbccdd', 'hex')), null);
+    assert.equal(compiled.match(Buffer.from('21180202' + '55'.repeat(12), 'hex')).name, 'variable');
+  }
+  assert.throws(() => importMock('text', input.replace('62 F1 90 01', '62 F1 90 ??')), /Hex/);
+});
+
+test('tooling patterns work in legacy and strict files and keep explicit sequence transitions', () => {
+  const text = '[BASIC SETTING]\n[COMMAND]\nReq: 22 F1 90 ??\nAns: 62 F1 90 00\nReq: 2E F1 90 **\nAns: 6E F1 90';
+  const name = 'nested-folder/'.repeat(6) + 'masked.txt';
+  for (const version of [undefined, 2]) {
+    const config = { version, groups: [{ name: 'Tools', matchType: 'hex', responseTypes: ['hex'], rules: [],
+      activeFile: name, files: [{ name, text }] }] };
+    const compiled = compileDesktopMock(JSON.stringify(config));
+    assert.ok(compiled.match(Buffer.from('22f190ff', 'hex')));
+    assert.ok(compiled.match(Buffer.from('2ef190abcd', 'hex')));
+    assert.equal(compiled.match(Buffer.from('22f191ff', 'hex')), null);
+    config.scenario = { mode: 'sequence' };
+    const session = compileDesktopMock(JSON.stringify(config)).createSession();
+    assert.match(session.handle(Buffer.from('2ef19000', 'hex')).error, /步骤/);
+    assert.equal(session.handle(Buffer.from('22f190aa', 'hex')).step, 0);
+    assert.equal(session.handle(Buffer.from('2ef190', 'hex')).step, 1);
+  }
+});
+
 test('grouped TXT and JSON retain named and empty groups and ordered mixed-encoding responses', () => {
   const groups = [
     { name: '分组: "状态"', matchType: 'json', responseTypes: ['text', 'hex'], rules: [
