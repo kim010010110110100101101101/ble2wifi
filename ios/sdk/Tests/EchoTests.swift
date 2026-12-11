@@ -1,12 +1,32 @@
 import Foundation
 import XCTest
-import BLE2WiFi
+@testable import BLE2WiFi
 
 final class EchoTests: XCTestCase {
     func testEndpointValidation() throws {
         XCTAssertThrowsError(try BLE2WiFiConfiguration.configure(url: URL(string: "ws://127.0.0.1:8765/ble")!))
         XCTAssertThrowsError(try BLE2WiFiConfiguration.configure(url: URL(string: "wss://user@example.test/ble")!))
         XCTAssertNoThrow(try BLE2WiFiConfiguration.configure(url: URL(string: "wss://example.test/ble")!))
+    }
+
+    func testEndpointNormalization() throws {
+        try BLE2WiFiConfiguration.configure(endpoint: "  http://192.168.1.20:8765  ", bearerToken: "token",
+                                            allowInsecure: true)
+        let request = try XCTUnwrap(BLE2WiFiConfiguration.currentRequest())
+        XCTAssertEqual(request.url?.absoluteString, "ws://192.168.1.20:8765/ble")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer token")
+
+        try BLE2WiFiConfiguration.configure(url: URL(string: "wss://example.test/ble/")!)
+        XCTAssertEqual(BLE2WiFiConfiguration.currentRequest()?.url?.absoluteString, "wss://example.test/ble")
+    }
+
+    func testEndpointRequiresInsecureOptInForPlainLAN() {
+        // A bare host:port is accepted as ws:// but still needs allowInsecure.
+        XCTAssertThrowsError(try BLE2WiFiConfiguration.configure(endpoint: "192.168.1.20:8765/ble"))
+        XCTAssertThrowsError(try BLE2WiFiConfiguration.configure(endpoint: "ws://192.168.1.20:8765/ble"))
+        XCTAssertThrowsError(try BLE2WiFiConfiguration.configure(endpoint: "   ", allowInsecure: true))
+        XCTAssertThrowsError(try BLE2WiFiConfiguration.configure(endpoint: "ws://user@192.168.1.20:8765/ble",
+                                                                 allowInsecure: true))
     }
 
     func testEchoFlow() throws {

@@ -409,12 +409,23 @@ static CBCentralManager *CreateMockCentral(id delegate, dispatch_queue_t queue) 
     const char *endpoint = getenv("BLE2WIFI_URL");
     const char *token = getenv("BLE2WIFI_TOKEN");
     const char *insecure = getenv("BLE2WIFI_ALLOW_INSECURE");
-    NSURL *url = [NSURL URLWithString:endpoint ? @(endpoint) : @"ws://127.0.0.1:8765/ble"];
+    NSString *address = endpoint ? @(endpoint) : @"ws://127.0.0.1:8765/ble";
+    if (![address containsString:@"://"]) address = [@"ws://" stringByAppendingString:address];
+    NSURL *url = [NSURL URLWithString:address];
     BOOL local = [@[@"127.0.0.1", @"localhost", @"::1", @"[::1]"] containsObject:url.host.lowercaseString ?: @""];
+    BOOL allowInsecure = local || (insecure && strcmp(insecure, "1") == 0);
     NSError *error = nil;
     if (!url || ![BLE2WiFiBridge configureWithURL:url bearerToken:token ? @(token) : nil
-        allowInsecure:local || (insecure && strcmp(insecure, "1") == 0) error:&error]) {
-        NSLog(@"[BLE2WiFi] Invalid mock endpoint: %@", error.localizedDescription ?: @"invalid URL");
+        allowInsecure:allowInsecure error:&error]) {
+        NSString *scheme = url.scheme.lowercaseString ?: @"";
+        if (!url) {
+            NSLog(@"[BLE2WiFi] Invalid mock endpoint '%@': include the scheme, e.g. ws://192.168.1.20:8765/ble", address);
+        } else if (!allowInsecure && ([scheme isEqualToString:@"ws"] || [scheme isEqualToString:@"http"])) {
+            NSLog(@"[BLE2WiFi] %@ is a plain LAN endpoint; set BLE2WIFI_ALLOW_INSECURE=1 (or use wss://). %@",
+                  address, error.localizedDescription ?: @"");
+        } else {
+            NSLog(@"[BLE2WiFi] Invalid mock endpoint %@: %@", address, error.localizedDescription ?: @"invalid URL");
+        }
     }
 
     Class central = CBCentralManager.class;

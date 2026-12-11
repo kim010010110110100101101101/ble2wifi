@@ -36,6 +36,33 @@ xcrun simctl spawn booted log show --last 1m --predicate 'eventMessage CONTAINS 
 
 自定义自动联调地址、Token、写入值和期望值分别使用 `SIMCTL_CHILD_BLE2WIFI_DEMO_URL`、`SIMCTL_CHILD_BLE2WIFI_DEMO_TOKEN`、`SIMCTL_CHILD_BLE2WIFI_DEMO_PAYLOAD` 和 `SIMCTL_CHILD_BLE2WIFI_DEMO_EXPECTED`。要验证失败路径，可指定未监听的端口（如 `ws://127.0.0.1:1/ble`），然后查看日志中的 `FAIL`。
 
+## 真机与局域网联调
+
+模拟器使用 `ws://127.0.0.1:8765/ble`，不受系统局域网策略影响；**真机通过局域网连接电脑时，宿主 App 必须额外配置 Info.plist**，否则会被系统直接拒绝，表现为“一直配不上网”。
+
+1. 手机与 Mac 连同一个 Wi‑Fi，不要使用访客网络或开启了客户端隔离的 AP；Mac 防火墙需允许入站连接（系统设置 → 网络 → 防火墙），测试时可临时关闭防火墙排除干扰。VPN、代理或“私有 Wi‑Fi 地址”导致网段不一致时同样连不通。
+2. 在 Electron 选择 Mac 的**局域网网卡**启动监听，把显示的 `ws://<Mac IP>:8765/ble` 和本次 Bearer Token 填入 Demo 或宿主。每次启动监听 Token 都会变化。地址省略 `ws://` 或 `/ble` 也可以，SDK 会补全；局域网明文需要 `allowInsecure: true`。
+3. iOS 14+ 首次访问局域网会弹出“本地网络”权限，必须允许。误点拒绝后到 设置 → 隐私与安全性 → 本地网络 重新打开。SDK 已启用 `waitsForConnectivity`，权限弹窗期间连接会等待用户选择而不是立即失败。
+4. 自 iOS 17 起 ATS 默认拒绝连接裸 IP，仅配置 `NSAllowsLocalNetworking` 不够：必须把 LAN 地址或私网 CIDR 加入 `NSExceptionDomains` 并允许不安全 HTTP 加载，否则 `ws://` 会报 `-1022`。CocoaPods 无法替宿主添加这些键，接入方需把以下内容合并进宿主 App 的 Info.plist（Demo 的 [Info.plist](demo/Info.plist) 已包含）：
+
+```xml
+<key>NSLocalNetworkUsageDescription</key>
+<string>Connect to the BLE2WiFi desktop simulator on the local network.</string>
+<key>NSAppTransportSecurity</key>
+<dict>
+    <key>NSAllowsLocalNetworking</key><true/>
+    <key>NSExceptionDomains</key>
+    <dict>
+        <key>10.0.0.0/8</key><dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>
+        <key>169.254.0.0/16</key><dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>
+        <key>172.16.0.0/12</key><dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>
+        <key>192.168.0.0/16</key><dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>
+    </dict>
+</dict>
+```
+
+使用受信证书的 `wss://` 且证书包含该地址时不需要上述例外，发布版本应优先使用 `wss://`。Debug 构建会在控制台提示缺失的 `NSLocalNetworkUsageDescription` 或 ATS 例外，连接失败时也会给出对应原因：`-1022` 为 ATS 拦截、`-1009` 为本地网络权限或不可达、HTTP 401 为 Token 不匹配、HTTP 404 为路径不是 `/ble`。Token 不提供加密，仅在隔离的调试网络使用。
+
 ## Thinkcar 诊断 App 自动接入
 
 宿主启用了 `use_frameworks!` 时，在 App target 内加入一条 Pod 声明并执行 `pod install`。路径按宿主 Podfile 的位置填写。

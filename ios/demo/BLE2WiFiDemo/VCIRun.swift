@@ -79,8 +79,7 @@ final class VCIRun: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
 
     func start(endpoint: String, bearerToken: String?) {
         #if BLE2WIFI
-        guard let url = URL(string: endpoint) else { fail("Invalid WebSocket URL"); return }
-        do { try BLE2WiFiConfiguration.configure(url: url, bearerToken: bearerToken, allowInsecure: true) }
+        do { try BLE2WiFiConfiguration.configure(endpoint: endpoint, bearerToken: bearerToken, allowInsecure: true) }
         catch { finish(.failure(error)); return }
         #endif
         let timeout = DispatchWorkItem { [weak self] in self?.fail("Test timed out") }

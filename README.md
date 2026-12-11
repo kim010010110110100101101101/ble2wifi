@@ -46,4 +46,4 @@ npm start
 - `electron/` 和 `simulator/` 分别执行 `npm test`，验证桌面管理和 WS 协议。
 - `electron/` 执行 `npm run test:ui` 验证界面流程；macOS 在 `simulator/` 执行 `npm run test:ios` 验证 Swift SDK。需求覆盖与未完成的实际项目验收见[测试与验收](protocol/ACCEPTANCE.md)。
 
-两端 SDK 默认要求 `wss://`。桌面调试服务使用明文 `ws://`，默认仅监听本机。LAN 模式的 Token 不提供加密，只在隔离的调试网络使用，不要暴露到公网。SDK 模拟的是 BLE Central / GATT Client，不覆盖原生射频、配对、后台扫描或预编译 SDK 内部调用。
+真机通过局域网使用明文 `ws://` 时，iOS 宿主需在 Info.plist 配置本地网络权限与 ATS 私网例外，见 [iOS 真机联调](ios/README.md#真机与局域网联调)。两端 SDK 默认要求 `wss://`。桌面调试服务使用明文 `ws://`，默认仅监听本机。LAN 模式的 Token 不提供加密，只在隔离的调试网络使用，不要暴露到公网。SDK 模拟的是 BLE Central / GATT Client，不覆盖原生射频、配对、后台扫描或预编译 SDK 内部调用。

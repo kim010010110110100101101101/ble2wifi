@@ -19,7 +19,7 @@ npm start
 | 运行位置 | 原生 Demo 的连接方式 |
 | --- | --- |
 | macOS 上的 iOS 模拟器 | 使用 `ws://127.0.0.1:8765/ble`，Token 留空。Swift 和 Objective-C 都使用 Debug Scheme。 |
-| 局域网中的 iPhone | 在 Electron 选择 Mac 的局域网网卡后启动监听，使用 Electron 显示的 WebSocket 地址和本次监听的 Bearer Token。 |
+| 局域网中的 iPhone | 在 Electron 选择 Mac 的局域网网卡后启动监听，使用 Electron 显示的 WebSocket 地址和本次监听的 Bearer Token。宿主 Info.plist 需配置本地网络权限和 ATS 私网例外，见 [iOS 真机联调](../ios/README.md#真机与局域网联调)。 |
 | Android 模拟器或 USB 调试真机 | 执行 `adb reverse tcp:8765 tcp:8765`，使用 `ws://127.0.0.1:8765/ble`，Token 留空。 |
 
 在 iOS Demo 的 **自动测试** 页填写请求与期望响应，再点击 **Run VCI test**。测试步骤见 [iOS Demo 联调说明](../ios/demo/README.md)。

@@ -2,6 +2,8 @@
 
 在 Xcode 打开 `BLE2WiFiDemo.xcworkspace`，选择 `BLE2WiFiDemo` 或 `BLE2WiFiObjCDemo`。Debug 通过 WebSocket 连接 Electron。Release 在真机上使用系统 CoreBluetooth。
 
+真机联调时手机与 Mac 需在同一网段，Demo 已包含本地网络权限与 ATS 私网例外；宿主 App 接入时需自行合并同样的 Info.plist 配置，步骤与常见失败原因见 [iOS 真机与局域网联调](../README.md#真机与局域网联调)。
+
 日常联调使用同一个 **设备 → 收发 → 日志** 入口。Electron 的 **Mock 管理** 提供已启用并保存的 Req / Ans 和 ECU 配置。监听选择 **项目指令体模拟** 时，会先按项目协议验帧，再按指令体匹配规则或交给已配置的 ECU。App 发送完整帧，收到的通知来自当前项目。
 
 ## 手动联调

@@ -32,12 +32,10 @@ final class SwiftBLESession: NSObject, DemoBLESession, CBCentralManagerDelegate,
         guard !linked, !connecting, !scanning else { return }
         resetSession()
         #if BLE2WIFI
-        guard let url = URL(string: endpoint.trimmingCharacters(in: .whitespacesAndNewlines)) else {
-            update("WebSocket 地址无效"); return
-        }
         do {
             let bearer = token?.trimmingCharacters(in: .whitespacesAndNewlines)
-            try BLE2WiFiConfiguration.configure(url: url, bearerToken: bearer?.isEmpty == false ? bearer : nil, allowInsecure: true)
+            try BLE2WiFiConfiguration.configure(endpoint: endpoint, bearerToken: bearer?.isEmpty == false ? bearer : nil,
+                                                allowInsecure: true)
         } catch {
             update(error.localizedDescription); return
         }

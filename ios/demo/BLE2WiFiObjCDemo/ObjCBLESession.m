@@ -47,10 +47,10 @@
     [self resetSession];
 #if BLE2WIFI
     NSCharacterSet *whitespace = NSCharacterSet.whitespaceAndNewlineCharacterSet;
-    NSURL *url = [NSURL URLWithString:[endpoint stringByTrimmingCharactersInSet:whitespace]];
     NSString *bearer = [token stringByTrimmingCharactersInSet:whitespace];
     NSError *error = nil;
-    if (!url || ![BLE2WiFiBridge configureWithURL:url bearerToken:bearer.length ? bearer : nil allowInsecure:YES error:&error]) {
+    if (![BLE2WiFiBridge configureWithEndpoint:endpoint bearerToken:bearer.length ? bearer : nil
+        allowInsecure:YES error:&error]) {
         [self update:error.localizedDescription ?: @"WebSocket 地址无效"];
         return;
     }

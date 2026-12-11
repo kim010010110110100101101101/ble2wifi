@@ -36,10 +36,8 @@
 
 - (void)startWithEndpoint:(NSString *)endpoint bearerToken:(NSString *)bearerToken {
 #if BLE2WIFI
-    NSURL *url = [NSURL URLWithString:endpoint];
-    if (!url) { [self fail:@"Invalid WebSocket URL"]; return; }
     NSError *error = nil;
-    if (![BLE2WiFiBridge configureWithURL:url bearerToken:bearerToken allowInsecure:YES error:&error]) {
+    if (![BLE2WiFiBridge configureWithEndpoint:endpoint bearerToken:bearerToken allowInsecure:YES error:&error]) {
         [self fail:error.localizedDescription ?: @"WebSocket configuration failed"];
         return;
     }

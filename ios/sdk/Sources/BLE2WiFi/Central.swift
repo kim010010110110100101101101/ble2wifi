@@ -53,6 +53,10 @@ public final class CBCentralManager: NSObject {
     private var socket: BridgeSocket?
     private let reconnects: Bool
     private var reconnectDelay: TimeInterval = 0.5
+    #if DEBUG
+    private let traceID = String(UUID().uuidString.prefix(8))
+    private var connectionAttempt = 0
+    #endif
     private var scanID: String?
     private var allowDuplicates = false
     private var seen: Set<UUID> = []
@@ -74,6 +78,10 @@ public final class CBCentralManager: NSObject {
     }
 
     private func open() {
+        #if DEBUG
+        connectionAttempt += 1
+        NSLog("[BLE2WiFi][CENTRAL %@] connection attempt=%ld", traceID, connectionAttempt)
+        #endif
         guard let request = BLE2WiFiConfiguration.currentRequest() else {
             #if DEBUG
             NSLog("[BLE2WiFi] WS not configured")
@@ -167,17 +175,20 @@ public final class CBCentralManager: NSObject {
     private func transportClosed(_ error: Error) {
         #if DEBUG
         let failure = error as NSError
-        NSLog("[BLE2WiFi] WebSocket closed (%@ %ld)", failure.domain, failure.code)
+        NSLog("[BLE2WiFi] WebSocket closed: %@ (%@ %ld)", error.localizedDescription, failure.domain, failure.code)
         #endif
         socket = nil
         scanID = nil
         changeState(.poweredOff)
         for id in Array(links.keys) { end(id, error: error) }
-        if reconnects {
-            let delay = reconnectDelay
-            reconnectDelay = min(delay * 2, 8)
-            queue.asyncAfter(deadline: .now() + delay) { [weak self] in self?.open() }
-        }
+        // ATS, token and path failures cannot be fixed by reconnecting.
+        guard reconnects, (error as? BLE2WiFiError)?.recoverable ?? true else { return }
+        let delay = reconnectDelay
+        reconnectDelay = min(delay * 2, 8)
+        #if DEBUG
+        NSLog("[BLE2WiFi][CENTRAL %@] reconnect in %.1fs after attempt=%ld", traceID, delay, connectionAttempt)
+        #endif
+        queue.asyncAfter(deadline: .now() + delay) { [weak self] in self?.open() }
     }
 
     @objc(synchronizeCallbacks:)

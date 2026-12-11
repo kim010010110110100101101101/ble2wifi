@@ -11,7 +11,19 @@
     <key>CFBundleShortVersionString</key><string>0.1.0</string>
     <key>CFBundleVersion</key><string>1</string>
     <key>NSAppTransportSecurity</key>
-    <dict><key>NSAllowsLocalNetworking</key><true/></dict>
+    <dict>
+        <key>NSAllowsLocalNetworking</key><true/>
+        <!-- iOS 17+ blocks ws:// to raw IP addresses unless the address or its
+             CIDR range is listed here. Plain ws:// is only used by the Debug
+             bridge; Release falls back to system CoreBluetooth. -->
+        <key>NSExceptionDomains</key>
+        <dict>
+            <key>10.0.0.0/8</key><dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>
+            <key>169.254.0.0/16</key><dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>
+            <key>172.16.0.0/12</key><dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>
+            <key>192.168.0.0/16</key><dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>
+        </dict>
+    </dict>
     <key>NSBluetoothAlwaysUsageDescription</key><string>Connect to the BLE echo peripheral in the native Bluetooth build.</string>
     <key>NSLocalNetworkUsageDescription</key><string>Connect to the BLE WebSocket simulator on your development network.</string>
     <key>UIApplicationSceneManifest</key>
