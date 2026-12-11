@@ -76,56 +76,38 @@ public enum BLE2WiFiConfiguration {
     }
 
     #if DEBUG
-    /// Emits actionable warnings when a real-device LAN connection is certain
-    /// to fail because the host app's Info.plist is not configured for it.
+    /// Emits an actionable warning when a real-device LAN connection cannot
+    /// work because the host app is missing the Local Network permission
+    /// description. iOS 14+ silently blocks local network access for apps that
+    /// do not declare it, so the system cannot even show the permission alert.
+    ///
+    /// Note: plain ws:// WebSocket connections are not blocked by App Transport
+    /// Security on current iOS versions (verified on the iOS simulator), so no
+    /// ATS exception is required for the BLE bridge itself.
     private static func warnAboutLocalNetworkSetup(_ url: URL) {
-        guard url.scheme?.lowercased() == "ws", let host = url.host, isLocalHost(host) else { return }
-        var messages: [String] = []
-        if let address = ipv4Address(host), #available(iOS 17.0, macOS 14.0, *),
-           !hasInsecureLoadException(for: host) {
-            let range = suggestedRange(for: address)
-            messages.append("App Transport Security blocks ws:// to the LAN address \(host) on iOS 17 and later. " +
-                "Add NSExceptionDomains[\"\(host)\"] (or the private range \(range)) with " +
-                "NSExceptionAllowsInsecureHTTPLoads=true to the host app Info.plist, or use wss://. See ios/README.md.")
-        }
-        if Bundle.main.object(forInfoDictionaryKey: "NSLocalNetworkUsageDescription") == nil {
-            messages.append("NSLocalNetworkUsageDescription is missing from the host app Info.plist, so iOS 14 and later " +
-                "cannot show the Local Network permission prompt and will block local network access.")
-        }
-        guard !messages.isEmpty else { return }
+        guard let host = url.host, isLocalNetworkHost(host) else { return }
+        guard Bundle.main.object(forInfoDictionaryKey: "NSLocalNetworkUsageDescription") == nil else { return }
         lock.lock()
         let firstWarning = warnedHosts.insert(host.lowercased()).inserted
         lock.unlock()
         guard firstWarning else { return }
-        for message in messages { NSLog("[BLE2WiFi] %@", message) }
+        NSLog("[BLE2WiFi] NSLocalNetworkUsageDescription is missing from the host app Info.plist. " +
+              "iOS 14 and later silently block connections to local addresses such as %@ without it; " +
+              "add the key with a short explanation, then allow Local Network access on first use. " +
+              "See ios/README.md.", host)
     }
 
-    private static func isLocalHost(_ host: String) -> Bool {
+    private static func isLocalNetworkHost(_ host: String) -> Bool {
         let lower = host.lowercased()
-        if lower == "localhost" || lower.hasSuffix(".local") { return true }
+        if lower == "localhost" || lower == "::1" || lower == "[::1]" { return false } // Loopback.
+        if lower.hasSuffix(".local") { return true }
         if let address = ipv4Address(lower) {
-            return address >> 24 == 127 || address >> 24 == 10 || address >> 20 == 0xAC1 ||
+            if address >> 24 == 127 { return false } // Loopback does not need Local Network permission.
+            return address >> 24 == 10 || address >> 20 == 0xAC1 ||
                 address >> 16 == 0xC0A8 || address >> 16 == 0xA9FE
         }
+        // IPv6 literals (link-local or unique-local) also count as local network.
         return lower.contains(":")
-    }
-
-    private static func hasInsecureLoadException(for host: String) -> Bool {
-        guard let settings = Bundle.main.object(forInfoDictionaryKey: "NSAppTransportSecurity") as? [String: Any] else {
-            return false
-        }
-        if settings["NSAllowsArbitraryLoads"] as? Bool == true { return true }
-        guard let domains = settings["NSExceptionDomains"] as? [String: Any] else { return false }
-        let address = ipv4Address(host)
-        for (domain, value) in domains {
-            let options = value as? [String: Any] ?? [:]
-            let allowsInsecure = options["NSExceptionAllowsInsecureHTTPLoads"] as? Bool == true ||
-                options["NSExceptionAllowsArbitraryLoads"] as? Bool == true
-            guard allowsInsecure else { continue }
-            if domain.caseInsensitiveCompare(host) == .orderedSame { return true }
-            if let address = address, let range = maskedRange(domain), address & range.mask == range.base { return true }
-        }
-        return false
     }
 
     private static func ipv4Address(_ host: String) -> UInt32? {
@@ -137,29 +119,6 @@ public enum BLE2WiFiConfiguration {
             value = value << 8 | byte
         }
         return value
-    }
-
-    private static func maskedRange(_ text: String) -> (base: UInt32, mask: UInt32)? {
-        let parts = text.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
-        guard parts.count == 2, let address = ipv4Address(String(parts[0])),
-              let bits = UInt32(String(parts[1])), bits <= 32 else { return nil }
-        let mask: UInt32 = bits == 0 ? 0 : 0xFFFF_FFFF << (32 - bits)
-        return (address & mask, mask)
-    }
-
-    private static func suggestedRange(for address: UInt32) -> String {
-        switch address >> 24 {
-        case 10: return "10.0.0.0/8"
-        case 172: return "172.16.0.0/12"
-        case 192: return "192.168.0.0/16"
-        case 169: return "169.254.0.0/16"
-        default: return "\(addressString(address))/32"
-        }
-    }
-
-    private static func addressString(_ address: UInt32) -> String {
-        [(address >> 24) & 0xFF, (address >> 16) & 0xFF, (address >> 8) & 0xFF, address & 0xFF]
-            .map(String.init).joined(separator: ".")
     }
     #endif
 }
@@ -472,9 +431,10 @@ final class BridgeSocket {
         let code = URLError.Code(rawValue: failure.code)
         switch code {
         case .appTransportSecurityRequiresSecureConnection:
-            return BLE2WiFiError("App Transport Security blocked the ws:// connection. On iOS 17 and later, add the " +
-                "LAN address (or its private CIDR range) to NSExceptionDomains with NSExceptionAllowsInsecureHTTPLoads=true " +
-                "in the host Info.plist, or use wss://. (\(endpoint))", recoverable: false)
+            return BLE2WiFiError("App Transport Security blocked the connection to \(endpoint). Plain ws:// " +
+                "WebSocket connections normally are not subject to ATS, so check for another cleartext request; " +
+                "otherwise add NSAllowsLocalNetworking or an NSExceptionDomains entry with " +
+                "NSExceptionAllowsInsecureHTTPLoads=true, or use wss://.", recoverable: false)
         case .notConnectedToInternet:
             return BLE2WiFiError("The device could not reach \(endpoint). Check that the phone and the desktop are on the " +
                 "same Wi-Fi, allow the Local Network permission for this app, and allow incoming connections in the " +

@@ -15,6 +15,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelUuid;
+import android.security.NetworkSecurityPolicy;
 import android.util.Base64;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -54,6 +55,12 @@ public final class BridgeBle {
         Request endpoint = request.build();
         if (!endpoint.url().username().isEmpty() || !endpoint.url().password().isEmpty() || endpoint.url().fragment() != null) {
             throw new IllegalArgumentException("Invalid WebSocket endpoint");
+        }
+        if ("ws".equals(endpoint.url().scheme()) &&
+            !NetworkSecurityPolicy.getInstance().isCleartextTrafficPermitted(endpoint.url().host())) {
+            throw new IllegalArgumentException("Cleartext ws:// is blocked by the host app. Add "
+                + "android:usesCleartextTraffic=\"true\" (or a debug network security config) to the Debug manifest, "
+                + "or use wss://");
         }
         Session old = configured;
         configured = new Session(endpoint);

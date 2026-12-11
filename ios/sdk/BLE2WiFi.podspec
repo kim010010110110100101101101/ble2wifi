@@ -17,6 +17,8 @@ Pod::Spec.new do |spec|
   spec.subspec 'Thinkcar' do |thinkcar|
     thinkcar.dependency 'BLE2WiFi/Core'
     thinkcar.source_files = 'Sources/Thinkcar/*.{m,h}'
-    thinkcar.private_header_files = 'Sources/Thinkcar/*.h'
+    # Hosts call BLE2WiFiInstallThinkcarMock to configure the mock at runtime
+    # (for example with a token fetched after launch), so this header is public.
+    thinkcar.public_header_files = 'Sources/Thinkcar/ThinkcarRuntime.h'
   end
 end

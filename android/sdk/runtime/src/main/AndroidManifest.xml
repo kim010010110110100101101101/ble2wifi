@@ -1,3 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Android 17 (API 37)+ blocks local network access for apps targeting
+         SDK 37+ unless this runtime permission is granted. Declaring it here
+         makes it part of the host manifest; the host must still request it at
+         runtime before connecting to a LAN ws:// endpoint. Older platforms
+         ignore the declaration. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 </manifest>

@@ -397,41 +397,26 @@ static CBCentralManager *CreateMockCentral(id delegate, dispatch_queue_t queue) 
 }
 @end
 
-@interface BLE2WiFiThinkcarLoader : NSObject
-@end
-
-@implementation BLE2WiFiThinkcarLoader
-+ (void)load {
-#if DEBUG
-    const char *mode = getenv("BLE2WIFI_MODE");
-    if (!mode || strcmp(mode, "mock") != 0) return;
-
-    const char *endpoint = getenv("BLE2WIFI_URL");
-    const char *token = getenv("BLE2WIFI_TOKEN");
-    const char *insecure = getenv("BLE2WIFI_ALLOW_INSECURE");
-    NSString *address = endpoint ? @(endpoint) : @"ws://127.0.0.1:8765/ble";
-    if (![address containsString:@"://"]) address = [@"ws://" stringByAppendingString:address];
-    NSURL *url = [NSURL URLWithString:address];
-    BOOL local = [@[@"127.0.0.1", @"localhost", @"::1", @"[::1]"] containsObject:url.host.lowercaseString ?: @""];
-    BOOL allowInsecure = local || (insecure && strcmp(insecure, "1") == 0);
-    NSError *error = nil;
-    if (!url || ![BLE2WiFiBridge configureWithURL:url bearerToken:token ? @(token) : nil
-        allowInsecure:allowInsecure error:&error]) {
-        NSString *scheme = url.scheme.lowercaseString ?: @"";
-        if (!url) {
-            NSLog(@"[BLE2WiFi] Invalid mock endpoint '%@': include the scheme, e.g. ws://192.168.1.20:8765/ble", address);
-        } else if (!allowInsecure && ([scheme isEqualToString:@"ws"] || [scheme isEqualToString:@"http"])) {
-            NSLog(@"[BLE2WiFi] %@ is a plain LAN endpoint; set BLE2WIFI_ALLOW_INSECURE=1 (or use wss://). %@",
-                  address, error.localizedDescription ?: @"");
-        } else {
-            NSLog(@"[BLE2WiFi] Invalid mock endpoint %@: %@", address, error.localizedDescription ?: @"invalid URL");
-        }
+BOOL BLE2WiFiInstallThinkcarMock(NSURL *URL, NSString *bearerToken, BOOL allowInsecure) {
+    if (!URL) {
+        NSLog(@"[BLE2WiFi] Invalid mock endpoint: missing URL");
+        return NO;
     }
-
+    NSError *error = nil;
+    if (![BLE2WiFiBridge configureWithURL:URL bearerToken:bearerToken allowInsecure:allowInsecure error:&error]) {
+        NSLog(@"[BLE2WiFi] Invalid mock endpoint %@: %@", URL.absoluteString,
+              error.localizedDescription ?: @"invalid URL");
+        return NO;
+    }
+    static BOOL installed = NO;
+    if (installed) return YES; // Reconfiguring updates the endpoint and token without re-swizzling.
     Class central = CBCentralManager.class;
     Method shortInit = class_getInstanceMethod(central, @selector(initWithDelegate:queue:));
     Method fullInit = class_getInstanceMethod(central, @selector(initWithDelegate:queue:options:));
-    if (!shortInit || !fullInit) return;
+    if (!shortInit || !fullInit) {
+        NSLog(@"[BLE2WiFi] CBCentralManager initialization methods are unavailable");
+        return NO;
+    }
     if (!BLE2WiFiInstallThinkcarCommunication()) {
         NSLog(@"[BLE2WiFi] Thinkcar Communication is incompatible with this mock adapter");
     }
@@ -439,6 +424,44 @@ static CBCentralManager *CreateMockCentral(id delegate, dispatch_queue_t queue) 
         class_getInstanceMethod(central, @selector(initBLE2WiFiWithDelegate:queue:)));
     method_exchangeImplementations(fullInit,
         class_getInstanceMethod(central, @selector(initBLE2WiFiWithDelegate:queue:options:)));
-#endif
+    installed = YES;
+    return YES;
+}
+
+static NSString *BLE2WiFiSetting(NSString *key) {
+    const char *value = getenv(key.UTF8String);
+    if (value && *value) return @(value);
+    id configured = [NSBundle.mainBundle objectForInfoDictionaryKey:key];
+    return [configured isKindOfClass:NSString.class] && [configured length] ? configured : nil;
+}
+
+@interface BLE2WiFiThinkcarLoader : NSObject
+@end
+
+@implementation BLE2WiFiThinkcarLoader
++ (void)load {
+    // The Thinkcar subspec is linked into Debug builds only; do not gate the
+    // loader on the DEBUG macro so a host with custom build settings still
+    // activates the mock when it is explicitly configured.
+    NSString *mode = BLE2WiFiSetting(@"BLE2WIFI_MODE");
+    if (![mode.lowercaseString isEqualToString:@"mock"]) return;
+
+    NSString *address = BLE2WiFiSetting(@"BLE2WIFI_URL") ?: @"ws://127.0.0.1:8765/ble";
+    if (![address containsString:@"://"]) address = [@"ws://" stringByAppendingString:address];
+    NSURL *url = [NSURL URLWithString:address];
+    if (!url) {
+        NSLog(@"[BLE2WiFi] Invalid mock endpoint '%@': include the scheme, e.g. ws://192.168.1.20:8765/ble", address);
+        return;
+    }
+    BOOL local = [@[@"127.0.0.1", @"localhost", @"::1", @"[::1]"] containsObject:url.host.lowercaseString ?: @""];
+    NSString *insecure = BLE2WiFiSetting(@"BLE2WIFI_ALLOW_INSECURE");
+    BOOL allowInsecure = local || (insecure != nil && [insecure isEqualToString:@"1"]);
+    NSString *scheme = url.scheme.lowercaseString ?: @"";
+    if (!allowInsecure && ([scheme isEqualToString:@"ws"] || [scheme isEqualToString:@"http"])) {
+        NSLog(@"[BLE2WiFi] %@ is a plain LAN endpoint; set BLE2WIFI_ALLOW_INSECURE=1, add the matching Info.plist key, "
+              "call BLE2WiFiInstallThinkcarMock directly, or use wss://.", address);
+        return;
+    }
+    BLE2WiFiInstallThinkcarMock(url, BLE2WiFiSetting(@"BLE2WIFI_TOKEN"), allowInsecure);
 }
 @end

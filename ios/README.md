@@ -38,30 +38,22 @@ xcrun simctl spawn booted log show --last 1m --predicate 'eventMessage CONTAINS 
 
 ## 真机与局域网联调
 
-模拟器使用 `ws://127.0.0.1:8765/ble`，不受系统局域网策略影响；**真机通过局域网连接电脑时，宿主 App 必须额外配置 Info.plist**，否则会被系统直接拒绝，表现为“一直配不上网”。
+模拟器使用 `ws://127.0.0.1:8765/ble` 时不受系统权限影响；**真机通过局域网连接电脑时，真正的系统级门槛是 iOS 14+ 的“本地网络”隐私权限**。宿主 App 的 Info.plist 缺少声明时不会弹窗，连接会被静默拒绝，表现为“一直配不上网”。
 
-1. 手机与 Mac 连同一个 Wi‑Fi，不要使用访客网络或开启了客户端隔离的 AP；Mac 防火墙需允许入站连接（系统设置 → 网络 → 防火墙），测试时可临时关闭防火墙排除干扰。VPN、代理或“私有 Wi‑Fi 地址”导致网段不一致时同样连不通。
-2. 在 Electron 选择 Mac 的**局域网网卡**启动监听，把显示的 `ws://<Mac IP>:8765/ble` 和本次 Bearer Token 填入 Demo 或宿主。每次启动监听 Token 都会变化。地址省略 `ws://` 或 `/ble` 也可以，SDK 会补全；局域网明文需要 `allowInsecure: true`。
-3. iOS 14+ 首次访问局域网会弹出“本地网络”权限，必须允许。误点拒绝后到 设置 → 隐私与安全性 → 本地网络 重新打开。SDK 已启用 `waitsForConnectivity`，权限弹窗期间连接会等待用户选择而不是立即失败。
-4. 自 iOS 17 起 ATS 默认拒绝连接裸 IP，仅配置 `NSAllowsLocalNetworking` 不够：必须把 LAN 地址或私网 CIDR 加入 `NSExceptionDomains` 并允许不安全 HTTP 加载，否则 `ws://` 会报 `-1022`。CocoaPods 无法替宿主添加这些键，接入方需把以下内容合并进宿主 App 的 Info.plist（Demo 的 [Info.plist](demo/Info.plist) 已包含）：
+1. 手机与 Mac 连同一个 Wi‑Fi，不要使用访客网络或开启了客户端隔离的 AP；Mac 防火墙需允许入站连接（系统设置 → 网络 → 防火墙），测试时可临时关闭防火墙排除干扰。VPN、代理或不同 VLAN 导致网段不一致时同样连不通。
+2. 在 Electron 选择 Mac 的**局域网网卡**启动监听，把显示的 `ws://<Mac IP>:8765/ble` 和本次 Bearer Token 填入 Demo 或宿主。每次启动监听 Token 都会变化。地址省略 `ws://` 或 `/ble` 也可以，SDK 会补全；局域网明文需要 `allowInsecure: true`（Thinkcar 用 `BLE2WIFI_ALLOW_INSECURE=1`）。
+3. **宿主 App 的 Info.plist 必须包含 `NSLocalNetworkUsageDescription`**（CocoaPods 无法替宿主添加），否则 iOS 14+ 无法弹出授权框并直接拒绝。Demo 的 [Info.plist](demo/Info.plist) 已包含，宿主接入时需合并：
 
 ```xml
 <key>NSLocalNetworkUsageDescription</key>
 <string>Connect to the BLE2WiFi desktop simulator on the local network.</string>
-<key>NSAppTransportSecurity</key>
-<dict>
-    <key>NSAllowsLocalNetworking</key><true/>
-    <key>NSExceptionDomains</key>
-    <dict>
-        <key>10.0.0.0/8</key><dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>
-        <key>169.254.0.0/16</key><dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>
-        <key>172.16.0.0/12</key><dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>
-        <key>192.168.0.0/16</key><dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>
-    </dict>
-</dict>
 ```
 
-使用受信证书的 `wss://` 且证书包含该地址时不需要上述例外，发布版本应优先使用 `wss://`。Debug 构建会在控制台提示缺失的 `NSLocalNetworkUsageDescription` 或 ATS 例外，连接失败时也会给出对应原因：`-1022` 为 ATS 拦截、`-1009` 为本地网络权限或不可达、HTTP 401 为 Token 不匹配、HTTP 404 为路径不是 `/ble`。Token 不提供加密，仅在隔离的调试网络使用。
+首次连接会弹出“本地网络”权限，必须允许；误点拒绝后到 设置 → 隐私与安全性 → 本地网络 重新打开。SDK 已启用 `waitsForConnectivity`，弹窗期间连接会等待而不是立即失败。
+
+4. **ATS 不是本链路的阻塞项**：经 iOS 26.3 模拟器实测（模拟器执行 ATS，但不执行本地网络权限），即使完全删除 `NSAppTransportSecurity`，`ws://` 直连局域网 IP 仍可正常收发；`ws://` WebSocket 请求不受 ATS 限制，因此**无需**为 BLE2WiFi 添加 ATS 例外。Demo 的 Info.plist 仍保留私网 CIDR 例外作为防御（见 [Info.plist](demo/Info.plist)）；只有当宿主自己的其他明文 HTTP 请求报 `-1022` 时才需要补充类似配置。
+
+连接失败时 Debug 日志会给出对应原因：`-1009` 通常是本地网络权限未开或地址不可达，`-1004/-1001` 检查网段、防火墙和监听接口，HTTP 401 为 Token 不匹配，HTTP 404 为路径不是 `/ble`。Token 不提供加密，仅在隔离的调试网络使用。
 
 ## Thinkcar 诊断 App 自动接入
 
@@ -79,6 +71,18 @@ pod 'BLE2WiFi/Thinkcar', :path => '../ble2wifi/ios/sdk', :configurations => ['De
 | `BLE2WIFI_URL` | 默认为 `ws://127.0.0.1:8765/ble`，适合同机 iOS 模拟器。真机填写可访问的桌面地址或 `wss://` 地址。 |
 | `BLE2WIFI_TOKEN` | 桌面监听要求 Bearer Token 时填写该次监听生成的值。 |
 | `BLE2WIFI_ALLOW_INSECURE` | 使用局域网明文 `ws://` 时填写 `1`。本机 `ws://` 和使用受信证书的 `wss://` 无需填写。 |
+
+变量默认从进程环境读取（从 Xcode Run 启动时生效）。为了让**不从 Xcode 启动**的 Debug 包（例如直接点击桌面图标打开）也能启用模拟，同一组键也可写入宿主 Debug 配置的 Info.plist：`BLE2WIFI_MODE`、`BLE2WIFI_URL`、`BLE2WIFI_TOKEN`、`BLE2WIFI_ALLOW_INSECURE`，进程环境变量优先。Token 每次桌面监听都会变化，改 Info.plist 需要重新构建，因此更推荐宿主在 Debug 启动代码中直接调用：
+
+```objc
+#import <BLE2WiFi/ThinkcarRuntime.h>
+
+// 主线程、创建 NTBluetoothManager 之前调用；监听重启后可用新 Token 再次调用。
+BOOL ok = BLE2WiFiInstallThinkcarMock([NSURL URLWithString:@"ws://192.168.1.20:8765/ble"],
+                                      token, YES /* allowInsecure: 局域网明文 */);
+```
+
+`BLE2WiFiInstallThinkcarMock` 失败时返回 `NO` 并打印原因（URL 无效、明文未允许等），宿主可据此提示；重复调用只更新地址与 Token，不会重复替换中央管理器实现。
 
 Thinkcar 子规格由 Debug App 自动加载，接管 `NTBluetoothManager` 的诊断 GATT 会话。写入和通知特征就绪后才报告连接成功。WebSocket 恢复时会重新建立 GATT 会话并订阅。真蓝牙与 Mock 的选择在启动时生效，固件修复的独立 `FEBluetoothSDK`、DFU 和经典蓝牙配件属于其他链路。
 
