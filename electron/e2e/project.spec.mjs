@@ -72,6 +72,49 @@ test.beforeEach(async ({ page, request }) => {
 });
 test.afterEach(async ({ page }) => { expect(page.__errors).toEqual([]); });
 
+test('keeps the live frame preview in the viewport while long traffic and JSON scroll independently', async ({ page }) => {
+  await page.setViewportSize({ width: 1320, height: 820 });
+  const frame = page.locator('#frame-json');
+  const table = page.locator('.table-scroll');
+  const expectNoPageScroll = () => expect.poll(() => page.evaluate(() => {
+    const root = document.scrollingElement;
+    return { horizontal: root.scrollWidth - root.clientWidth, vertical: root.scrollHeight - root.clientHeight };
+  })).toEqual({ horizontal: 0, vertical: 0 });
+
+  await expect(frame).toBeInViewport({ ratio: 1 });
+  await expectNoPageScroll();
+  await page.locator('#listener-profile').selectOption('echo');
+  await page.locator('#port').fill(String(await unusedPort()));
+  await page.locator('#start').click();
+  await expect(page.locator('#status')).toHaveText('监听中');
+  const peer = await client(await page.locator('#endpoint').textContent());
+  try {
+    for (let index = 0; index < 12; index++) {
+      await peer.rpc('scan.start', { scanId: `test-${index}`, serviceUuids: Array(24).fill('FFF0') });
+    }
+    await expect(table.getByRole('button', { name: 'scan.start', exact: true })).toHaveCount(12);
+    await table.getByRole('button', { name: 'scan.start', exact: true }).first().click();
+    await expect(frame).toContainText('"scanId": "test-11"');
+    await expect(frame).toBeInViewport({ ratio: 1 });
+
+    await frame.hover();
+    await page.mouse.wheel(0, 120);
+    await expect.poll(() => frame.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+    expect(await table.evaluate((node) => node.scrollTop)).toBe(0);
+
+    await table.hover();
+    await page.mouse.wheel(0, 120);
+    await expect.poll(() => table.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+    await expect(frame).toBeInViewport({ ratio: 1 });
+    await expectNoPageScroll();
+
+    await page.setViewportSize({ width: 740, height: 590 });
+    await expect(frame).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('#traffic-heading')).toBeInViewport({ ratio: 1 });
+    await expectNoPageScroll();
+  } finally { peer.socket.terminate(); }
+});
+
 test('imports a body-only project and previews header, payload and trailer independently', async ({ page }) => {
   await importProject(page);
   await page.getByRole('button', { name: 'VCI smoke 首次交互', exact: true }).click();
