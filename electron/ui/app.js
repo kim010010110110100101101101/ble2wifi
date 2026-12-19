@@ -120,8 +120,9 @@ function render() {
   get('stop').disabled = pending;
   get('start').disabled = pending;
   const gatt = projectMode ? project.project : undefined;
-  get('fixture-service').textContent = gatt ? shortUuid(gatt.serviceUuid) : 'FFF0';
-  get('fixture-channels').textContent = gatt ? `${shortUuid(gatt.writeCharacteristicUuid)} / ${shortUuid(gatt.notifyCharacteristicUuid)}` : 'FFF1 / FFF1';
+  get('fixture-service').textContent = shortUuid(gatt?.serviceUuid) ?? 'FFF0';
+  get('fixture-write').textContent = shortUuid(gatt?.writeCharacteristicUuid) ?? 'FFF1';
+  get('fixture-notify').textContent = shortUuid(gatt?.notifyCharacteristicUuid) ?? 'FFF1';
   get('status').textContent = running ? '监听中' : '未监听';
   get('status').parentElement.classList.toggle('on', running);
   get('token-field').hidden = !state.token;
@@ -136,12 +137,12 @@ function render() {
     ...gatt, sessionId: session.id, key: JSON.stringify([session.id, gatt.id]),
   })));
   get('link-total').textContent = links.length;
-  get('sessions').replaceChildren(...(state.sessions.length ? state.sessions.map((session) => {
+  get('sessions').replaceChildren(...state.sessions.map((session) => {
     const row = element('div', undefined, 'session');
     row.append(element('strong', `${session.id.slice(0, 8)} · ${session.address}`, 'mono'),
       element('span', `${session.scanning ? '扫描中' : '空闲'} · ${session.links.length} 个 GATT 连接`, 'muted'));
     return row;
-  }) : [element('p', '暂无在线会话', 'muted')]));
+  }));
   options(link, links.map((gatt) => [gatt.key, `${gatt.sessionId.slice(0, 8)} / ${gatt.id.slice(0, 8)}${gatt.subscribed ? ' · 已订阅' : ''}`]), '暂无连接');
   link.disabled = !links.length;
   get('notify').disabled = !links.find((gatt) => gatt.key === link.value)?.subscribed;

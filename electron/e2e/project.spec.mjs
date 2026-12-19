@@ -115,6 +115,48 @@ test('keeps the live frame preview in the viewport while long traffic and JSON s
   } finally { peer.socket.terminate(); }
 });
 
+test('fits all live panels and full project UUIDs at the desktop screenshot size', async ({ page }) => {
+  await page.setViewportSize({ width: 1446, height: 807 });
+  const config = structuredClone(fixture);
+  const uuids = {
+    serviceUuid: 'CAA00001-0000-45A2-B6BE-A4B88E65C100',
+    writeCharacteristicUuid: 'CAA00002-0000-45A2-B6BE-A4B88E65C100',
+    notifyCharacteristicUuid: 'CAA00003-0000-45A2-B6BE-A4B88E65C100',
+  };
+  config.groups[0].projectSettings = { project: { ...config.project, ...uuids }, protocol: config.protocol };
+  await importProject(page, config);
+  await page.getByRole('button', { name: '联调台', exact: true }).click();
+  await page.locator('#port').fill(String(await unusedPort()));
+  await page.locator('#start').click();
+  await expect(page.locator('#status')).toHaveText('监听中');
+  const peer = await client(await page.locator('#endpoint').textContent());
+  try {
+    for (let index = 0; index < 85; index++) {
+      await peer.rpc('scan.start', { scanId: `scan-${index}`, serviceUuids: [uuids.serviceUuid] });
+    }
+  } finally { peer.socket.close(); }
+
+  await expect(page.locator('#traffic-count')).toHaveText('250 帧');
+  await expect(page.locator('#online')).toHaveText('0 在线');
+  await expect(page.locator('#frame-json')).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('#notify')).toBeInViewport({ ratio: 1 });
+
+  for (const [selector, uuid] of Object.entries({
+    '#fixture-service': uuids.serviceUuid,
+    '#fixture-write': uuids.writeCharacteristicUuid,
+    '#fixture-notify': uuids.notifyCharacteristicUuid,
+  })) {
+    const value = page.locator(selector);
+    await expect(value).toHaveText(uuid);
+    expect(await value.evaluate((element) => {
+      const text = document.createRange();
+      text.selectNodeContents(element);
+      const lines = text.getClientRects();
+      return lines.length === 1 && lines[0].right <= element.getBoundingClientRect().right;
+    })).toBe(true);
+  }
+});
+
 test('keeps the independent Mock library marked on every page and opens the standard library', async ({ page }) => {
   const openStandard = page.getByRole('button', { name: '打开正式库' });
   await expect(openStandard).toBeHidden();
