@@ -22,6 +22,10 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 .icon { width: 16px; height: 16px; flex: 0 0 auto; opacity: .72; vertical-align: middle; }
 .masthead { display: flex; align-items: center; justify-content: space-between; min-height: 64px; padding: 0 28px; background: #fff; border-bottom: 1px solid var(--line); }
 .identity { display: flex; align-items: center; gap: 12px; }
+.masthead-actions, .mock-library { display: flex; align-items: center; gap: 10px; }
+.mock-library { padding: 3px 4px 3px 10px; border: 1px solid var(--mock-modified-border); border-radius: var(--radius); background: var(--mock-modified-bg); color: var(--mock-modified-color); font-weight: 650; }
+.mock-library button { min-height: 27px; }
+.mock-library .feedback { margin: 0 6px; }
 .brand { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 8px; background: #183a70; }
 .brand img { width: 20px; filter: invert(1); }
 h1 { font-size: 21px; font-weight: 720; }

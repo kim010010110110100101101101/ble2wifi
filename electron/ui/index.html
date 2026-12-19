@@ -16,7 +16,13 @@
 <body>
   <header class="masthead">
     <div class="identity"><span class="brand"><img src="../node_modules/lucide-static/icons/bluetooth.svg" alt=""></span><h1>BLE2WiFi</h1><span class="divider"></span><span class="workspace">联调台</span></div>
-    <div class="pill"><i></i><span id="status">未监听</span></div>
+    <div class="masthead-actions">
+      <div id="mock-library" class="mock-library" hidden>
+        <span>独立 Mock 库</span><button id="open-standard-mock-library" type="button">打开正式库</button>
+        <span id="mock-library-error" class="feedback error" role="alert" hidden></span>
+      </div>
+      <div class="pill"><i></i><span id="status">未监听</span></div>
+    </div>
   </header>
   <div class="shell">
   <nav class="navigation" aria-label="工作区">
@@ -248,7 +254,7 @@
               <button id="mock-tooling-group" type="button">编辑分组</button>
               <button id="mock-remove-tooling" type="button" data-mock-edit-only hidden><img class="icon" src="../node_modules/lucide-static/icons/trash-2.svg" alt="">删除文本</button>
               <button id="mock-edit-tooling" type="button"><img class="icon" src="../node_modules/lucide-static/icons/pencil.svg" alt=""><span>修改</span></button>
-              <button id="mock-use-tooling" type="button" class="primary">设为当前文本</button>
+              <button id="mock-use-tooling" type="button" class="primary">设为分组回包文本</button>
             </div>
           </header>
           <div class="panel-body mock-file-fields">

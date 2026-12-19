@@ -1,12 +1,22 @@
-import { join } from 'node:path';
+import { spawn } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, clipboard, dialog, ipcMain } from 'electron';
 import { createBridge } from './bridge.mjs';
 import { openHistoryFile } from './history.mjs';
 import { createActions } from './actions.mjs';
-import { persistMockFile, restoreMockFile } from './mock-storage.mjs';
+import { persistMockFile, resolveMockStorage, restoreMockFile } from './mock-storage.mjs';
+import { saveXcodeListener } from './xcode-listener.mjs';
 
 const page = new URL('./ui/index.html', import.meta.url);
+const mockStorage = resolveMockStorage(app.getPath('appData'), app.commandLine.getSwitchValue('user-data-dir'));
+const libraryDirectory = dirname(mockStorage.file);
+const xcodeListenerFile = join(libraryDirectory, 'xcode-listener.json');
+mkdirSync(libraryDirectory, { recursive: true, mode: 0o700 });
+app.setPath('userData', libraryDirectory);
+if (!app.requestSingleInstanceLock()) app.exit(0);
+
 let window;
 let update;
 let draining = false;
@@ -14,16 +24,15 @@ let mockWarning;
 let historyWarning;
 let historyFile;
 
-const mockPath = () => join(app.getPath('userData'), 'mock-rules.json');
-
 function persistMock(config) {
-  persistMockFile(mockPath(), config);
+  persistMockFile(mockStorage.file, config);
   mockWarning = undefined;
 }
 
 function snapshot() {
   const state = bridge.snapshot();
-  return { ...state, history: { ...state.history, warning: historyWarning } };
+  return { ...state, isolatedMockLibrary: mockStorage.isolated,
+    history: { ...state.history, warning: historyWarning } };
 }
 
 function publish() {
@@ -34,7 +43,18 @@ function publish() {
   }, 100);
 }
 
-const bridge = createBridge(() => {
+function updateXcodeListener(listener) {
+  if (process.platform !== 'darwin' || mockStorage.isolated) return;
+  try {
+    saveXcodeListener(xcodeListenerFile, listener);
+  } catch (error) {
+    console.error('Could not update the local Xcode listener file:', error.code);
+  }
+}
+
+const bridge = createBridge((action) => {
+  if (action === 'listener.start') updateXcodeListener(bridge.snapshot());
+  if (action === 'listener.stop') updateXcodeListener();
   historyFile?.schedule();
   publish();
 });
@@ -42,12 +62,13 @@ const bridge = createBridge(() => {
 function createWindow() {
   window = new BrowserWindow({
     width: 1320, height: 850, minWidth: 740, minHeight: 620, backgroundColor: '#f4f6f8',
-    title: 'BLE2WiFi',
+    title: mockStorage.isolated ? 'BLE2WiFi · 独立 Mock 库' : 'BLE2WiFi · 正式 Mock 库',
     webPreferences: {
       preload: fileURLToPath(new URL('./preload.cjs', import.meta.url)),
       nodeIntegration: false, contextIsolation: true, sandbox: true,
     },
   });
+  window.on('page-title-updated', (event) => event.preventDefault());
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event) => event.preventDefault());
   window.webContents.on('will-prevent-unload', (event) => {
@@ -61,8 +82,18 @@ function createWindow() {
   window.loadFile(fileURLToPath(page));
 }
 
+async function openStandardMockLibrary() {
+  if (!mockStorage.isolated) return;
+  const args = app.isPackaged ? [] : [app.getAppPath()];
+  await new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, args, { detached: true, stdio: 'ignore' });
+    child.once('error', reject);
+    child.once('spawn', () => { child.unref(); resolve(); });
+  });
+}
+
 const actions = createActions({ bridge, persistMock, getMockWarning: () => mockWarning,
-  getHistoryFile: () => historyFile, onChange: publish,
+  getHistoryFile: () => historyFile, onChange: publish, openStandardMockLibrary,
   showSaveDialog: (options) => dialog.showSaveDialog(window, options), copyText: (value) => clipboard.writeText(value) });
 
 for (const [name, handler] of Object.entries(actions)) {
@@ -79,14 +110,21 @@ for (const [name, handler] of Object.entries(actions)) {
 }
 
 app.whenReady().then(() => {
-  historyFile = openHistoryFile(join(app.getPath('userData'), 'ble-history.json'), bridge.history, (warning) => {
+  updateXcodeListener();
+  historyFile = openHistoryFile(join(libraryDirectory, 'ble-history.json'), bridge.history, (warning) => {
     historyWarning = warning;
     publish();
   });
-  mockWarning = restoreMockFile(mockPath(), bridge);
+  mockWarning = restoreMockFile(mockStorage.file, bridge);
   createWindow();
 });
 app.on('activate', () => { if (!window) createWindow(); });
+app.on('second-instance', () => {
+  if (!window) createWindow();
+  if (window.isMinimized()) window.restore();
+  app.focus({ steal: true });
+  window.focus();
+});
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 app.on('will-quit', (event) => {
   event.preventDefault();

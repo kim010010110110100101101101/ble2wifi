@@ -34,6 +34,30 @@ test('desktop project mode binds to the selected LAN interface and requires a be
   assert.ok(bridge.snapshot().traffic.every(({ json }) => !json.includes(token)));
 });
 
+test('an installed client can reconnect after restarting the same LAN listener', async (context) => {
+  const host = interfaces().find(({ address }) => address !== localHost)?.address;
+  if (!host) return context.skip('No LAN interface available');
+  const bridge = createBridge();
+  context.after(() => bridge.stop());
+  const port = await openPort(host);
+  await bridge.start(host, port);
+  const { endpoint, token } = bridge.snapshot();
+  await bridge.stop();
+  assert.equal(bridge.snapshot().token, null);
+
+  await bridge.start(host, port);
+  const headers = { Authorization: `Bearer ${token}` };
+  const originalClient = new NodeWebSocket(endpoint, { headers });
+  await once(originalClient, 'open');
+
+  const newPort = await openPort(host);
+  await bridge.stop();
+  await bridge.start(host, newPort);
+  const oldCredential = new NodeWebSocket(bridge.snapshot().endpoint, { headers });
+  const [error] = await once(oldCredential, 'error');
+  assert.match(error.message, /401/);
+});
+
 function protocolClient(socket) {
   let sequence = 0;
   const messages = [];

@@ -115,6 +115,26 @@ test('keeps the live frame preview in the viewport while long traffic and JSON s
   } finally { peer.socket.terminate(); }
 });
 
+test('keeps the independent Mock library marked on every page and opens the standard library', async ({ page }) => {
+  const openStandard = page.getByRole('button', { name: '打开正式库' });
+  await expect(openStandard).toBeHidden();
+  let requested = 0;
+  await page.route('**/rpc', async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    if (route.request().postDataJSON().name === 'openStandardMockLibrary') requested++;
+    json.state.isolatedMockLibrary = true;
+    await route.fulfill({ response, json });
+  });
+  await page.reload();
+  await mockPage(page);
+  await expect(page.getByText('独立 Mock 库', { exact: true })).toBeVisible();
+  await openStandard.click();
+  await expect.poll(() => requested).toBe(1);
+  await page.getByRole('button', { name: '请求历史' }).click();
+  await expect(openStandard).toBeVisible();
+});
+
 test('imports a body-only project and previews header, payload and trailer independently', async ({ page }) => {
   await importProject(page);
   await page.getByRole('button', { name: 'VCI smoke 首次交互', exact: true }).click();
@@ -560,6 +580,37 @@ test('UI starts real WebSocket interaction, shows parsed history and protects ru
   } finally { peer.socket.terminate(); }
 });
 
+test('restores the LAN interface when its address changes and reports an unavailable interface', async ({ page }) => {
+  let interfaces = [
+    { address: '127.0.0.1', name: 'Local only' },
+    { address: '192.0.2.42', name: 'en0' },
+    { address: '198.51.100.5', name: 'en1' },
+  ];
+  await page.route('**/rpc', async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    json.state.interfaces = interfaces;
+    await route.fulfill({ response, json });
+  });
+  await page.evaluate(() => {
+    localStorage.setItem('listener-host', '192.0.2.41');
+    localStorage.setItem('listener-interface', 'en0');
+  });
+  await page.reload();
+  await expect(page.locator('#host')).toHaveValue('192.0.2.42');
+  await expect(page.locator('#endpoint')).toContainText('ws://192.0.2.42:');
+
+  interfaces = interfaces.filter(({ name }) => name !== 'en0');
+  await page.reload();
+  await expect(page.locator('#host')).toHaveValue('127.0.0.1');
+  await expect(page.locator('#feedback')).toContainText('上次使用的局域网地址不可用');
+
+  await page.evaluate(() => localStorage.setItem('listener-host', '127.0.0.1'));
+  await page.reload();
+  await expect(page.locator('#host')).toHaveValue('127.0.0.1');
+  await expect(page.locator('#feedback')).toBeHidden();
+});
+
 test('request history shows the live listener before traffic and updates the same record through stop', async ({ page }) => {
   const openHistory = () => page.getByRole('button', { name: '请求历史', exact: true }).click();
   const liveEntry = page.locator('#history-current .history-entry');
@@ -668,6 +719,8 @@ test('each root owns the protocol used by its nested rules and tooling text', as
   const config = { version: 2, groups: [root('Alpha', '02:00:00:00:00:01', 'AA', 'AB', '11'),
     root('Beta', '02:00:00:00:00:02', 'BA', 'BB', '22')] };
   await importProject(page, config);
+  const currentTags = page.locator('#mock-rules .tag').filter({ hasText: /^当前$/ });
+  await expect(currentTags).toHaveCount(0);
   await settings(page);
   await page.locator('#protocol-response-header').fill('AC');
   await page.getByText('高级字段布局与转义规则', { exact: true }).click();
@@ -697,6 +750,7 @@ test('each root owns the protocol used by its nested rules and tooling text', as
 
   await request.post('/__test/restart');
   await page.reload();
+  const livePage = () => page.getByRole('button', { name: '联调台', exact: true }).click();
   for (const [name, address, command, reply] of [['Alpha', '02:00:00:00:00:01', 'AA02F0', 'ac11f1'], ['Beta', '02:00:00:00:00:02', 'BA01F0', 'bb22f1']]) {
     await page.locator('#project-source').selectOption({ label: name });
     await expect(page.locator('#fixture-address')).toHaveValue(address);
@@ -704,6 +758,10 @@ test('each root owns the protocol used by its nested rules and tooling text', as
     await page.locator('#start').click();
     await expect(page.locator('#status')).toHaveText('监听中');
     await expect(page.locator('#project-source')).toBeDisabled();
+    await mockPage(page);
+    await expect(currentTags).toHaveCount(1);
+    await expect(page.getByRole('button', { name: `${name}.txt 当前`, exact: true })).toBeVisible();
+    await livePage();
     const peer = await client(await page.locator('#endpoint').textContent());
     try {
       const link = { connectionId: name, serviceUuid: 'FFF0' };
@@ -714,5 +772,8 @@ test('each root owns the protocol used by its nested rules and tooling text', as
     } finally { peer.socket.terminate(); }
     await page.locator('#stop').click();
     await expect(page.locator('#status')).toHaveText('未监听');
+    await mockPage(page);
+    await expect(currentTags).toHaveCount(0);
+    await livePage();
   }
 });

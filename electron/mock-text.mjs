@@ -287,7 +287,7 @@ export function compileDesktopMock(source) {
       }
       if (scoped) root.projectSettings = { ...projectSettingsConfig(settings), ecu: settings.ecu?.config ?? null };
       else sharedMatchers.push(...matchers);
-      return { ...compileMatchers(settings, matchers), group: group.name, id: String(index), scoped };
+      return { ...compileMatchers(settings, matchers), group: group.name, id: String(index), scoped, activeFile };
     } catch (error) {
       throw new Error(`「${group.name}」：${error.message}`);
     }

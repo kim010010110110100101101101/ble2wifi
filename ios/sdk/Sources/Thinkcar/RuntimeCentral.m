@@ -446,7 +446,24 @@ static NSString *BLE2WiFiSetting(NSString *key) {
     NSString *mode = BLE2WiFiSetting(@"BLE2WIFI_MODE");
     if (![mode.lowercaseString isEqualToString:@"mock"]) return;
 
-    NSString *address = BLE2WiFiSetting(@"BLE2WIFI_URL") ?: @"ws://127.0.0.1:8765/ble";
+    NSString *address = BLE2WiFiSetting(@"BLE2WIFI_URL");
+    NSString *token = BLE2WiFiSetting(@"BLE2WIFI_TOKEN");
+    if (!address && !token && [BLE2WiFiSetting(@"BLE2WIFI_AUTO_CONFIG") isEqualToString:@"1"]) {
+        NSURL *configURL = [NSBundle.mainBundle URLForResource:@"BLE2WiFiListener" withExtension:@"json"];
+        NSData *data = configURL ? [NSData dataWithContentsOfURL:configURL] : nil;
+        id config = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL] : nil;
+        if ([config isKindOfClass:NSDictionary.class]) {
+            id endpoint = config[@"endpoint"];
+            id bearerToken = config[@"token"];
+            if ([endpoint isKindOfClass:NSString.class]) address = endpoint;
+            if ([bearerToken isKindOfClass:NSString.class]) token = bearerToken;
+        }
+        if (!address.length) {
+            NSLog(@"[BLE2WiFi] No active desktop listener was found at build time. Start listening in the standard BLE2WiFi window and Run again in Xcode.");
+            return;
+        }
+    }
+    address = address ?: @"ws://127.0.0.1:8765/ble";
     if (![address containsString:@"://"]) address = [@"ws://" stringByAppendingString:address];
     NSURL *url = [NSURL URLWithString:address];
     if (!url) {
@@ -462,6 +479,6 @@ static NSString *BLE2WiFiSetting(NSString *key) {
               "call BLE2WiFiInstallThinkcarMock directly, or use wss://.", address);
         return;
     }
-    BLE2WiFiInstallThinkcarMock(url, BLE2WiFiSetting(@"BLE2WIFI_TOKEN"), allowInsecure);
+    BLE2WiFiInstallThinkcarMock(url, token, allowInsecure);
 }
 @end

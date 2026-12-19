@@ -2,9 +2,10 @@ import { writeFile } from 'node:fs/promises';
 import { importMock, exportMock, importToolingGroup } from './mock-text.mjs';
 
 export function createActions({ bridge, persistMock = () => {}, getMockWarning = () => undefined,
-  getHistoryFile = () => undefined, onChange = () => {}, showSaveDialog, copyText }) {
+  getHistoryFile = () => undefined, onChange = () => {}, showSaveDialog, copyText, openStandardMockLibrary = () => {} }) {
   return {
     snapshot: () => undefined,
+    openStandardMockLibrary,
     start: (host, port, profile = 'project', projectId) => bridge.start(host, port, profile, projectId),
     stop: () => bridge.stop(), clear: () => bridge.clear(),
     notify: (...parameters) => bridge.notify(...parameters), disconnect: (...parameters) => bridge.disconnect(...parameters),

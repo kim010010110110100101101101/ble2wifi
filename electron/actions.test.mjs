@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { createActions } from './actions.mjs';
 import { createBridge } from './bridge.mjs';
-import { persistMockFile, restoreMockFile } from './mock-storage.mjs';
+import { persistMockFile, resolveMockStorage, restoreMockFile } from './mock-storage.mjs';
 
 const fixture = JSON.parse(readFileSync(new URL('./project-vci-example.json', import.meta.url), 'utf8'));
 
@@ -59,6 +59,32 @@ test('saved protocol, scene and body rules restore from disk after process resta
   assert.deepEqual(restored.mockConfig().groups, fixture.groups);
   const preview = createActions({ bridge: restored }).previewMock(restored.mockConfig().source, 'hex', fixture.groups[0].rules[0].request);
   assert.equal(preview.responses[0].packet.fields.messageType, 0x61);
+});
+
+test('normal launches share the existing Mock library and explicit profiles save separately', async (context) => {
+  const appData = await directory(context);
+  const standardDirectory = join(appData, 'BLE2WiFi');
+  const profile = join(appData, 'test-profile');
+  const standard = resolveMockStorage(appData);
+  const isolated = resolveMockStorage(appData, profile);
+
+  assert.deepEqual(standard, { file: join(standardDirectory, 'mock-rules.json'), isolated: false });
+  assert.deepEqual(resolveMockStorage(appData, standardDirectory), standard);
+  assert.deepEqual(isolated, { file: join(profile, 'mock-rules.json'), isolated: true });
+
+  const config = (name) => ({ enabled: true, source: JSON.stringify({ groups: [
+    { name, matchType: 'text', responseTypes: ['text'], rules: [{ name: 'Status', request: 'STATUS', responses: ['READY'] }] },
+  ] }) });
+  const original = config('Saved groups');
+  persistMockFile(standard.file, original);
+  persistMockFile(isolated.file, config('Test groups'));
+
+  for (const [storage, name] of [[resolveMockStorage(appData), 'Saved groups'], [isolated, 'Test groups']]) {
+    const bridge = createBridge();
+    assert.equal(restoreMockFile(storage.file, bridge), undefined);
+    assert.deepEqual(bridge.mockConfig().groups.map((group) => group.name), [name]);
+  }
+  assert.deepEqual(JSON.parse(await readFile(standard.file, 'utf8')), original);
 });
 
 test('missing or corrupt saved projects have a defined recovery result and never enable partial rules', async (context) => {

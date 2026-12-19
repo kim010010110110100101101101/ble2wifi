@@ -20,7 +20,7 @@ let selected;
 let pending = false;
 let restoredHost = false;
 let renderedFrames;
-const openMock = installMock({ get, bridge, element, applyState });
+const { openMock, updateActiveTooling } = installMock({ get, bridge, element, applyState });
 const refreshHistory = installHistory({ get, bridge, element, applyState });
 
 function element(tag, text, className) {
@@ -79,6 +79,8 @@ function renderTraffic() {
 
 function render() {
   if (!state) return;
+  updateActiveTooling(state.activeTooling);
+  get('mock-library').hidden = !state.isolatedMockLibrary;
   const running = Boolean(state.endpoint);
   if (state.profile) profile.value = state.profile;
   const projectMode = profile.value === 'project';
@@ -104,7 +106,12 @@ function render() {
     address === '127.0.0.1' ? '本机 · 127.0.0.1' : `局域网 · ${name} · ${address}`]));
   if (!restoredHost) {
     const savedHost = localStorage.getItem('listener-host');
-    if (state.interfaces.some(({ address }) => address === savedHost)) host.value = savedHost;
+    const savedInterface = localStorage.getItem('listener-interface');
+    const previousAddress = state.interfaces.find(({ address }) => address === savedHost);
+    const sameInterface = state.interfaces.filter(({ address, name }) => address !== '127.0.0.1' && name === savedInterface);
+    if (previousAddress) host.value = previousAddress.address;
+    else if (sameInterface.length === 1) host.value = sameInterface[0].address;
+    else if (savedHost && savedHost !== '127.0.0.1') showFeedback('上次使用的局域网地址不可用，请重新选择真机联调的网络接口。', true);
     restoredHost = true;
   }
   host.disabled = port.disabled = pending || running;
@@ -182,6 +189,9 @@ get('listener-form').addEventListener('submit', async (event) => {
   if (state?.endpoint) {
     localStorage.setItem('listener-profile', profile.value);
     localStorage.setItem('listener-host', host.value);
+    const selectedInterface = state.interfaces.find(({ address }) => address === host.value);
+    if (selectedInterface && host.value !== '127.0.0.1') localStorage.setItem('listener-interface', selectedInterface.name);
+    else localStorage.removeItem('listener-interface');
     localStorage.setItem('listener-port', port.value);
   }
 });
@@ -191,6 +201,18 @@ get('stop').addEventListener('click', () => listener('stop'));
 host.addEventListener('change', endpointPreview);
 port.addEventListener('input', endpointPreview);
 get('clear').addEventListener('click', () => execute('clear'));
+get('open-standard-mock-library').addEventListener('click', async (event) => {
+  const button = event.currentTarget;
+  const feedback = get('mock-library-error');
+  button.disabled = feedback.hidden = true;
+  try {
+    const { error } = await bridge.openStandardMockLibrary();
+    if (error) throw new Error(error);
+  } catch {
+    feedback.textContent = '正式库未能打开，请重新启动 BLE2WiFi。';
+    feedback.hidden = false;
+  } finally { button.disabled = false; }
+});
 link.addEventListener('change', render);
 get('notify-form').addEventListener('submit', (event) => {
   event.preventDefault();

@@ -41,7 +41,7 @@ xcrun simctl spawn booted log show --last 1m --predicate 'eventMessage CONTAINS 
 模拟器使用 `ws://127.0.0.1:8765/ble` 时不受系统权限影响；**真机通过局域网连接电脑时，真正的系统级门槛是 iOS 14+ 的“本地网络”隐私权限**。宿主 App 的 Info.plist 缺少声明时不会弹窗，连接会被静默拒绝，表现为“一直配不上网”。
 
 1. 手机与 Mac 连同一个 Wi‑Fi，不要使用访客网络或开启了客户端隔离的 AP；Mac 防火墙需允许入站连接（系统设置 → 网络 → 防火墙），测试时可临时关闭防火墙排除干扰。VPN、代理或不同 VLAN 导致网段不一致时同样连不通。
-2. 在 Electron 选择 Mac 的**局域网网卡**启动监听，把显示的 `ws://<Mac IP>:8765/ble` 和本次 Bearer Token 填入 Demo 或宿主。每次启动监听 Token 都会变化。地址省略 `ws://` 或 `/ble` 也可以，SDK 会补全；局域网明文需要 `allowInsecure: true`（Thinkcar 用 `BLE2WIFI_ALLOW_INSECURE=1`）。
+2. 在 Electron 选择 Mac 的**局域网网卡**启动监听，把显示的 `ws://<Mac IP>:8765/ble` 和 Bearer Token 填入 Demo 或宿主。同一次 BLE2WiFi 运行中，在同一地址和端口重新监听会沿用 Token。退出 BLE2WiFi 或切换监听地址、端口后，更新真机配置。选择「本机 · 127.0.0.1」时，iPhone 无法访问 Mac 的监听。可以省略 `ws://` 或 `/ble`，SDK 会补全。局域网明文需要 `allowInsecure: true`（Thinkcar 用 `BLE2WIFI_ALLOW_INSECURE=1`）。
 3. **宿主 App 的 Info.plist 必须包含 `NSLocalNetworkUsageDescription`**（CocoaPods 无法替宿主添加），否则 iOS 14+ 无法弹出授权框并直接拒绝。Demo 的 [Info.plist](demo/Info.plist) 已包含，宿主接入时需合并：
 
 ```xml
@@ -63,7 +63,11 @@ xcrun simctl spawn booted log show --last 1m --predicate 'eventMessage CONTAINS 
 pod 'BLE2WiFi/Thinkcar', :path => '../ble2wifi/ios/sdk', :configurations => ['Debug']
 ```
 
-用生成的 workspace 打开宿主。在 Xcode 的 **Edit Scheme → Run → Arguments → Environment Variables** 中配置以下变量。重新启动 App 后生效。
+`thinkcar_ediag` 的 **EasyDiag Mock** Scheme 已启用自动配置。先在桌面端的正式 Mock 库启动监听，再在 Xcode 选中该 Scheme 并点击 **Run**。Debug 构建会从当前 macOS 用户的应用数据目录读取当前监听的地址与凭据，写入本地构建的 Debug 包。BLE2WiFi 退出后重新打开，或监听地址、端口变更后，再点一次 **Run** 即可更新。iPhone 真机使用局域网监听，模拟器也可以使用本机监听。
+
+其他 Thinkcar 宿主可在 App target 的 Resources 之后添加一个每次执行的 Run Script 阶段，用 `/bin/sh` 执行本库的 `ios/sdk/scripts/prepare-xcode-listener.sh`，再在 Scheme 的 **Edit Scheme → Run → Arguments → Environment Variables** 启用 `BLE2WIFI_MODE=mock`、`BLE2WIFI_AUTO_CONFIG=1`，使用局域网明文时同时启用 `BLE2WIFI_ALLOW_INSECURE=1`。凭据随本次桌面监听更新，带有此文件的 Debug 包限本地联调用。Release 构建与 Xcode Archive 省略此文件。
+
+需要手动指定地址时，可在 Scheme 中配置以下变量。显式的地址或凭据优先于自动配置。
 
 | 变量 | 用途 |
 | --- | --- |
@@ -77,7 +81,7 @@ pod 'BLE2WiFi/Thinkcar', :path => '../ble2wifi/ios/sdk', :configurations => ['De
 ```objc
 #import <BLE2WiFi/ThinkcarRuntime.h>
 
-// 主线程、创建 NTBluetoothManager 之前调用；监听重启后可用新 Token 再次调用。
+// 在主线程创建 NTBluetoothManager 之前调用。监听地址或 Token 变化后可再次调用。
 BOOL ok = BLE2WiFiInstallThinkcarMock([NSURL URLWithString:@"ws://192.168.1.20:8765/ble"],
                                       token, YES /* allowInsecure: 局域网明文 */);
 ```

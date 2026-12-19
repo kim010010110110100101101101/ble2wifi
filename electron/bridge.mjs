@@ -32,6 +32,14 @@ function projectInfo({ id = '', group, project, protocol, count, ecu, thinkcar }
   return { id, group, project, protocolName: protocol.name, count, ecuFormat: ecu?.format, thinkcarProfile: thinkcar?.name };
 }
 
+function activeToolingFile(runningProject, compiled) {
+  if (!runningProject) return null;
+  const projects = runningProject === compiled ? compiled.projects.filter(({ scoped, activeFile }) => !scoped && activeFile) : [runningProject];
+  if (projects.length !== 1 || !projects[0].activeFile) return null;
+  const { id, activeFile: file } = projects[0];
+  return { id, file };
+}
+
 export function interfaces() {
   const entries = Object.entries(networkInterfaces()).flatMap(([name, addresses]) =>
     addresses.filter(({ family, internal }) => family === 'IPv4' && !internal)
@@ -45,7 +53,7 @@ export function createBridge(onChange = () => {}, getInterfaces = interfaces) {
   let stopping;
   let resolveSocketClose;
   let endpoint = null;
-  let token = null;
+  let lastLanListener;
   let echo = true;
   let runningProfile = null;
   let runningProject;
@@ -93,7 +101,7 @@ export function createBridge(onChange = () => {}, getInterfaces = interfaces) {
     if (action === 'socket.close' && direction === 'system' && resolveSocketClose && !server.sessions().length) {
       resolveSocketClose();
     }
-    onChange();
+    onChange(action);
   }
 
   async function start(host, port, profile = 'echo', projectId) {
@@ -103,7 +111,9 @@ export function createBridge(onChange = () => {}, getInterfaces = interfaces) {
     if (!['echo', 'project'].includes(profile)) throw new Error('无效的模拟外设模式');
     const project = profile === 'project' ? selectProject(compiled, projectId) : undefined;
     if (project && (!mock.enabled || !playable(project))) throw new Error('请先在 Mock 管理中启用并保存指令体规则或 ECU 配置');
-    const bearerToken = host === localHost ? null : randomBytes(24).toString('base64url');
+    const nextEndpoint = `ws://${host}:${port}/ble`;
+    const previousToken = lastLanListener?.endpoint === nextEndpoint ? lastLanListener.token : undefined;
+    const bearerToken = host === localHost ? null : previousToken ?? randomBytes(24).toString('base64url');
     runningProfile = profile;
     try {
       pending = startSimulator({ host, port, bearerToken, onActivity: record, project, matchWrite: matchRawMock });
@@ -114,8 +124,8 @@ export function createBridge(onChange = () => {}, getInterfaces = interfaces) {
       });
       server = pending;
       server.setEcho(echo);
-      endpoint = `ws://${host}:${port}/ble`;
-      token = bearerToken;
+      endpoint = nextEndpoint;
+      lastLanListener = bearerToken ? { endpoint, token: bearerToken } : undefined;
       runningProject = project;
       const mockTextName = project ? project.group ?? project.project.name : compiled.tooling?.map(({ name }) => name).join('、');
       record({ action: 'listener.start', frame: { endpoint, profile, mockTextName } });
@@ -134,7 +144,6 @@ export function createBridge(onChange = () => {}, getInterfaces = interfaces) {
     const current = server;
     pending = current;
     endpoint = null;
-    token = null;
     runningProfile = null;
     runningProject = undefined;
     // The HTTP close callback can run before the WebSocket close events.
@@ -154,13 +163,14 @@ export function createBridge(onChange = () => {}, getInterfaces = interfaces) {
   return {
     start, stop, history,
     snapshot: () => {
+      const token = endpoint ? lastLanListener?.token ?? null : null;
       const activeProject = runningProject ? projectInfo(runningProject) : null;
       const { project, protocolName, count, ecuFormat, thinkcarProfile } = activeProject ?? choices[0] ?? projectInfo(compiled);
       return { endpoint, token, echo, counts: { ...counts }, traffic: [...traffic],
         profile: runningProfile,
         sessions: endpoint ? server.sessions() : [], interfaces: getInterfaces(),
         mock: { enabled: mock.enabled, count, ecuFormat, thinkcarProfile }, project, protocolName, projectChoices: choices,
-        activeProject, history: history.info() };
+        activeProject, activeTooling: activeToolingFile(runningProject, compiled), history: history.info() };
     },
     mockConfig: () => ({ ...mock, groups: compiled.groups, ruleLimit: mockRuleLimit, responseLimit: mockResponseLimit,
       groupDepthLimit: mockGroupDepthLimit, ...projectSettingsConfig(compiled), presets: protocolPresets() }),

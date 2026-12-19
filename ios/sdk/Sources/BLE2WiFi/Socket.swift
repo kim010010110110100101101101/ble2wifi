@@ -5,6 +5,7 @@ import Network
 
 public enum BLE2WiFiConfiguration {
     public static let configurationRequiredNotification = Notification.Name("BLE2WiFiConfigurationRequired")
+    public static var endpoint: URL? { currentRequest()?.url }
     private static let lock = NSLock()
     private static var request: URLRequest?
     #if DEBUG

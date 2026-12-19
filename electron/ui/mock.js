@@ -11,6 +11,7 @@ function installMock({ get, bridge, element, applyState }) {
   const formats = { text: 'TEXT', json: 'JSON', hex: 'HEX' };
   let groups = [];
   let saved;
+  let runningTooling;
   let groupPath = [0];
   let ruleIndex = -1;
   let editing = false;
@@ -51,6 +52,8 @@ function installMock({ get, bridge, element, applyState }) {
   const siblings = () => groupPath.length === 1 ? groups : groupAt(groupPath.slice(0, -1)).children;
   const activeRule = () => activeGroup()?.rules[ruleIndex];
   const activeTooling = () => activeGroup()?.files?.[ruleIndex - activeGroup().rules.length];
+  const isRunningTooling = (root, file) => Boolean(runningTooling &&
+    savedEntries.get(root) === saved?.groups[runningTooling.id] && savedEntries.get(file)?.name === runningTooling.file);
   function* walk(nodes) {
     for (const { node } of walkMockGroups(nodes)) yield node;
   }
@@ -287,7 +290,7 @@ function installMock({ get, bridge, element, applyState }) {
           const child = element('li');
           const button = entry(path, group.rules.length + fileIndex, file.name.split('/').at(-1), 'file', file);
           button.title = file.name;
-          if (root.activeFile === file.name) button.append(element('span', '当前', 'tag'));
+          if (isRunningTooling(root, file)) button.append(element('span', '当前', 'tag'));
           child.append(button);
           children.push(child);
         }
@@ -363,12 +366,11 @@ function installMock({ get, bridge, element, applyState }) {
     get('mock-project-owner').textContent = inheritsSettings ? `使用「${root.name}」的项目与协议设置` : '';
     const current = get('mock-tooling-current');
     current.hidden = isChild || !root?.activeFile;
-    current.textContent = root?.activeFile ? `当前工装文本 · ${root.activeFile}` : '';
+    current.textContent = root?.activeFile ? `分组回包文本 · ${root.activeFile}` : '';
     if (file) {
-      const isActive = root.activeFile === file.name;
       get('mock-tooling-name').textContent = file.name;
-      get('mock-tooling-status').textContent =
-        isActive ? '当前用于回包的工装文本。' : '设为当前文本并保存后，此文件用于回包。';
+      get('mock-tooling-status').textContent = isRunningTooling(root, file) ? '本次监听正在使用此文本回包。' :
+        root.activeFile === file.name ? '此文本已选为本分组的回包文本。' : '可设为本分组的回包文本，保存后生效。';
       if (syncFields) get('mock-tooling-text').value = file.text;
     } else if (syncFields) get('mock-tooling-text').value = '';
     if (group) get('mock-group-match-hint').textContent = hints[root.matchType];
@@ -969,7 +971,7 @@ function installMock({ get, bridge, element, applyState }) {
     finally { saving = false; render(false); }
   });
 
-  return async function openMock() {
+  async function openMock() {
     if (saved) {
       editing = false;
       renderEditMode();
@@ -993,5 +995,13 @@ function installMock({ get, bridge, element, applyState }) {
       setFeedback(value.warning, Boolean(value.warning));
     } catch (error) { setFeedback(error.message, true); }
     finally { loading = false; render(); }
-  };
+  }
+
+  function updateActiveTooling(next) {
+    if (next?.id === runningTooling?.id && next?.file === runningTooling?.file) return;
+    runningTooling = next;
+    if (saved) render(false);
+  }
+
+  return { openMock, updateActiveTooling };
 }
