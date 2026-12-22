@@ -6,9 +6,13 @@ public typealias CBManagerState = CoreBluetooth.CBManagerState
 public typealias CBPeripheralState = CoreBluetooth.CBPeripheralState
 public typealias CBCharacteristicProperties = CoreBluetooth.CBCharacteristicProperties
 public typealias CBCharacteristicWriteType = CoreBluetooth.CBCharacteristicWriteType
+public typealias CBAdvertisementData = [String: Any]
 public let CBAdvertisementDataLocalNameKey = CoreBluetooth.CBAdvertisementDataLocalNameKey
 public let CBAdvertisementDataServiceUUIDsKey = CoreBluetooth.CBAdvertisementDataServiceUUIDsKey
 public let CBAdvertisementDataIsConnectable = CoreBluetooth.CBAdvertisementDataIsConnectable
+public let CBAdvertisementDataManufacturerDataKey = CoreBluetooth.CBAdvertisementDataManufacturerDataKey
+public let CBAdvertisementDataServiceDataKey = CoreBluetooth.CBAdvertisementDataServiceDataKey
+public let CBAdvertisementDataTxPowerLevelKey = CoreBluetooth.CBAdvertisementDataTxPowerLevelKey
 public let CBCentralManagerScanOptionAllowDuplicatesKey = CoreBluetooth.CBCentralManagerScanOptionAllowDuplicatesKey
 
 extension CBUUID {
@@ -50,6 +54,8 @@ public final class CBCentralManager: NSObject {
     @objc public private(set) var state: CBManagerState = .unknown
     @objc public var isScanning: Bool { scanID != nil }
     let queue: DispatchQueue
+    private let callbackQueueIsMain: Bool
+    private let queueKey = DispatchSpecificKey<UInt8>()
     private var socket: BridgeSocket?
     private let reconnects: Bool
     private var reconnectDelay: TimeInterval = 0.5
@@ -62,6 +68,9 @@ public final class CBCentralManager: NSObject {
     private var seen: Set<UUID> = []
     private var peripherals: [UUID: CBPeripheral] = [:]
     private var links: [String: CBPeripheral] = [:]
+    /// Internal test hook: observes every request frame just before it is sent
+    /// to the bridge, including pair retries and individual write fragments.
+    var requestObserver: ((String, Frame) -> Void)?
 
     @objc(initWithDelegate:queue:)
     public convenience init(delegate: CBCentralManagerDelegate?, queue: DispatchQueue?) {
@@ -72,9 +81,22 @@ public final class CBCentralManager: NSObject {
     public init(delegate: CBCentralManagerDelegate?, queue: DispatchQueue?, options: [String: Any]?) {
         self.delegate = delegate
         reconnects = options?["BLE2WiFiReconnect"] as? Bool == true
-        self.queue = DispatchQueue(label: "BLE2WiFi.central", target: queue ?? .main)
+        let target = queue ?? .main
+        self.callbackQueueIsMain = target === DispatchQueue.main
+        self.queue = DispatchQueue(label: "BLE2WiFi.central", target: target)
         super.init()
+        self.queue.setSpecific(key: queueKey, value: 1)
+        if !callbackQueueIsMain { target.setSpecific(key: queueKey, value: 1) }
         self.queue.async { [weak self] in self?.open() }
+    }
+
+    /// Runs `body` on the central queue synchronously, avoiding a deadlock when
+    /// the caller is already on the queue (or on the main thread when the queue
+    /// targets the main queue).
+    func onQueue<T>(_ body: () -> T) -> T {
+        if DispatchQueue.getSpecific(key: queueKey) != nil { return body() }
+        if callbackQueueIsMain && Thread.isMainThread { return body() }
+        return queue.sync(execute: body)
     }
 
     private func open() {
@@ -124,6 +146,41 @@ public final class CBCentralManager: NSObject {
 
     @objc public func stopScan() { queue.async { [weak self] in self?.stopActiveScan() } }
 
+    /// Returns the cached `CBPeripheral` objects for the given identifiers (a
+    /// peripheral is cached after it was seen in a scan result).
+    @objc(retrievePeripheralsWithIdentifiers:)
+    public func retrievePeripherals(withIdentifiers identifiers: [UUID]) -> [CBPeripheral] {
+        onQueue {
+            var result: [CBPeripheral] = []
+            for identifier in identifiers {
+                let peripheral = peripherals[identifier] ?? links.values.first(where: { $0.identifier == identifier })
+                if let peripheral = peripheral, !result.contains(where: { $0 === peripheral }) {
+                    result.append(peripheral)
+                }
+            }
+            return result
+        }
+    }
+
+    /// Returns connected peripherals, optionally filtered by service UUIDs.
+    /// Matches discovered services and services seen in the scan advertisement.
+    @objc(retrieveConnectedPeripheralsWithServices:)
+    public func retrieveConnectedPeripherals(withServices serviceUUIDs: [CBUUID]) -> [CBPeripheral] {
+        onQueue {
+            let filter = Set(serviceUUIDs.map(\.wireUUID))
+            var result: [CBPeripheral] = []
+            for peripheral in links.values where peripheral.state == .connected {
+                if !filter.isEmpty {
+                    let known = (peripheral.services ?? []).map { $0.uuid.wireUUID } +
+                        peripheral.advertisedServiceUUIDs.map(\.wireUUID)
+                    guard known.contains(where: { filter.contains($0) }) else { continue }
+                }
+                if !result.contains(where: { $0 === peripheral }) { result.append(peripheral) }
+            }
+            return result
+        }
+    }
+
     private func stopActiveScan() {
         guard let id = scanID else { return }
         scanID = nil
@@ -141,7 +198,9 @@ public final class CBCentralManager: NSObject {
             self.request("connect", ["connectionId": id, "deviceId": peripheral.identifier.uuidString.lowercased()]) { [weak self] result in
                 guard let self = self, peripheral.connectionID == id, peripheral.state == .connecting else { return }
                 switch result {
-                case .success:
+                case .success(let result):
+                    peripheral.maximumWriteLength = (result["maxWriteLength"] as? Int) ?? 512
+                    peripheral.mtu = result["mtu"] as? Int
                     peripheral.state = .connected
                     self.delegate?.centralManager?(self, didConnect: peripheral)
                 case .failure(let error): self.end(id, error: error)
@@ -169,7 +228,38 @@ public final class CBCentralManager: NSObject {
             completion(.failure(BLE2WiFiError("BLE bridge is not connected")))
             return
         }
+        requestObserver?(operation, fields)
         socket.request(operation, fields, completion: completion)
+    }
+
+    /// Sends a request that may require the simulated pairing gate. On the first
+    /// "Link is not paired" failure this sends the optional `pair` operation and
+    /// retries the original request exactly once; every other error is passed
+    /// through unchanged.
+    func requestWithPairingRetry(_ operation: String, _ fields: Frame, completion: @escaping BridgeSocket.Completion) {
+        request(operation, fields) { [weak self] result in
+            guard let self = self else { return }
+            guard case .failure(let error) = result, Self.isNotPairedError(error),
+                  let connectionId = fields["connectionId"] as? String,
+                  let peripheral = self.links[connectionId] else {
+                completion(result)
+                return
+            }
+            peripheral.requestPairing { pairingError in
+                if let pairingError = pairingError {
+                    completion(.failure(pairingError))
+                } else {
+                    self.request(operation, fields, completion: completion)
+                }
+            }
+        }
+    }
+
+    private static func isNotPairedError(_ error: Error) -> Bool {
+        if let error = error as? BLE2WiFiError {
+            return error.message == "Link is not paired" || error.gattStatus == 0x05
+        }
+        return error.localizedDescription == "Link is not paired"
     }
 
     private func transportClosed(_ error: Error) {
@@ -207,6 +297,8 @@ public final class CBCentralManager: NSObject {
         }
         peripheral.services = nil
         peripheral.state = .disconnected
+        peripheral.resetPairing()
+        peripheral.resetWriteQueue()
         if previous == .connecting {
             delegate?.centralManager?(self, didFailToConnect: peripheral, error: error)
         } else {
@@ -224,10 +316,10 @@ public final class CBCentralManager: NSObject {
             let peripheral = peripherals[deviceID] ?? CBPeripheral(identifier: deviceID, central: self)
             peripheral.name = frame["name"] as? String
             peripheral.bridgeAddress = frame["address"] as? String
+            peripheral.lastRSSI = NSNumber(value: rssi)
+            peripheral.advertisedServiceUUIDs = (frame["serviceUuids"] as? [String] ?? []).compactMap(CBUUID.wire)
             peripherals[deviceID] = peripheral
-            var advertisement: Frame = [CBAdvertisementDataIsConnectable: true]
-            advertisement[CBAdvertisementDataLocalNameKey] = peripheral.name
-            advertisement[CBAdvertisementDataServiceUUIDsKey] = (frame["serviceUuids"] as? [String] ?? []).compactMap(CBUUID.wire)
+            let advertisement = advertisementData(for: frame, name: peripheral.name)
             delegate?.centralManager?(self, didDiscover: peripheral, advertisementData: advertisement, rssi: NSNumber(value: rssi))
         case "notification":
             if let id = frame["connectionId"] as? String { links[id]?.notify(frame) }
@@ -235,5 +327,41 @@ public final class CBCentralManager: NSObject {
             if let id = frame["connectionId"] as? String { end(id, error: BLE2WiFiError("Remote peripheral disconnected")) }
         default: break
         }
+    }
+
+    private func advertisementData(for frame: Frame, name: String?) -> Frame {
+        var advertisement: Frame = [CBAdvertisementDataIsConnectable: true]
+        if let name = name { advertisement[CBAdvertisementDataLocalNameKey] = name }
+        advertisement[CBAdvertisementDataServiceUUIDsKey] = (frame["serviceUuids"] as? [String] ?? []).compactMap(CBUUID.wire)
+        if let hex = frame["manufacturerData"] as? String, let data = Self.hexData(hex) {
+            advertisement[CBAdvertisementDataManufacturerDataKey] = data
+        }
+        if let records = frame["serviceData"] as? [Frame] {
+            var serviceData: [CBUUID: Data] = [:]
+            for record in records {
+                guard let uuid = (record["uuid"] as? String).flatMap(CBUUID.wire),
+                      let hex = record["hex"] as? String, let data = Self.hexData(hex) else { continue }
+                serviceData[uuid] = data
+            }
+            if !serviceData.isEmpty { advertisement[CBAdvertisementDataServiceDataKey] = serviceData }
+        }
+        if let txPower = frame["txPower"] as? Int {
+            advertisement[CBAdvertisementDataTxPowerLevelKey] = NSNumber(value: txPower)
+        }
+        return advertisement
+    }
+
+    private static func hexData(_ text: String) -> Data? {
+        let hex = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard hex.count % 2 == 0 else { return nil }
+        var data = Data(capacity: hex.count / 2)
+        var index = hex.startIndex
+        while index < hex.endIndex {
+            let end = hex.index(index, offsetBy: 2)
+            guard let byte = UInt8(hex[index..<end], radix: 16) else { return nil }
+            data.append(byte)
+            index = end
+        }
+        return data
     }
 }

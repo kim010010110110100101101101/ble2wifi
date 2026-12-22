@@ -6,6 +6,8 @@ contextBridge.exposeInMainWorld('bleBridge', {
   openStandardMockLibrary: call('openStandardMockLibrary'),
   clear: call('clear'), notify: call('notify'), disconnect: call('disconnect'), copy: call('copy'),
   mockConfig: call('mockConfig'), saveMock: call('saveMock'), previewMock: call('previewMock'),
+  deviceLibrary: call('deviceLibrary'), validateDevice: call('validateDevice'), saveDevice: call('saveDevice'),
+  deleteDevice: call('deleteDevice'), setDeviceState: call('setDeviceState'),
   protocolPreview: call('protocolPreview'),
   importMock: call('importMock'), exportMock: call('exportMock'), saveMockFile: call('saveMockFile'),
   importToolingGroup: call('importToolingGroup'),

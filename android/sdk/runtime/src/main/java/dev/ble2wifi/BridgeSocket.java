@@ -17,7 +17,16 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 final class BridgeSocket extends WebSocketListener {
-    interface Reply { void accept(JSONObject result); }
+    interface Reply {
+        void accept(JSONObject result);
+        /** Called for {"ok":false,"error":...} replies; legacy single-argument callers see accept(null). */
+        default void fail(String error) { accept(null); }
+        /**
+         * Called instead of {@link #fail(String)} when the failure result carries a GATT/ATT
+         * status (1..255). Legacy callers that only override the single-argument form keep working.
+         */
+        default void fail(String error, int gattStatus) { fail(error); }
+    }
     interface Events { void accept(JSONObject event); }
 
     private static final int LIMIT = 65536;
@@ -71,7 +80,7 @@ final class BridgeSocket extends WebSocketListener {
         pending.clear();
         outstanding.values().forEach(request -> {
             queue.removeCallbacks(request.timeout());
-            request.reply().accept(null);
+            request.reply().fail(null);
         });
         events.accept(null);
     }
@@ -98,7 +107,16 @@ final class BridgeSocket extends WebSocketListener {
                     Pending request = pending.remove(frame.getString("id"));
                     if (request == null) return;
                     queue.removeCallbacks(request.timeout());
-                    request.reply().accept(Boolean.TRUE.equals(frame.opt("ok")) ? frame : null);
+                    if (Boolean.TRUE.equals(frame.opt("ok"))) request.reply().accept(frame);
+                    else {
+                        Object error = frame.opt("error");
+                        String message = error instanceof String ? (String) error : null;
+                        // Optional GATT/ATT status: only integers 1..255 are meaningful; legacy
+                        // failures without the field keep the single-argument fail() path.
+                        int gattStatus = frame.optInt("gattStatus", 0);
+                        if (gattStatus >= 1 && gattStatus <= 255) request.reply().fail(message, gattStatus);
+                        else request.reply().fail(message);
+                    }
                 }
             } catch (JSONException error) { close(); }
         });

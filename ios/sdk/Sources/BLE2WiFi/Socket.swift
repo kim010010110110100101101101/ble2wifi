@@ -139,14 +139,18 @@ public final class ObjectiveCBridge: NSObject {
 
 public struct BLE2WiFiError: LocalizedError {
     public let message: String
+    /// Optional ATT status (1...255) carried by a failed GATT operation, e.g.
+    /// 0x05 when the link is not paired. Nil for transport/configuration errors.
+    public let gattStatus: Int?
     /// False for configuration errors (ATS, wrong token, wrong path) that a
     /// reconnect cannot fix.
     let recoverable: Bool
     public var errorDescription: String? { message }
 
-    init(_ message: String, recoverable: Bool = true) {
+    init(_ message: String, recoverable: Bool = true, gattStatus: Int? = nil) {
         self.message = message
         self.recoverable = recoverable
+        self.gattStatus = gattStatus
     }
 }
 
@@ -367,8 +371,17 @@ final class BridgeSocket {
                   let ok = frame["ok"] as? Bool, let (completion, timeout) = pending.removeValue(forKey: id) {
             timeout.cancel()
             if ok { completion(.success(frame)) }
-            else { completion(.failure(BLE2WiFiError(frame["error"] as? String ?? "BLE request failed"))) }
+            else { completion(.failure(Self.failure(from: frame))) }
         }
+    }
+
+    /// Builds the error for an `ok:false` result frame. The legacy `error`
+    /// text is preserved; an optional integer `gattStatus` (1...255) becomes
+    /// `BLE2WiFiError.gattStatus`.
+    static func failure(from frame: Frame) -> BLE2WiFiError {
+        let message = frame["error"] as? String ?? "BLE request failed"
+        let status = (frame["gattStatus"] as? Int).flatMap { (1...255).contains($0) ? $0 : nil }
+        return BLE2WiFiError(message, gattStatus: status)
     }
 
     private func fail(_ error: Error) {

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createActions } from '../actions.mjs';
 import { createBridge } from '../bridge.mjs';
+import { persistDeviceFile, restoreDeviceFile } from '../device-storage.mjs';
 import { openHistoryFile } from '../history.mjs';
 import { persistMockFile, restoreMockFile } from '../mock-storage.mjs';
 
@@ -22,14 +23,16 @@ async function initialize(clear = false) {
   if (bridge) await bridge.stop();
   await history?.flush();
   if (clear) {
-    for (const file of ['mock-rules.json', 'ble-history.json', 'export.json', 'export.txt']) await rm(join(workspace, file), { force: true });
+    for (const file of ['mock-rules.json', 'devices.json', 'ble-history.json', 'export.json', 'export.txt']) await rm(join(workspace, file), { force: true });
   }
   historyWarning = undefined;
   bridge = createBridge(() => history?.schedule());
   history = openHistoryFile(join(workspace, 'ble-history.json'), bridge.history, (warning) => { historyWarning = warning; });
   mockWarning = restoreMockFile(join(workspace, 'mock-rules.json'), bridge);
+  restoreDeviceFile(join(workspace, 'devices.json'), bridge);
   actions = createActions({ bridge, getHistoryFile: () => history, getMockWarning: () => mockWarning,
     persistMock: (config) => { persistMockFile(join(workspace, 'mock-rules.json'), config); mockWarning = undefined; },
+    persistDevices: (profiles) => { persistDeviceFile(join(workspace, 'devices.json'), profiles); },
     showSaveDialog: async ({ filters }) => {
       exportPath = join(workspace, `export.${filters[0].extensions[0]}`);
       return { canceled: false, filePath: exportPath };

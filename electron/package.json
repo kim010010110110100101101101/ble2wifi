@@ -10,6 +10,7 @@
   },
   "scripts": {
     "start": "electron .",
+    "lint": "eslint . --max-warnings 0",
     "test": "node --test",
     "test:ui": "playwright test",
     "package": "electron-packager . BLE2WiFi --out=out --overwrite"
@@ -20,7 +21,10 @@
   },
   "devDependencies": {
     "@electron/packager": "20.3.0",
+    "@eslint/js": "^9.39.5",
     "@playwright/test": "1.65.1",
-    "electron": "45.4.1"
+    "electron": "45.4.1",
+    "eslint": "^9.39.5",
+    "globals": "^17.15.1"
   }
 }

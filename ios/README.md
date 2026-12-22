@@ -124,10 +124,12 @@ Debug 下先调用 `try BLE2WiFiConfiguration.configure(url: url)`，再创建 `
 
 ### 接入边界
 
-两种语言都只切换宿主明确接入的 BLE 调用；两套 Demo 的 Release 不链接桥接库，使用系统 CoreBluetooth。**仅添加 Pod 不会自动接管任意 App 的蓝牙调用**：显式使用 `CoreBluetooth.*` 的 Swift 代码、没有导入兼容头的 Objective-C 文件和预编译 SDK 不会切换到 WS。目前覆盖 BLE Central 的扫描、连接、服务与特征发现、读写、通知和断开，不包含配对、后台扫描或完整 CoreBluetooth API。WS 断线后需重新创建 manager 开启新会话。发布 Pod 前需填写真实仓库和许可信息。
+两种语言都只切换宿主明确接入的 BLE 调用；两套 Demo 的 Release 不链接桥接库，使用系统 CoreBluetooth。**仅添加 Pod 不会自动接管任意 App 的蓝牙调用**：显式使用 `CoreBluetooth.*` 的 Swift 代码、没有导入兼容头的 Objective-C 文件和预编译 SDK 不会切换到 WS。目前覆盖 BLE Central 的扫描、连接、服务与特征发现、读写、通知、断开、配对门禁与显式 pair（自动 pair 重试）；不包含后台扫描或完整 CoreBluetooth API。WS 断线后需重新创建 manager 开启新会话。发布 Pod 前需填写真实仓库和许可信息。
 
 ## SDK 自测
 
 在 `ios/sdk/` 运行 `pod lib lint --allow-warnings --skip-tests` 验证 Pod 构建。模拟器服务运行时执行 `BLE2WIFI_TEST_URL=ws://127.0.0.1:8765/ble swift test` 验证回环。
 
-在 macOS 的 `simulator/` 运行 `npm run test:ios`，会自动启动临时 Echo 和 VCI 指令体项目，执行 SDK 的原始字节与完整帧收发测试，并关闭临时服务。
+在 macOS 的 `simulator/` 运行 `npm run test:ios`，会自动启动临时 Echo、VCI 指令体项目与通用 fixture，执行旧 SDK 测试与通用设备端到端测试（共 13 项：Echo 6 + P0 3 + P1 3 + 通用 1），并关闭临时服务。
+
+Round 3 新增 iOS API：`readRSSI()`、`discoverIncludedServices`、`retrievePeripherals(withIdentifiers:)`、`retrieveConnectedPeripherals(withServices:)` 及对应 delegate selector；显式 `pair()/pair(completion:)/isPaired/didCompletePairing`；`BLE2WiFiError.gattStatus`；MTU 已知时 `writeValue` 自动按 `offset/final` 分片（withResponse 仅最终回调）。未做真实 ATT MTU 请求（CoreBluetooth 无公开 API）；RSSI 取最近扫描值，includedServices 恒空，didModifyServices 仅声明。

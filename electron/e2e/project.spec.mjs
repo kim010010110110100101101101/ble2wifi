@@ -662,7 +662,7 @@ test('request history shows the live listener before traffic and updates the sam
   await page.evaluate(() => localStorage.setItem('listener-profile', 'vci'));
   await page.reload();
   const mode = page.locator('#listener-profile');
-  await expect(mode.locator('option')).toHaveText(['项目指令体模拟', '原始字节 / Echo']);
+  await expect(mode.locator('option')).toHaveText(['项目指令体模拟', '通用设备模拟', '原始字节 / Echo']);
   await expect(mode).toHaveValue('project');
   await mode.selectOption('echo');
   await page.locator('#port').fill(String(await unusedPort()));

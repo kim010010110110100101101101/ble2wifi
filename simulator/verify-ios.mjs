@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { compileMock } from './mock.mjs';
 import { compileProject } from './project.mjs';
+import { compileDevice } from './device.mjs';
+import { genericSdkProfile } from './fixtures/generic-sdk-profile.mjs';
 import { startSimulator } from './server.mjs';
 
 function startProject(name) {
@@ -30,6 +32,7 @@ async function runSdkTests(servers) {
     cwd: fileURLToPath(new URL('../ios/sdk/', import.meta.url)), stdio: 'inherit',
     env: { ...process.env, BLE2WIFI_TEST_URL: endpoint(servers[0]), BLE2WIFI_FRAMED_TEST_URL: endpoint(servers[1]),
       BLE2WIFI_ECU_TEST_URL: endpoint(servers[2]),
+      BLE2WIFI_GENERIC_TEST_URL: endpoint(servers[3]),
       BLE2WIFI_FRAMED_TEST_PAYLOAD: payload, BLE2WIFI_FRAMED_TEST_EXPECTED: expected },
   });
   const [code] = await once(child, 'exit');
@@ -84,7 +87,8 @@ try {
   if (simulatorMode) {
     servers.push(startProject('project-ecu-vci-example.json'), startProject('project-elm327-example.json'));
   } else {
-    servers.push(startSimulator({ port: 0 }), startProject('project-vci-example.json'), startProject('project-ecu-vci-example.json'));
+    servers.push(startSimulator({ port: 0 }), startProject('project-vci-example.json'), startProject('project-ecu-vci-example.json'),
+      startSimulator({ port: 0, device: compileDevice(genericSdkProfile) }));
   }
   await Promise.all(servers.map((server) => once(server, 'listening')));
   if (simulatorMode) await runSimulatorTests(servers, process.argv[3]);

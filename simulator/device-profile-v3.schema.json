@@ -1,0 +1,1951 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ble2wifi.local/schemas/device-profile-v3.schema.json",
+  "title": "BLE2WiFi generic DeviceProfile v3",
+  "description": "通用蓝牙设备 Profile v3 的 JSON Schema（含 Round 3 P1 声明式 DSL）。结构与主要约束以此为准；GATT 引用存在性、跨字段一致性、payload 上下文等由 simulator/profile.mjs 编译期校验。",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "id",
+    "name",
+    "peripheral",
+    "gatt"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "const": 3
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "\\S"
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 256
+    },
+    "category": {
+      "type": "string",
+      "maxLength": 32
+    },
+    "peripheral": {
+      "$ref": "#/$defs/peripheral"
+    },
+    "options": {
+      "$ref": "#/$defs/options"
+    },
+    "gatt": {
+      "$ref": "#/$defs/gatt"
+    },
+    "state": {
+      "$ref": "#/$defs/stateObject"
+    },
+    "linkState": {
+      "$ref": "#/$defs/jsonObject",
+      "description": "P1 每连接状态初值（每个 link 独立 clone；与 device state 隔离）"
+    },
+    "behavior": {
+      "$ref": "#/$defs/behavior"
+    }
+  },
+  "$defs": {
+    "safeInteger": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991,
+      "description": "JS 安全整数（Number.isSafeInteger）"
+    },
+    "offset": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1048576,
+      "description": "字节偏移，0–1048576"
+    },
+    "jsonValue": {
+      "description": "任意 JSON 值（递归）",
+      "anyOf": [
+        {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ]
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/jsonValue"
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/jsonValue"
+          }
+        }
+      ]
+    },
+    "jsonObject": {
+      "type": "object",
+      "description": "任意 JSON 对象（值类型任意）"
+    },
+    "uuid": {
+      "type": "string",
+      "description": "16/32/128 位 UUID 表示：4 位 Hex、8 位 Hex 或标准 36 字符 UUID（可带首尾空白）",
+      "pattern": "^\\s*(?:[0-9a-fA-F]{4}|[0-9a-fA-F]{8}|[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12})\\s*$"
+    },
+    "hexString": {
+      "type": "string",
+      "description": "非空 Hex 字节串；允许字节间空白，编译后规范化为大写无空白 Hex",
+      "pattern": "^\\s*(?:[0-9a-fA-F]{2}\\s*)+$"
+    },
+    "valueSource": {
+      "type": "string",
+      "description": "ValueSpec/ScalarSpec 数据源：payload、state.<a.b> 或 link.<a.b>（P1 linkState）；路径段不可为空或 __proto__/constructor/prototype",
+      "pattern": "^(?:payload|(?:state|link)\\.(?!(?:__proto__|constructor|prototype)(?:\\.|$))[^.]+(?:\\.(?!(?:__proto__|constructor|prototype)(?:\\.|$))[^.]+)*)$"
+    },
+    "u8Item": {
+      "type": "object",
+      "description": "数值提取 u8（payload 源必须带 offset）",
+      "required": [
+        "u8"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "u8": {
+          "$ref": "#/$defs/valueSource"
+        },
+        "offset": {
+          "$ref": "#/$defs/offset"
+        }
+      },
+      "if": {
+        "properties": {
+          "u8": {
+            "const": "payload"
+          }
+        },
+        "required": [
+          "u8"
+        ]
+      },
+      "then": {
+        "required": [
+          "offset"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "offset"
+          ]
+        }
+      }
+    },
+    "u16leItem": {
+      "type": "object",
+      "description": "数值提取 u16le（payload 源必须带 offset）",
+      "required": [
+        "u16le"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "u16le": {
+          "$ref": "#/$defs/valueSource"
+        },
+        "offset": {
+          "$ref": "#/$defs/offset"
+        }
+      },
+      "if": {
+        "properties": {
+          "u16le": {
+            "const": "payload"
+          }
+        },
+        "required": [
+          "u16le"
+        ]
+      },
+      "then": {
+        "required": [
+          "offset"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "offset"
+          ]
+        }
+      }
+    },
+    "u16beItem": {
+      "type": "object",
+      "description": "数值提取 u16be（payload 源必须带 offset）",
+      "required": [
+        "u16be"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "u16be": {
+          "$ref": "#/$defs/valueSource"
+        },
+        "offset": {
+          "$ref": "#/$defs/offset"
+        }
+      },
+      "if": {
+        "properties": {
+          "u16be": {
+            "const": "payload"
+          }
+        },
+        "required": [
+          "u16be"
+        ]
+      },
+      "then": {
+        "required": [
+          "offset"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "offset"
+          ]
+        }
+      }
+    },
+    "u32leItem": {
+      "type": "object",
+      "description": "数值提取 u32le（payload 源必须带 offset）",
+      "required": [
+        "u32le"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "u32le": {
+          "$ref": "#/$defs/valueSource"
+        },
+        "offset": {
+          "$ref": "#/$defs/offset"
+        }
+      },
+      "if": {
+        "properties": {
+          "u32le": {
+            "const": "payload"
+          }
+        },
+        "required": [
+          "u32le"
+        ]
+      },
+      "then": {
+        "required": [
+          "offset"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "offset"
+          ]
+        }
+      }
+    },
+    "u32beItem": {
+      "type": "object",
+      "description": "数值提取 u32be（payload 源必须带 offset）",
+      "required": [
+        "u32be"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "u32be": {
+          "$ref": "#/$defs/valueSource"
+        },
+        "offset": {
+          "$ref": "#/$defs/offset"
+        }
+      },
+      "if": {
+        "properties": {
+          "u32be": {
+            "const": "payload"
+          }
+        },
+        "required": [
+          "u32be"
+        ]
+      },
+      "then": {
+        "required": [
+          "offset"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "offset"
+          ]
+        }
+      }
+    },
+    "i8Item": {
+      "type": "object",
+      "description": "数值提取 i8（payload 源必须带 offset）",
+      "required": [
+        "i8"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "i8": {
+          "$ref": "#/$defs/valueSource"
+        },
+        "offset": {
+          "$ref": "#/$defs/offset"
+        }
+      },
+      "if": {
+        "properties": {
+          "i8": {
+            "const": "payload"
+          }
+        },
+        "required": [
+          "i8"
+        ]
+      },
+      "then": {
+        "required": [
+          "offset"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "offset"
+          ]
+        }
+      }
+    },
+    "i16leItem": {
+      "type": "object",
+      "description": "数值提取 i16le（payload 源必须带 offset）",
+      "required": [
+        "i16le"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "i16le": {
+          "$ref": "#/$defs/valueSource"
+        },
+        "offset": {
+          "$ref": "#/$defs/offset"
+        }
+      },
+      "if": {
+        "properties": {
+          "i16le": {
+            "const": "payload"
+          }
+        },
+        "required": [
+          "i16le"
+        ]
+      },
+      "then": {
+        "required": [
+          "offset"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "offset"
+          ]
+        }
+      }
+    },
+    "i16beItem": {
+      "type": "object",
+      "description": "数值提取 i16be（payload 源必须带 offset）",
+      "required": [
+        "i16be"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "i16be": {
+          "$ref": "#/$defs/valueSource"
+        },
+        "offset": {
+          "$ref": "#/$defs/offset"
+        }
+      },
+      "if": {
+        "properties": {
+          "i16be": {
+            "const": "payload"
+          }
+        },
+        "required": [
+          "i16be"
+        ]
+      },
+      "then": {
+        "required": [
+          "offset"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "offset"
+          ]
+        }
+      }
+    },
+    "i32leItem": {
+      "type": "object",
+      "description": "数值提取 i32le（payload 源必须带 offset）",
+      "required": [
+        "i32le"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "i32le": {
+          "$ref": "#/$defs/valueSource"
+        },
+        "offset": {
+          "$ref": "#/$defs/offset"
+        }
+      },
+      "if": {
+        "properties": {
+          "i32le": {
+            "const": "payload"
+          }
+        },
+        "required": [
+          "i32le"
+        ]
+      },
+      "then": {
+        "required": [
+          "offset"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "offset"
+          ]
+        }
+      }
+    },
+    "i32beItem": {
+      "type": "object",
+      "description": "数值提取 i32be（payload 源必须带 offset）",
+      "required": [
+        "i32be"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "i32be": {
+          "$ref": "#/$defs/valueSource"
+        },
+        "offset": {
+          "$ref": "#/$defs/offset"
+        }
+      },
+      "if": {
+        "properties": {
+          "i32be": {
+            "const": "payload"
+          }
+        },
+        "required": [
+          "i32be"
+        ]
+      },
+      "then": {
+        "required": [
+          "offset"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "offset"
+          ]
+        }
+      }
+    },
+    "f32leItem": {
+      "type": "object",
+      "description": "数值提取 f32le（payload 源必须带 offset）",
+      "required": [
+        "f32le"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "f32le": {
+          "$ref": "#/$defs/valueSource"
+        },
+        "offset": {
+          "$ref": "#/$defs/offset"
+        }
+      },
+      "if": {
+        "properties": {
+          "f32le": {
+            "const": "payload"
+          }
+        },
+        "required": [
+          "f32le"
+        ]
+      },
+      "then": {
+        "required": [
+          "offset"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "offset"
+          ]
+        }
+      }
+    },
+    "f32beItem": {
+      "type": "object",
+      "description": "数值提取 f32be（payload 源必须带 offset）",
+      "required": [
+        "f32be"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "f32be": {
+          "$ref": "#/$defs/valueSource"
+        },
+        "offset": {
+          "$ref": "#/$defs/offset"
+        }
+      },
+      "if": {
+        "properties": {
+          "f32be": {
+            "const": "payload"
+          }
+        },
+        "required": [
+          "f32be"
+        ]
+      },
+      "then": {
+        "required": [
+          "offset"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "offset"
+          ]
+        }
+      }
+    },
+    "f64leItem": {
+      "type": "object",
+      "description": "数值提取 f64le（payload 源必须带 offset）",
+      "required": [
+        "f64le"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "f64le": {
+          "$ref": "#/$defs/valueSource"
+        },
+        "offset": {
+          "$ref": "#/$defs/offset"
+        }
+      },
+      "if": {
+        "properties": {
+          "f64le": {
+            "const": "payload"
+          }
+        },
+        "required": [
+          "f64le"
+        ]
+      },
+      "then": {
+        "required": [
+          "offset"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "offset"
+          ]
+        }
+      }
+    },
+    "f64beItem": {
+      "type": "object",
+      "description": "数值提取 f64be（payload 源必须带 offset）",
+      "required": [
+        "f64be"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "f64be": {
+          "$ref": "#/$defs/valueSource"
+        },
+        "offset": {
+          "$ref": "#/$defs/offset"
+        }
+      },
+      "if": {
+        "properties": {
+          "f64be": {
+            "const": "payload"
+          }
+        },
+        "required": [
+          "f64be"
+        ]
+      },
+      "then": {
+        "required": [
+          "offset"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "offset"
+          ]
+        }
+      }
+    },
+    "asciiItem": {
+      "type": "object",
+      "description": "ASCII 提取: { ascii: src, offset?, length? }（payload 源必须有 offset）",
+      "required": [
+        "ascii"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "ascii": {
+          "$ref": "#/$defs/valueSource"
+        },
+        "offset": {
+          "$ref": "#/$defs/offset"
+        },
+        "length": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        }
+      },
+      "if": {
+        "properties": {
+          "ascii": {
+            "const": "payload"
+          }
+        },
+        "required": [
+          "ascii"
+        ]
+      },
+      "then": {
+        "required": [
+          "offset"
+        ]
+      }
+    },
+    "nestedBytes": {
+      "type": "object",
+      "description": "字节构造中嵌套 { bytes: [...] }",
+      "required": [
+        "bytes"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "bytes": {
+          "$ref": "#/$defs/byteItemArray"
+        }
+      }
+    },
+    "byteItem": {
+      "description": "字节项：0–255 整数、{ bytes }、数值提取（含 P1 有符号/浮点）或 ascii 提取",
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        },
+        {
+          "$ref": "#/$defs/nestedBytes"
+        },
+        {
+          "$ref": "#/$defs/u8Item"
+        },
+        {
+          "$ref": "#/$defs/u16leItem"
+        },
+        {
+          "$ref": "#/$defs/u16beItem"
+        },
+        {
+          "$ref": "#/$defs/u32leItem"
+        },
+        {
+          "$ref": "#/$defs/u32beItem"
+        },
+        {
+          "$ref": "#/$defs/i8Item"
+        },
+        {
+          "$ref": "#/$defs/i16leItem"
+        },
+        {
+          "$ref": "#/$defs/i16beItem"
+        },
+        {
+          "$ref": "#/$defs/i32leItem"
+        },
+        {
+          "$ref": "#/$defs/i32beItem"
+        },
+        {
+          "$ref": "#/$defs/f32leItem"
+        },
+        {
+          "$ref": "#/$defs/f32beItem"
+        },
+        {
+          "$ref": "#/$defs/f64leItem"
+        },
+        {
+          "$ref": "#/$defs/f64beItem"
+        },
+        {
+          "$ref": "#/$defs/asciiItem"
+        }
+      ]
+    },
+    "byteItemArray": {
+      "type": "array",
+      "maxItems": 65536,
+      "items": {
+        "$ref": "#/$defs/byteItem"
+      }
+    },
+    "valueSpec": {
+      "description": "ValueSpec：Hex 字符串、{ text }、{ payload: true }（仅 write 上下文）或 { bytes: [...] }",
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F\\s]*$",
+          "description": "Hex 字节串（允许空白与空串；编译期检查偶数位）"
+        },
+        {
+          "type": "object",
+          "required": [
+            "text"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "text": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "payload"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "payload": {
+              "const": true
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "bytes"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "bytes": {
+              "$ref": "#/$defs/byteItemArray"
+            }
+          }
+        }
+      ]
+    },
+    "relativeMath": {
+      "type": "object",
+      "description": "相对算术参数 { add, mod?, min?, max? }；mod 与 min/max 互斥；min ≤ max 由编译器校验",
+      "required": [
+        "add"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "add": {
+          "$ref": "#/$defs/safeInteger"
+        },
+        "mod": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "min": {
+          "$ref": "#/$defs/safeInteger"
+        },
+        "max": {
+          "$ref": "#/$defs/safeInteger"
+        }
+      },
+      "not": {
+        "required": [
+          "mod"
+        ],
+        "anyOf": [
+          {
+            "required": [
+              "min"
+            ]
+          },
+          {
+            "required": [
+              "max"
+            ]
+          }
+        ]
+      }
+    },
+    "relativeScalarSpec": {
+      "type": "object",
+      "description": "P1 显式相对算术：{ $relative: { add, mod?, min?, max? } }",
+      "required": [
+        "$relative"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "$relative": {
+          "$ref": "#/$defs/relativeMath"
+        }
+      }
+    },
+    "legacyRelativeScalarSpec": {
+      "type": "object",
+      "description": "旧式相对算术（兼容）：{ add, mod?, min?, max? }",
+      "$ref": "#/$defs/relativeMath"
+    },
+    "condition": {
+      "type": "object",
+      "description": "P1 条件：{ state|link: 路径, equals|notEquals|gt|gte|lt|lte: 值 }，恰好一个比较操作",
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?!(?:__proto__|constructor|prototype)(?:\\.|$))[^.]+(?:\\.(?!(?:__proto__|constructor|prototype)(?:\\.|$))[^.]+)*$"
+        },
+        "link": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?!(?:__proto__|constructor|prototype)(?:\\.|$))[^.]+(?:\\.(?!(?:__proto__|constructor|prototype)(?:\\.|$))[^.]+)*$"
+        },
+        "equals": {},
+        "notEquals": {},
+        "gt": {
+          "type": "number"
+        },
+        "gte": {
+          "type": "number"
+        },
+        "lt": {
+          "type": "number"
+        },
+        "lte": {
+          "type": "number"
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "state"
+          ]
+        },
+        {
+          "required": [
+            "link"
+          ]
+        }
+      ],
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "equals"
+              ]
+            },
+            {
+              "required": [
+                "notEquals"
+              ]
+            },
+            {
+              "required": [
+                "gt"
+              ]
+            },
+            {
+              "required": [
+                "gte"
+              ]
+            },
+            {
+              "required": [
+                "lt"
+              ]
+            },
+            {
+              "required": [
+                "lte"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "ifScalarSpec": {
+      "type": "object",
+      "description": "P1 条件分支：{ if: { state|link, 比较 }, then: ScalarSpec, else: ScalarSpec }（then/else 必填）",
+      "required": [
+        "if",
+        "then",
+        "else"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "if": {
+          "$ref": "#/$defs/condition"
+        },
+        "then": {
+          "$ref": "#/$defs/scalarSpec"
+        },
+        "else": {
+          "$ref": "#/$defs/scalarSpec"
+        }
+      }
+    },
+    "nowScalarSpec": {
+      "type": "object",
+      "description": "P1 时间：{ now: true, offset?: int, mod?: positive int }（先加 offset 再 mod）",
+      "required": [
+        "now"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "now": {
+          "const": true
+        },
+        "offset": {
+          "$ref": "#/$defs/safeInteger"
+        },
+        "mod": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "randomScalarSpec": {
+      "type": "object",
+      "description": "P1 随机整数：{ random: { min, max } }（闭区间，安全整数；min ≤ max 由编译器校验）",
+      "required": [
+        "random"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "random": {
+          "type": "object",
+          "required": [
+            "min",
+            "max"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "min": {
+              "$ref": "#/$defs/safeInteger"
+            },
+            "max": {
+              "$ref": "#/$defs/safeInteger"
+            }
+          }
+        }
+      }
+    },
+    "stateScalarSpec": {
+      "type": "object",
+      "description": "复制 state 路径当前值：{ state: \"a.b\" }",
+      "required": [
+        "state"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?!(?:__proto__|constructor|prototype)(?:\\.|$))[^.]+(?:\\.(?!(?:__proto__|constructor|prototype)(?:\\.|$))[^.]+)*$"
+        }
+      }
+    },
+    "linkScalarSpec": {
+      "type": "object",
+      "description": "P1 复制 linkState 路径当前值：{ link: \"a.b\" }",
+      "required": [
+        "link"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "link": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?!(?:__proto__|constructor|prototype)(?:\\.|$))[^.]+(?:\\.(?!(?:__proto__|constructor|prototype)(?:\\.|$))[^.]+)*$"
+        }
+      }
+    },
+    "bitScalarSpec": {
+      "type": "object",
+      "description": "P1 位域提取：{ bits: state|link 路径或 payload, offset?, bitOffset?: 0..7, width: 1..32 }（payload 必须有 offset）",
+      "required": [
+        "bits",
+        "width"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "bits": {
+          "$ref": "#/$defs/valueSource"
+        },
+        "offset": {
+          "$ref": "#/$defs/offset"
+        },
+        "bitOffset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 7
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32
+        }
+      },
+      "if": {
+        "properties": {
+          "bits": {
+            "const": "payload"
+          }
+        },
+        "required": [
+          "bits"
+        ]
+      },
+      "then": {
+        "required": [
+          "offset"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "offset"
+          ]
+        }
+      }
+    },
+    "literalObjectScalar": {
+      "type": "object",
+      "description": "普通 JSON 对象字面量（不含 $relative/add/数值提取/ascii/state/link/bits/if/now/random 等表达式键）",
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "$relative"
+            ]
+          },
+          {
+            "required": [
+              "add"
+            ]
+          },
+          {
+            "required": [
+              "u8"
+            ]
+          },
+          {
+            "required": [
+              "u16le"
+            ]
+          },
+          {
+            "required": [
+              "u16be"
+            ]
+          },
+          {
+            "required": [
+              "u32le"
+            ]
+          },
+          {
+            "required": [
+              "u32be"
+            ]
+          },
+          {
+            "required": [
+              "i8"
+            ]
+          },
+          {
+            "required": [
+              "i16le"
+            ]
+          },
+          {
+            "required": [
+              "i16be"
+            ]
+          },
+          {
+            "required": [
+              "i32le"
+            ]
+          },
+          {
+            "required": [
+              "i32be"
+            ]
+          },
+          {
+            "required": [
+              "f32le"
+            ]
+          },
+          {
+            "required": [
+              "f32be"
+            ]
+          },
+          {
+            "required": [
+              "f64le"
+            ]
+          },
+          {
+            "required": [
+              "f64be"
+            ]
+          },
+          {
+            "required": [
+              "ascii"
+            ]
+          },
+          {
+            "required": [
+              "state"
+            ]
+          },
+          {
+            "required": [
+              "link"
+            ]
+          },
+          {
+            "required": [
+              "bits"
+            ]
+          },
+          {
+            "required": [
+              "if"
+            ]
+          },
+          {
+            "required": [
+              "now"
+            ]
+          },
+          {
+            "required": [
+              "random"
+            ]
+          }
+        ]
+      }
+    },
+    "scalarSpec": {
+      "description": "ScalarSpec：JSON 字面量、数值/ascii 提取、state/link 复制、bits、if/then/else、now、random、$relative（及旧 add）",
+      "anyOf": [
+        {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ]
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/jsonValue"
+          }
+        },
+        {
+          "$ref": "#/$defs/literalObjectScalar"
+        },
+        {
+          "$ref": "#/$defs/relativeScalarSpec"
+        },
+        {
+          "$ref": "#/$defs/legacyRelativeScalarSpec"
+        },
+        {
+          "$ref": "#/$defs/u8Item"
+        },
+        {
+          "$ref": "#/$defs/u16leItem"
+        },
+        {
+          "$ref": "#/$defs/u16beItem"
+        },
+        {
+          "$ref": "#/$defs/u32leItem"
+        },
+        {
+          "$ref": "#/$defs/u32beItem"
+        },
+        {
+          "$ref": "#/$defs/i8Item"
+        },
+        {
+          "$ref": "#/$defs/i16leItem"
+        },
+        {
+          "$ref": "#/$defs/i16beItem"
+        },
+        {
+          "$ref": "#/$defs/i32leItem"
+        },
+        {
+          "$ref": "#/$defs/i32beItem"
+        },
+        {
+          "$ref": "#/$defs/f32leItem"
+        },
+        {
+          "$ref": "#/$defs/f32beItem"
+        },
+        {
+          "$ref": "#/$defs/f64leItem"
+        },
+        {
+          "$ref": "#/$defs/f64beItem"
+        },
+        {
+          "$ref": "#/$defs/asciiItem"
+        },
+        {
+          "$ref": "#/$defs/stateScalarSpec"
+        },
+        {
+          "$ref": "#/$defs/linkScalarSpec"
+        },
+        {
+          "$ref": "#/$defs/bitScalarSpec"
+        },
+        {
+          "$ref": "#/$defs/ifScalarSpec"
+        },
+        {
+          "$ref": "#/$defs/nowScalarSpec"
+        },
+        {
+          "$ref": "#/$defs/randomScalarSpec"
+        }
+      ]
+    },
+    "scalarSet": {
+      "type": "object",
+      "description": "set 映射：key → ScalarSpec；key 可为嵌套点路径（如 state.a.b），link. 前缀写入 linkState",
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^(?!(?:__proto__|constructor|prototype)(?:\\.|$))[^.]+(?:\\.(?!(?:__proto__|constructor|prototype)(?:\\.|$))[^.]+)*$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/scalarSpec"
+      }
+    },
+    "charRefString": {
+      "type": "string",
+      "description": "特征简写 \"serviceUuid/characteristicUuid\"（4/8/32/128 位 UUID）",
+      "pattern": "^\\s*(?:[0-9a-fA-F]{4}|[0-9a-fA-F]{8}|[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12})\\s*/\\s*(?:[0-9a-fA-F]{4}|[0-9a-fA-F]{8}|[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12})\\s*$"
+    },
+    "serviceCharacteristicPair": {
+      "type": "object",
+      "description": "serviceUuid + characteristicUuid 形式引用",
+      "required": [
+        "serviceUuid",
+        "characteristicUuid"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "serviceUuid": {
+          "$ref": "#/$defs/uuid"
+        },
+        "characteristicUuid": {
+          "$ref": "#/$defs/uuid"
+        }
+      }
+    },
+    "characteristicRef": {
+      "description": "特征引用：字符串 \"service/char\" 或 { serviceUuid, characteristicUuid }",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/charRefString"
+        },
+        {
+          "$ref": "#/$defs/serviceCharacteristicPair"
+        }
+      ]
+    },
+    "matchSpec": {
+      "description": "rules[].match：{type:\"any\"}（默认）、hex（支持 ?? 通配与末尾 **）、text（UTF-8 完整匹配）或 json（非空对象，顶层字段深比较）",
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "any"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "hex"
+            },
+            "value": {
+              "type": "string",
+              "maxLength": 4096,
+              "pattern": "^\\s*(?:(?:[0-9a-fA-F]{2}|\\?\\?)\\s*)+(?:\\*\\*\\s*)?$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "text"
+            },
+            "value": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "json"
+            },
+            "value": {
+              "type": "object",
+              "minProperties": 1
+            }
+          }
+        }
+      ]
+    },
+    "notification": {
+      "type": "object",
+      "description": "rules[].notify 项：{ characteristic, value: ValueSpec, delayMs? }",
+      "required": [
+        "value"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "characteristic": {
+          "$ref": "#/$defs/characteristicRef"
+        },
+        "serviceUuid": {
+          "$ref": "#/$defs/uuid"
+        },
+        "characteristicUuid": {
+          "$ref": "#/$defs/uuid"
+        },
+        "value": {
+          "$ref": "#/$defs/valueSpec"
+        },
+        "delayMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 60000
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "characteristic"
+          ]
+        },
+        {
+          "required": [
+            "serviceUuid",
+            "characteristicUuid"
+          ]
+        }
+      ]
+    },
+    "stream": {
+      "type": "object",
+      "description": "behavior.streams[]：周期流（P1 支持 once、set 里的 $relative/bits/if/now/random 与 linkState 目标）",
+      "required": [
+        "id",
+        "everyMs",
+        "value"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "characteristic": {
+          "$ref": "#/$defs/characteristicRef"
+        },
+        "serviceUuid": {
+          "$ref": "#/$defs/uuid"
+        },
+        "characteristicUuid": {
+          "$ref": "#/$defs/uuid"
+        },
+        "everyMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 60000
+        },
+        "delayMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 60000
+        },
+        "start": {
+          "enum": [
+            "subscribe",
+            "connect",
+            "manual"
+          ]
+        },
+        "once": {
+          "type": "boolean"
+        },
+        "set": {
+          "$ref": "#/$defs/scalarSet"
+        },
+        "value": {
+          "$ref": "#/$defs/valueSpec"
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "characteristic"
+          ]
+        },
+        {
+          "required": [
+            "serviceUuid",
+            "characteristicUuid"
+          ]
+        }
+      ]
+    },
+    "ruleFail": {
+      "type": "object",
+      "description": "写规则错误注入：{ status: 1..255, message? }；仅 write 规则且与其他效果互斥（由编译器校验）",
+      "required": [
+        "status"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 255
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        }
+      }
+    },
+    "streamList": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        }
+      ]
+    },
+    "rule": {
+      "type": "object",
+      "description": "behavior.rules[]：on=write|read|subscribe|connect|disconnect；write 可含 match/fail；connect/disconnect 不要求 characteristic（由编译器校验）",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "\\S"
+        },
+        "on": {
+          "enum": [
+            "write",
+            "read",
+            "subscribe",
+            "connect",
+            "disconnect"
+          ]
+        },
+        "characteristic": {
+          "$ref": "#/$defs/characteristicRef"
+        },
+        "serviceUuid": {
+          "$ref": "#/$defs/uuid"
+        },
+        "characteristicUuid": {
+          "$ref": "#/$defs/uuid"
+        },
+        "match": {
+          "$ref": "#/$defs/matchSpec"
+        },
+        "whenState": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "when": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "whenState 的旧别名"
+        },
+        "nextState": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "set": {
+          "$ref": "#/$defs/scalarSet"
+        },
+        "notify": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/notification"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/notification"
+              }
+            }
+          ]
+        },
+        "delayMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 60000
+        },
+        "startStreams": {
+          "$ref": "#/$defs/streamList"
+        },
+        "stopStreams": {
+          "$ref": "#/$defs/streamList"
+        },
+        "disconnect": {
+          "type": "boolean"
+        },
+        "fail": {
+          "$ref": "#/$defs/ruleFail"
+        }
+      }
+    },
+    "behavior": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "initialState": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "streams": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "$ref": "#/$defs/stream"
+          }
+        },
+        "rules": {
+          "type": "array",
+          "maxItems": 512,
+          "items": {
+            "$ref": "#/$defs/rule"
+          }
+        }
+      }
+    },
+    "fault": {
+      "oneOf": [
+        {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 255
+        },
+        {
+          "type": "object",
+          "required": [
+            "status"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "status": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 255
+            },
+            "times": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "message": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            }
+          }
+        }
+      ]
+    },
+    "faults": {
+      "type": "object",
+      "description": "特征级 GATT 故障注入：read/write/subscribe/descriptorRead/descriptorWrite，每项为 1..255 状态码或 { status, times?, message? }",
+      "additionalProperties": false,
+      "properties": {
+        "read": {
+          "$ref": "#/$defs/fault"
+        },
+        "write": {
+          "$ref": "#/$defs/fault"
+        },
+        "subscribe": {
+          "$ref": "#/$defs/fault"
+        },
+        "descriptorRead": {
+          "$ref": "#/$defs/fault"
+        },
+        "descriptorWrite": {
+          "$ref": "#/$defs/fault"
+        }
+      }
+    },
+    "descriptor": {
+      "type": "object",
+      "description": "自定义 descriptor：{ uuid, value?, read?(P1), readable?, writable? }；不可声明 CCCD 0x2902（编译器校验）",
+      "required": [
+        "uuid"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "uuid": {
+          "$ref": "#/$defs/uuid"
+        },
+        "value": {
+          "$ref": "#/$defs/valueSpec"
+        },
+        "read": {
+          "$ref": "#/$defs/valueSpec"
+        },
+        "readable": {
+          "type": "boolean"
+        },
+        "writable": {
+          "type": "boolean"
+        }
+      }
+    },
+    "characteristic": {
+      "type": "object",
+      "required": [
+        "uuid",
+        "properties"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "uuid": {
+          "$ref": "#/$defs/uuid"
+        },
+        "properties": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "read",
+              "write",
+              "writeWithoutResponse",
+              "notify",
+              "indicate"
+            ]
+          },
+          "description": "至少一个属性；编译后按 read/writeWithoutResponse/write/notify/indicate 顺序规范化"
+        },
+        "value": {
+          "$ref": "#/$defs/valueSpec"
+        },
+        "read": {
+          "$ref": "#/$defs/valueSpec"
+        },
+        "faults": {
+          "$ref": "#/$defs/faults"
+        },
+        "descriptors": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/descriptor"
+          }
+        }
+      }
+    },
+    "service": {
+      "type": "object",
+      "required": [
+        "uuid",
+        "characteristics"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "uuid": {
+          "$ref": "#/$defs/uuid"
+        },
+        "characteristics": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/characteristic"
+          }
+        }
+      }
+    },
+    "gatt": {
+      "type": "object",
+      "required": [
+        "services"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "services": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/service"
+          }
+        }
+      }
+    },
+    "options": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mtu": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 23,
+          "maximum": 517
+        },
+        "maxWriteLength": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 8192
+        },
+        "indicationAck": {
+          "type": "boolean"
+        },
+        "pairing": {
+          "enum": [
+            "none",
+            "required"
+          ]
+        },
+        "randomSeed": {
+          "type": [
+            "number",
+            "string",
+            "null"
+          ],
+          "description": "P1 可选确定性随机种子（random ScalarSpec 使用；number|string|null）"
+        }
+      }
+    },
+    "peripheral": {
+      "type": "object",
+      "required": [
+        "address"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "deviceId": {
+          "type": "string",
+          "pattern": "^\\s*[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}\\s*$"
+        },
+        "address": {
+          "type": "string",
+          "pattern": "^\\s*(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}\\s*$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "\\S"
+        },
+        "rssi": {
+          "type": "integer",
+          "minimum": -127,
+          "maximum": 20
+        },
+        "chunkSize": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 512
+        },
+        "notificationIntervalMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 60000
+        },
+        "manufacturerData": {
+          "$ref": "#/$defs/hexString"
+        },
+        "serviceData": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "required": [
+              "uuid",
+              "hex"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "uuid": {
+                "$ref": "#/$defs/uuid"
+              },
+              "hex": {
+                "$ref": "#/$defs/hexString"
+              }
+            }
+          }
+        },
+        "txPower": {
+          "type": "integer",
+          "minimum": -127,
+          "maximum": 127
+        },
+        "appearance": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        }
+      }
+    },
+    "stateObject": {
+      "type": "object",
+      "description": "设备级状态对象（跨 link 共享）。顶层 key 不能以 link. 开头（保留给 linkState）",
+      "propertyNames": {
+        "not": {
+          "pattern": "^link\\."
+        }
+      }
+    }
+  }
+}

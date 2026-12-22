@@ -11,6 +11,7 @@
   <script defer src="mock-changes.js"></script>
   <script defer src="mock.js"></script>
   <script defer src="history.js"></script>
+  <script defer src="devices.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -28,6 +29,7 @@
   <nav class="navigation" aria-label="工作区">
     <button type="button" data-page="live" aria-current="page"><img class="icon" src="../node_modules/lucide-static/icons/activity.svg" alt="">联调台</button>
     <button type="button" data-page="mock"><img class="icon" src="../node_modules/lucide-static/icons/list-checks.svg" alt="">Mock 管理</button>
+    <button type="button" data-page="devices"><img class="icon" src="../node_modules/lucide-static/icons/watch.svg" alt="">设备库</button>
     <button type="button" data-page="history"><img class="icon" src="../node_modules/lucide-static/icons/history.svg" alt="">请求历史</button>
   </nav>
   <main id="page-live">
@@ -73,8 +75,11 @@
         <section class="panel" aria-labelledby="fixture-heading">
           <div class="panel-header"><h2 id="fixture-heading"><img class="icon" src="../node_modules/lucide-static/icons/bluetooth.svg" alt="">模拟外设</h2><span class="tag">BLE</span></div>
           <div class="panel-body fixture">
-            <label class="field">模拟模式<select id="listener-profile"><option value="project">项目指令体模拟</option><option value="echo">原始字节 / Echo</option></select></label>
+            <label class="field">模拟模式<select id="listener-profile"><option value="project">项目指令体模拟</option><option value="device">通用设备模拟</option><option value="echo">原始字节 / Echo</option></select></label>
             <label class="field" id="project-source-field" hidden>模拟分组<select id="project-source"></select></label>
+            <label class="field" id="device-source-field" hidden>设备模板<select id="device-source"></select></label>
+            <label class="field" id="device-multi-field" hidden>多设备模式<span class="device-multi-check"><input id="device-multi-mode" type="checkbox" aria-label="多设备模式"><span class="muted">同时模拟多台设备</span></span></label>
+            <label class="field" id="device-source-multi-field" hidden>多选设备<select id="device-source-multi" multiple size="4"></select></label>
             <dl class="fixture-uuids" aria-label="GATT UUID">
               <div><dt>服务</dt><dd id="fixture-service">FFF0</dd></div>
               <div><dt>写入</dt><dd id="fixture-write">FFF2</dd></div>
@@ -83,6 +88,8 @@
             <label class="field">蓝牙名称<input id="fixture-name" readonly></label>
             <label class="field">MAC 地址<input id="fixture-address" class="mono" readonly></label>
             <p id="project-summary" class="muted">在 Mock 管理中设置项目协议并保存指令体。</p>
+            <p id="device-summary" class="muted" hidden></p>
+            <p id="device-warning" class="feedback error" role="status" hidden></p>
           </div>
         </section>
         <section class="panel" aria-labelledby="sessions-heading">
@@ -94,10 +101,20 @@
           <form class="panel-body notify" id="notify-form">
             <label class="field">GATT 连接<select id="link"><option value="">暂无连接</option></select></label>
             <label class="field">编码<select id="encoding"><option value="utf8">UTF-8</option><option value="hex">Hex</option></select></label>
+            <label class="field" id="notify-target-field" hidden>通知特征<select id="notify-target"></select></label>
             <label class="field"><span id="notify-data-label">响应指令体（自动封装）</span><textarea id="payload" rows="2" maxlength="524288">BLE2WiFi</textarea></label>
             <p id="notify-hint" class="muted">沿用最近一次有效请求的字段；独立计数器按协议递增。</p>
+            <p id="notify-multi-hint" class="muted" role="status" hidden>多设备模式下界面手动通知已禁用：请改用 App / WS 客户端按设备连接联调，或停止后切回单设备模式。</p>
             <div class="notify-actions"><button id="notify" type="submit" class="primary" disabled><img class="icon" src="../node_modules/lucide-static/icons/send.svg" alt="">发送通知</button><button id="disconnect" type="button" class="icon-btn" title="断开 GATT 连接" aria-label="断开 GATT 连接" disabled><img class="icon" src="../node_modules/lucide-static/icons/unplug.svg" alt=""></button></div>
           </form>
+        </section>
+        <section class="panel" id="device-state-panel" aria-labelledby="device-state-heading" hidden>
+          <div class="panel-header"><h2 id="device-state-heading"><img class="icon" src="../node_modules/lucide-static/icons/cpu.svg" alt="">设备状态</h2><span class="tag">JSON</span></div>
+          <div class="panel-body device-state">
+            <label class="field" id="device-state-target-field" hidden>目标设备<select id="device-state-target"></select></label>
+            <label class="field">设备状态（JSON）<textarea id="device-state" rows="2" spellcheck="false" placeholder="启动设备模拟后显示当前状态"></textarea></label>
+            <div class="notify-actions"><button id="device-state-apply" type="button">应用状态</button></div>
+          </div>
         </section>
       </aside>
     </div>
@@ -276,6 +293,64 @@
             <pre id="mock-result" aria-live="polite" hidden></pre>
           </div>
         </section>
+      </div>
+    </section>
+  </main>
+  <main id="page-devices" class="workspace-grid" hidden>
+    <aside class="catalog" aria-labelledby="devices-catalog-heading">
+      <header class="catalog-heading"><h2 id="devices-catalog-heading" tabindex="-1">设备库</h2><button id="device-new" class="primary" type="button"><img class="icon" src="../node_modules/lucide-static/icons/plus.svg" alt="">新建模板</button></header>
+      <p id="devices-warning" class="feedback editor-feedback" role="status" hidden></p>
+      <div class="catalog-group"><img class="icon" src="../node_modules/lucide-static/icons/watch.svg" alt=""><span>内置设备</span><span id="device-builtin-count" class="tag"></span></div>
+      <ul id="device-builtin-list" class="entry-list" aria-label="内置设备"></ul>
+      <div class="catalog-group"><img class="icon" src="../node_modules/lucide-static/icons/cpu.svg" alt=""><span>自定义设备</span><span id="device-custom-count" class="tag"></span></div>
+      <ul id="device-custom-list" class="entry-list" aria-label="自定义设备"></ul>
+      <p id="device-list-empty" class="catalog-empty" hidden>暂无自定义设备，可从内置模板复制或新建模板。</p>
+      <div class="catalog-footer"><span class="muted">自定义设备保存在本机 Mock 库</span></div>
+    </aside>
+    <section class="editor" aria-labelledby="device-heading">
+      <header class="editor-heading">
+        <div><h2 id="device-heading">设备模板</h2><p class="muted" id="device-save-state">选择设备或新建模板后编辑 Profile JSON。</p></div>
+        <div class="toolbar">
+          <span id="device-kind" class="tag"></span>
+          <button id="device-import" type="button" title="从 JSON 文件导入设备草稿"><img class="icon" src="../node_modules/lucide-static/icons/upload.svg" alt="">导入 JSON</button>
+          <button id="device-export" type="button" title="下载当前草稿为 JSON 文件"><img class="icon" src="../node_modules/lucide-static/icons/download.svg" alt="">导出 JSON</button>
+          <input id="device-import-file" type="file" accept=".json,application/json" hidden>
+          <button id="device-copy" type="button">复制为自定义</button>
+          <button id="device-delete" type="button" class="danger">删除</button>
+          <button id="device-validate" type="button">校验 JSON</button>
+          <button id="device-save" class="primary" type="button"><img class="icon" src="../node_modules/lucide-static/icons/save.svg" alt="">保存设备</button>
+        </div>
+      </header>
+      <p id="device-feedback" class="feedback editor-feedback" role="status" hidden></p>
+      <div class="editor-body device-editor-body">
+        <p id="device-empty" class="panel empty">选择左侧设备，或新建空白模板。</p>
+        <div id="device-editor" hidden>
+          <section class="panel">
+            <div class="panel-header"><h3>设备身份</h3><code id="device-id-label" class="muted"></code></div>
+            <div class="panel-body project-grid device-identity">
+              <label class="field">名称<input id="device-name" maxlength="64" autocomplete="off"></label>
+              <label class="field">说明<input id="device-description" maxlength="256" autocomplete="off"></label>
+              <label class="field">MAC 地址<input id="device-address" class="mono" maxlength="17" spellcheck="false"></label>
+              <label class="field">分类<input id="device-category" maxlength="32" autocomplete="off"></label>
+            </div>
+          </section>
+          <section class="panel">
+            <div class="panel-header"><h3>GATT 摘要</h3><span id="device-gatt-count" class="tag"></span></div>
+            <div class="panel-body device-gatt">
+              <div id="device-gatt-summary"></div>
+              <p id="device-behavior-summary" class="muted"></p>
+              <div class="behavior-template-bar" role="group" aria-label="插入行为模板">
+                <span class="behavior-template-label">插入行为模板</span>
+                <button id="device-insert-stream" type="button" title="按当前 GATT 的通知/指示特征追加一条周期通知流模板">通知流</button>
+                <button id="device-insert-rule" type="button" title="按当前 GATT 的写入与通知特征追加一条写规则模板">写规则</button>
+                <button id="device-remove-template" type="button" title="删除最近插入的一条行为模板">删除最后一条模板</button>
+              </div>
+            </div>
+          </section>
+          <label class="field device-profile-field">DeviceProfile JSON<textarea id="device-profile-json" rows="24" spellcheck="false" wrap="off" aria-describedby="device-json-hint"></textarea></label>
+          <p id="device-json-error" class="feedback error" role="alert" hidden></p>
+          <p class="muted" id="device-json-hint">Profile 按 DeviceProfile v3 校验；内置设备只读，复制为自定义后可保存。导入仅载入未保存草稿，导出下载当前草稿。保存失败不会写入设备库。</p>
+        </div>
       </div>
     </section>
   </main>

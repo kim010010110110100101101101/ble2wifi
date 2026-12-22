@@ -1,0 +1,143 @@
+#!/usr/bin/env node
+// Headless runner for one or more JSON DeviceProfile files (Path A onboarding).
+// Usage: node simulator/serve-profile.mjs --profile examples/custom-device/device-profile.json
+import { readFile } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { startSimulator } from './server.mjs';
+import { compileDevice } from './device.mjs';
+
+const USAGE = [
+  '用法:',
+  '  node simulator/serve-profile.mjs --profile <file.json> [--profile <file.json> ...]',
+  '  node simulator/serve-profile.mjs <file.json> [<file.json> ...]',
+  '',
+  '选项:',
+  '  --profile <file>    JSON DeviceProfile 文件；可重复以同时模拟多台设备',
+  '  --host <address>    监听地址（默认 127.0.0.1）',
+  '  --port <number>     监听端口（默认 8765；0 表示随机端口）',
+  '  --token <token>     Bearer token；监听非回环地址且未提供时自动生成并打印',
+  '  --check             只校验 Profile，不启动服务',
+  '  --help, -h          显示本帮助',
+  '',
+  '示例:',
+  '  node simulator/serve-profile.mjs --profile examples/custom-device/device-profile.json',
+  '  node simulator/serve-profile.mjs --check --profile examples/custom-device/device-profile.json',
+  '  node simulator/serve-profile.mjs --profile a.json --profile b.json --host 0.0.0.0 --port 8765',
+  ''
+].join('\n');
+
+export function parseArgs(argv) {
+  const options = { profiles: [], host: '127.0.0.1', port: 8765, token: undefined, check: false, help: false };
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === '--help' || arg === '-h') { options.help = true; continue; }
+    if (arg === '--check') { options.check = true; continue; }
+    const eq = arg.indexOf('=');
+    const name = eq === -1 ? arg : arg.slice(0, eq);
+    const inline = eq === -1 ? undefined : arg.slice(eq + 1);
+    const value = () => {
+      if (inline !== undefined) return inline;
+      index += 1;
+      if (index >= argv.length) throw new Error(`${name} 缺少参数值`);
+      return argv[index];
+    };
+    if (name === '--profile') { options.profiles.push(value()); continue; }
+    if (name === '--host') { options.host = value(); continue; }
+    if (name === '--port') { options.port = value(); continue; }
+    if (name === '--token') { options.token = value(); continue; }
+    if (arg.startsWith('-')) throw new Error(`未知选项：${arg}`);
+    options.profiles.push(arg);
+  }
+  if (!options.help) {
+    if (!options.profiles.length) throw new Error('至少提供一个 --profile <file.json>');
+    if (typeof options.port === 'string') {
+      if (!/^\d+$/.test(options.port)) throw new Error('--port 必须为 0–65535 的整数');
+      options.port = Number(options.port);
+    }
+    if (!Number.isInteger(options.port) || options.port < 0 || options.port > 65535) throw new Error('--port 必须为 0–65535 的整数');
+    if (typeof options.host !== 'string' || !options.host.trim()) throw new Error('--host 不能为空');
+    if (options.token !== undefined && (typeof options.token !== 'string' || !options.token)) throw new Error('--token 不能为空');
+  }
+  return options;
+}
+
+async function loadProfile(file) {
+  const absolute = resolve(file);
+  let text;
+  try { text = await readFile(absolute, 'utf8'); }
+  catch (error) { throw new Error(`无法读取 Profile ${file}: ${error.message}`); }
+  let profile;
+  try { profile = JSON.parse(text); }
+  catch (error) { throw new Error(`Profile ${file} 不是有效 JSON: ${error.message}`); }
+  let compiled;
+  try { compiled = compileDevice(profile); }
+  catch (error) { throw new Error(`Profile ${file} 校验失败: ${error.message}`); }
+  const normalized = compiled.profile ?? profile;
+  return { file, profile, compiled, id: normalized.id, name: normalized.name,
+    services: compiled.services?.length ?? 0, characteristics: compiled.characteristics?.size ?? 0 };
+}
+
+function describe(loaded) {
+  return `${loaded.id} — ${loaded.name}（${loaded.services} 个服务 / ${loaded.characteristics} 个特征）`;
+}
+
+export async function main(argv = process.argv.slice(2)) {
+  let options;
+  try { options = parseArgs(argv); }
+  catch (error) { console.error(error.message); console.error(''); console.error(USAGE); process.exitCode = 2; return; }
+  if (options.help) { console.log(USAGE); return; }
+  let loaded;
+  try { loaded = []; for (const file of options.profiles) loaded.push(await loadProfile(file)); }
+  catch (error) { console.error(error.message); process.exitCode = 1; return; }
+  if (options.check) {
+    for (const item of loaded) console.log(`OK ${describe(item)}`);
+    console.log(`Profile 校验通过（${loaded.length} 个）。`);
+    return;
+  }
+  const localHost = options.host === '127.0.0.1' || options.host === 'localhost' || options.host === '::1';
+  let token = options.token;
+  let generatedToken = false;
+  if (!localHost && !token) { token = randomBytes(18).toString('base64url'); generatedToken = true; }
+  let server;
+  try {
+    const common = { host: options.host, port: options.port, ...(token ? { bearerToken: token } : {}) };
+    server = loaded.length === 1
+      ? startSimulator({ ...common, device: loaded[0].profile })
+      : startSimulator({ ...common, devices: loaded.map((item) => item.profile) });
+  } catch (error) { console.error(`启动失败: ${error.message}`); process.exitCode = 1; return; }
+  await new Promise((resolveReady, rejectReady) => {
+    const onError = (error) => {
+      server.off('listening', onListening);
+      rejectReady(error);
+    };
+    const onListening = () => {
+      server.off('error', onError);
+      resolveReady();
+    };
+    server.once('error', onError);
+    server.once('listening', onListening);
+  }).catch((error) => {
+    console.error(error.code === 'EADDRINUSE' ? `端口 ${options.port} 已被占用` : `启动失败: ${error.message}`);
+    process.exitCode = 1;
+  });
+  if (process.exitCode) return;
+  const address = server.address();
+  const port = typeof address === 'object' && address ? address.port : options.port;
+  console.log('BLE2WiFi JSON DeviceProfile server');
+  console.log(`Endpoint: ws://${options.host}:${port}/ble`);
+  for (const item of loaded) console.log(`Device: ${describe(item)}  deviceId=${item.compiled.peripheral.deviceId} address=${item.compiled.peripheral.address}`);
+  if (token) console.log(`Bearer token: ${token}${generatedToken ? ' (自动生成，请复制给客户端)' : ''}`);
+  console.log('按 Ctrl+C 停止。');
+  const shutdown = () => {
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 1500).unref();
+  };
+  process.once('SIGINT', shutdown);
+  process.once('SIGTERM', shutdown);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((error) => { console.error(error?.stack ?? String(error)); process.exitCode = 1; });
+}

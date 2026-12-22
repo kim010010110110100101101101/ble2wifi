@@ -6,5 +6,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".GenericSmokeActivity" android:exported="true" />
+        <activity android:name=".GattStatusSmokeActivity" android:exported="true" />
     </application>
 </manifest>

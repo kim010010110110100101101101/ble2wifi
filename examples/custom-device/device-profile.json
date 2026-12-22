@@ -1,0 +1,212 @@
+{
+  "schemaVersion": 3,
+  "id": "custom.sensor-demo",
+  "name": "自定义传感器（JSON 示例）",
+  "description": "FFE0 服务：FFE1 遥测通知、FFE2 控制命令、FFE3 状态读取。演示动态读值、streams、rules、linkState 与 descriptor。",
+  "category": "sensor",
+  "peripheral": {
+    "deviceId": "6d2c1a90-5e4b-4c1e-9a71-3f8d2b6c4a10",
+    "address": "02:00:00:00:00:A0",
+    "name": "Custom-Sensor",
+    "rssi": -52,
+    "chunkSize": 20,
+    "notificationIntervalMs": 0,
+    "manufacturerData": "3412A0B0",
+    "serviceData": [
+      {
+        "uuid": "FFE0",
+        "hex": "01"
+      }
+    ],
+    "txPower": -4
+  },
+  "options": {
+    "mtu": 64,
+    "maxWriteLength": 64,
+    "indicationAck": false,
+    "pairing": "none"
+  },
+  "gatt": {
+    "services": [
+      {
+        "uuid": "FFE0",
+        "characteristics": [
+          {
+            "uuid": "FFE1",
+            "properties": [
+              "read",
+              "notify"
+            ],
+            "value": "01 18 37 00",
+            "descriptors": [
+              {
+                "uuid": "2901",
+                "value": {
+                  "text": "Telemetry"
+                },
+                "readable": true,
+                "writable": false
+              }
+            ]
+          },
+          {
+            "uuid": "FFE2",
+            "properties": [
+              "write",
+              "writeWithoutResponse"
+            ],
+            "value": "00"
+          },
+          {
+            "uuid": "FFE3",
+            "properties": [
+              "read"
+            ],
+            "value": "18 37",
+            "read": {
+              "bytes": [
+                {
+                  "u8": "state.temperature"
+                },
+                {
+                  "u8": "state.humidity"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "state": {
+    "temperature": 24,
+    "humidity": 55,
+    "sequence": 0
+  },
+  "linkState": {
+    "connections": 0
+  },
+  "behavior": {
+    "initialState": "ready",
+    "streams": [
+      {
+        "id": "telemetry",
+        "characteristic": "FFE0/FFE1",
+        "everyMs": 500,
+        "delayMs": 0,
+        "start": "subscribe",
+        "set": {
+          "sequence": {
+            "add": 1,
+            "mod": 256
+          }
+        },
+        "value": {
+          "bytes": [
+            1,
+            {
+              "u8": "state.temperature"
+            },
+            {
+              "u8": "state.humidity"
+            },
+            {
+              "u8": "state.sequence"
+            }
+          ]
+        }
+      }
+    ],
+    "rules": [
+      {
+        "name": "连接计数",
+        "on": "connect",
+        "set": {
+          "link.connections": {
+            "add": 1
+          }
+        }
+      },
+      {
+        "name": "设置温度",
+        "on": "write",
+        "characteristic": "FFE0/FFE2",
+        "match": {
+          "type": "hex",
+          "value": "01 ??"
+        },
+        "set": {
+          "temperature": {
+            "u8": "payload",
+            "offset": 1
+          }
+        },
+        "notify": [
+          {
+            "characteristic": "FFE0/FFE1",
+            "value": {
+              "bytes": [
+                1,
+                {
+                  "u8": "state.temperature"
+                },
+                {
+                  "u8": "state.humidity"
+                },
+                {
+                  "u8": "state.sequence"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "设置湿度",
+        "on": "write",
+        "characteristic": "FFE0/FFE2",
+        "match": {
+          "type": "hex",
+          "value": "02 ??"
+        },
+        "set": {
+          "humidity": {
+            "u8": "payload",
+            "offset": 1
+          }
+        },
+        "notify": [
+          {
+            "characteristic": "FFE0/FFE1",
+            "value": {
+              "bytes": [
+                1,
+                {
+                  "u8": "state.temperature"
+                },
+                {
+                  "u8": "state.humidity"
+                },
+                {
+                  "u8": "state.sequence"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "重置序号",
+        "on": "write",
+        "characteristic": "FFE0/FFE2",
+        "match": {
+          "type": "hex",
+          "value": "03"
+        },
+        "set": {
+          "sequence": 0
+        }
+      }
+    ]
+  }
+}

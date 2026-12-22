@@ -6,11 +6,13 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain } from 'electron';
 import { createBridge } from './bridge.mjs';
 import { openHistoryFile } from './history.mjs';
 import { createActions } from './actions.mjs';
+import { persistDeviceFile, resolveDeviceStorage, restoreDeviceFile } from './device-storage.mjs';
 import { persistMockFile, resolveMockStorage, restoreMockFile } from './mock-storage.mjs';
 import { saveXcodeListener } from './xcode-listener.mjs';
 
 const page = new URL('./ui/index.html', import.meta.url);
 const mockStorage = resolveMockStorage(app.getPath('appData'), app.commandLine.getSwitchValue('user-data-dir'));
+const deviceStorage = resolveDeviceStorage(app.getPath('appData'), app.commandLine.getSwitchValue('user-data-dir'));
 const libraryDirectory = dirname(mockStorage.file);
 const xcodeListenerFile = join(libraryDirectory, 'xcode-listener.json');
 mkdirSync(libraryDirectory, { recursive: true, mode: 0o700 });
@@ -27,6 +29,10 @@ let historyFile;
 function persistMock(config) {
   persistMockFile(mockStorage.file, config);
   mockWarning = undefined;
+}
+
+function persistDevices(profiles) {
+  persistDeviceFile(deviceStorage.file, profiles);
 }
 
 function snapshot() {
@@ -74,7 +80,7 @@ function createWindow() {
   window.webContents.on('will-prevent-unload', (event) => {
     const choice = dialog.showMessageBoxSync(window, {
       type: 'warning', buttons: ['继续编辑', '放弃更改'], defaultId: 0, cancelId: 0,
-      message: 'Mock 有未保存的更改', detail: '关闭窗口会丢弃尚未保存的 Mock 更改。',
+      message: '有未保存的更改', detail: '关闭窗口会丢弃尚未保存的 Mock 或设备草稿更改。',
     });
     if (choice === 1) event.preventDefault();
   });
@@ -92,7 +98,7 @@ async function openStandardMockLibrary() {
   });
 }
 
-const actions = createActions({ bridge, persistMock, getMockWarning: () => mockWarning,
+const actions = createActions({ bridge, persistMock, persistDevices, getMockWarning: () => mockWarning,
   getHistoryFile: () => historyFile, onChange: publish, openStandardMockLibrary,
   showSaveDialog: (options) => dialog.showSaveDialog(window, options), copyText: (value) => clipboard.writeText(value) });
 
@@ -116,6 +122,7 @@ app.whenReady().then(() => {
     publish();
   });
   mockWarning = restoreMockFile(mockStorage.file, bridge);
+  restoreDeviceFile(deviceStorage.file, bridge);
   createWindow();
 });
 app.on('activate', () => { if (!window) createWindow(); });

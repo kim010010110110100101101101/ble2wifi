@@ -5,11 +5,19 @@
   "type": "module",
   "scripts": {
     "start": "node server.mjs",
+    "lint": "eslint . --max-warnings 0",
     "test": "node --test",
     "test:ios": "node verify-ios.mjs",
-    "test:ios:simulator": "node verify-ios.mjs --simulator"
+    "test:ios:simulator": "node verify-ios.mjs --simulator",
+    "serve:profile": "node serve-profile.mjs"
   },
   "dependencies": {
     "ws": "8.21.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "ajv": "^8.20.0",
+    "eslint": "^9.39.5",
+    "globals": "^17.15.1"
   }
 }

@@ -27,6 +27,53 @@ adb logcat -d -s BLE2WiFiDemo:I
 
 仅 Demo 的 Debug manifest 允许明文。本机 `127.0.0.1` 需要 `adb reverse` 才能从 Android 转发到电脑。修改监听端口时，需同步修改转发端口和 Demo 地址。通过桌面 LAN 接口连接时，在 Demo 输入地址和 Token，不需要 `adb reverse`。自动联调支持 `--es url <地址>`、`--es token <Token>`、`--es payload <写入值>` 和 `--es expected <期望值>`。
 
+<a id="generic-gatt"></a>
+
+## 通用设备与可选 GATT 能力（第二轮 + Round 3）
+
+Runtime/Hook 现在把通用设备 Profile v3 的可选能力映射到标准 Android BLE API；默认关闭时旧行为不变：
+
+- **Descriptor**：`discover` 返回的 `descriptors` 会映射为 `BluetoothGattDescriptor`（保留 readable/writable 权限）；CCCD 仍自动合成。实现 `BluetoothGatt.readDescriptor` / `writeDescriptor`（含 API 33 的 3/4 参数 `onDescriptorRead` 回调与旧 `onDescriptorWrite`）；CCCD 读写继续映射订阅状态。自定义 descriptor 禁止声明 `0x2902`。
+- **Indication 自动确认**：收到 `ackRequired:true` + `notificationId` 的通知/指示时，先交付 `onCharacteristicChanged`，再自动发送 `indication.ack`，因此 `indicationAck:true` 对 App 透明。
+- **Pairing / bond**：首次 GATT 操作遇到 `Link is not paired` 时自动发送 `pair` 并重试一次（模拟系统配对）；`BluetoothDevice.createBond()/getBondState()` 触发 BONDING→BONDED/NONE 状态与 `ACTION_BOND_STATE_CHANGED` 广播（API 35 标准 action 被 protected-broadcast 拒绝时，`BleVisitor` 代理 `Context.registerReceiver` 并还原标准 action/extras；仅覆盖被 Hook 插桩包内的 registerReceiver，非 manifest receiver/ContextCompat）。
+- **广播扩展**：`ScanRecord` 增加 `getManufacturerSpecificData()`/`getManufacturerSpecificData(id)`、`getServiceData()`/`getServiceData(uuid)`、`getTxPowerLevel()` 与 Mock 自有扩展 `getAppearance()` / `getRawManufacturerData()`（android.jar 无这两个方法，普通源码需反射或按自有扩展调用）。`manufacturerData` 前两字节按 Android 规则作为 little-endian company id，其余为数据；`<2` 字节时不放入 SparseArray。缺失 `txPower` 时返回 `Integer.MIN_VALUE`；`getAppearance()` 缺失返回 -1，`appearance` 仍以 WS `scan.result` 为准。
+- **写上限/MTU/分片长写**：`connect` 结果附带 `maxWriteLength`/`mtu`；`writeCharacteristic` 使用服务端上限（缺省 512，fixture 可配至 8192）。`requestMtu(int)` 映射 `mtu.request` 并回调 `onMtuChanged`，同时更新该 link 的分片阈值（`chunkLimit = mtu-3`，总写上限不变；仍不做真实 ATT MTU 交换）。当 `mtu` 已知且值超过 chunkLimit 时，Android SDK 自动按 `offset/final` 顺序分片，仅最终块回调一次 `onCharacteristicWrite`（`withResponse`/无响应均分片，保留 pairing 重试与 gattStatus 透传）；不是真实 GATT prepare/execute 分段；旧 Echo/VCI 仍固定 512。
+- **GATT 状态码/故障注入（Round 3）**：失败回调可拿到 `gattStatus`（read/write/descriptor/subscribe/mtu/connect/discover），Profile 特征 `faults` 支持一次性/持续与按 link 计数；`Link is not paired` 自动 pair 重试同时识别文本与 0x05。新增常用标准 API 面（requestConnectionPriority/readRemoteRssi/reliable write/PHY、GattCallback 新回调、Device/Adapter/Scanner/ScanResult 常用方法；完整清单见源码/最终报告）。真实射频、SMP/系统配对弹窗、真实系统 bond 广播、真实 ATT MTU/分段仍不在范围；详见 [DeviceProfile v3](../docs/device-profile-v3.md) 与 [验收记录](../protocol/ACCEPTANCE.md)。
+
+通用 fixture 端到端 smoke（Debug Demo，需 API 24+ 模拟器/真机与 `adb`）：
+
+```sh
+# 仓库根目录：启动共享通用设备 fixture（默认 127.0.0.1:8765）
+node simulator/fixtures/serve-generic-sdk.mjs
+
+# 另一个终端构建/安装 Demo。本机已验证环境：
+#   JAVA_HOME=<HOME>/Library/Java/JavaVirtualMachines/ms-17.0.15/Contents/Home
+#   ANDROID_HOME=$HOME/Library/Android/sdk
+# 需 JDK 17 与 API 35 build-tools；未提供 local.properties 时用 ANDROID_HOME。
+cd android
+./gradlew -p sdk publish
+./gradlew -p demo assembleDebug
+adb reverse tcp:8765 tcp:8765
+adb install -r demo/build/outputs/apk/debug/ble2wifi-android-demo-debug.apk
+adb shell am start -n dev.ble2wifi.demo/.GenericSmokeActivity --ez smoke true --es url ws://127.0.0.1:8765/ble
+adb logcat -d -s BLE2WiFiDemo:I
+```
+
+成功日志为 `PASS: Android generic SDK smoke (41 checks)`；旧 Echo 流程仍可用 `IntegrationActivity --ez smoke true`，应输出 `PASS: BLE echo matched`。`GenericSmokeActivity` 覆盖广播扩展、3 服务/5 特征、descriptor 2901/2903 与 CCCD、自动配对与 bond 广播、auto indication.ack、2A19 一次性 0x02 读故障→重试、requestMtu 517 与 700 字节 514+186 分片、requestMtu(100) 后 97×7+21 分片、连续两次分片写 FIFO 串行（不等待前一次完成即发起第二次）、新 API 面与断开。
+
+GATT 状态 smoke（单独 scripted fixture）：
+
+```sh
+node android/demo/p0-gatt-status-fixture.mjs          # 默认 8766
+adb reverse tcp:8766 tcp:8766
+adb shell am start -n dev.ble2wifi.demo/.GattStatusSmokeActivity --ez smoke true --es url ws://127.0.0.1:8766/ble
+# 期望 PASS: Android GATT status smoke (9 checks)
+```
+
+注意：`generic-sdk-profile` 的 180F/2A19 含一次性读 fault（0x02），每次 GenericSmoke 需重启 fixture；若复用旧 fixture，首次读会直接成功而不是故障。
+
+注意：fixture 的 descriptor/state 在服务端进程内持续（连跑时 2901 会被写入为 `Level!`/`Level?`，smoke 已兼容交替值）。需要初始 pristine 状态时重启 `serve-generic-sdk.mjs`。新验证的 AVD 可用 `avdmanager create avd -n <name> -k 'system-images;android-35;default;arm64-v8a'` 从现有 system image 创建。
+
 ## 宿主 App 接入
 
 1. 在 `settings.gradle` 的 `pluginManagement.repositories` 和 `dependencyResolutionManagement.repositories` 添加 SDK Maven 仓库；参见 [Demo settings.gradle](demo/settings.gradle)。

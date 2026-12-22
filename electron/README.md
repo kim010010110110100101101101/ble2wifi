@@ -8,11 +8,35 @@ npm ci
 npm start
 ```
 
-推荐在 **Mock 管理 → 规则文件** 导入 [VCI 指令体项目示例](project-vci-example.json)，勾选 **启用 Mock**，再点击 **保存并应用**。在联调台的 **模拟模式** 选择 **项目指令体模拟** 并启动监听。默认地址为 `ws://127.0.0.1:8765/ble`。
+两种模拟模式并行：
 
-在 **Mock 管理 → 项目与协议设置** 维护外设名称、MAC、服务和收发特征，以及帧头、长度、序号、校验和帧尾。普通规则的 Req / Ans 仅填写指令体；项目引擎接收完整请求并校验，匹配后自动封装响应。支持严格顺序、状态、多响应、响应延迟、无响应指令及重试重发。先停止项目监听再保存更改。完整格式与实施步骤见[项目协议配置](../protocol/PROJECTS.md)。
+- **通用设备模拟（新）**：在 **设备库** 选择或自定义 `DeviceProfile v3`，在联调台选择 **通用设备模拟**；支持标准 GATT 多服务、动态读值、订阅后周期通知、写入规则、状态注入和可选 GATT 扩展。详见下文及 [DeviceProfile v3](../docs/device-profile-v3.md)。
+- **项目指令体模拟（VCI 兼容）**：继续使用原有 **Mock 管理**。推荐导入 [VCI 指令体项目示例](project-vci-example.json)，勾选 **启用 Mock**，再点击 **保存并应用**；在联调台选择 **项目指令体模拟** 并启动监听。默认地址为 `ws://127.0.0.1:8765/ble`。
+
+旧项目模式在 **Mock 管理 → 项目与协议设置** 维护外设名称、MAC、服务和收发特征，以及帧头、长度、序号、校验和帧尾。普通规则的 Req / Ans 仅填写指令体；项目引擎接收完整请求并校验，匹配后自动封装响应。支持严格顺序、状态、多响应、响应延迟、无响应指令及重试重发。先停止项目监听再保存更改。完整格式与实施步骤见[项目协议配置](../protocol/PROJECTS.md)。
 
 **原始字节 / Echo** 使用 `FFF1` 收发，适用于现有 Android Echo Demo。项目、协议、场景和指令体使用 JSON 一起备份。
+
+## 设备库与通用设备模拟
+
+左侧 **设备库** 提供：
+
+- 内置模板：“心率手环（标准 GATT）”（180D 心率、180F 电量、180A 设备信息；订阅 2A37 后每 1s 通知；写 2A39 的 `01 <bpm>` 更新心率）与 “UART Echo（原始字节）”（FFF0/FFF1 回显）。
+- **复制为自定义** / **新建空白模板**：生成 `custom.*` 的独立设备与 `deviceId`；编辑 Profile JSON（服务、特征、properties、初始/动态读值、行为 streams/rules、options）；名称/说明/MAC/分类与 JSON 双向同步；GATT 与行为摘要预览；保存前本地与后端双重校验，非法草稿不会覆盖已保存设备；删除需确认。
+- **校验 JSON** 调用后端 `bridge.validateDevice(profile)`（`compileDeviceProfile`），返回服务/特征数；语义错误（未知特征引用等）在保存前直接显示；校验不保存、不改草稿。
+- 内置设备只读；运行中的当前设备禁止保存或删除，其他设备可继续编辑；停止监听后可保存/删除。
+- 自定义设备保存在与 `mock-rules.json` 同目录的 `devices.json`（独立 Mock 库同样隔离）。载入失败时全部自定义设备不启用、内置模板仍可用，并在设备库/联调台显示 warning。
+- **设备包交换与行为模板（Round 3）**：设备编辑器工具栏支持 **导入 JSON** / **导出 JSON**（导出当前草稿，导入为未保存草稿并做基础校验；无效文件不改草稿）；行为摘要显示流/规则名称，支持向 `behavior.streams` / `behavior.rules` 插入最小通知流或写规则模板（按当前 GATT 自动选特征；只追加不覆盖，可删除本次插入的最后一条）。保存时仍由后端 compile 做完整校验。
+
+在联调台把 **模拟模式** 选为 **通用设备模拟**，选择一台设备后启动监听（勾选 **多设备模式** 可多选设备同时启动）：
+
+- 运行摘要显示设备名、地址、服务数/特征数；单设备时扫描只返回该设备。多设备时摘要列出 N 台设备名称/地址，扫描返回每台匹配的 `scan.result`；设备状态面板出现“目标设备”选择，按 deviceId 只编辑/应用该台状态，其他设备不受影响。多设备时手动通知表单禁用（后端仍按 link.deviceId 路由），设备库页对非首台运行设备仅由后端锁拦截（按钮外观未全部置灰）。
+- 导入/导出与模板按钮在设备库页；多设备状态由 `activeDevices` / `deviceStates` / `multiDevice` snapshot 字段驱动，单设备旧字段 `activeDevice`/`deviceState` 仍保留首台兼容。
+- 手动通知区域出现 **通知特征** 下拉：只列出支持 notify/indicate 的特征，已订阅的优先可选；通知会按 Profile 的 `chunkSize`/`notificationIntervalMs` 分片发送。未订阅特征不能注入。
+- **设备状态** 区域显示运行中设备状态 JSON（如心率手环的 `{"heartRate":72,"battery":86}`）；编辑后点击 **应用状态**，状态按顶层键合并；下一次 stream tick 或动态 `read` 使用新状态。停止监听后运行状态清空，下次启动回到 Profile 初始 `state`。
+- 通用设备行为、可选项与扩展 WS op 见 [DeviceProfile v3](../docs/device-profile-v3.md) 与 [协议](../protocol/README.md#可选扩展操作)。iOS/Android SDK 已映射 pair 自动重试、indication 自动确认、自定义 descriptor、广播扩展字段、connect 写上限与 Android requestMtu；默认关闭可选能力时旧 SDK 仍完全兼容。`appearance` 仅 WS `scan.result` 暴露，真实 SMP/系统配对/bond 广播不模拟。
+
+完整 Profile 示例、ValueSpec、streams/rules 与 JS hooks（受信任 Pack 扩展点）见 [DeviceProfile v3](../docs/device-profile-v3.md)。**Path A 新用户入口**：先看 [用 JSON DeviceProfile 对接自己的 BLE 协议](../docs/custom-protocol-guide.md) 与可导入示例 [examples/custom-device](../examples/custom-device/README.md)（也可 `npm run serve -- --profile examples/custom-device/device-profile.json` 无头启动）。
 
 ## 连接原生 Demo
 
@@ -107,7 +131,7 @@ VCI 项目先重组 BLE 分片、校验完整帧，再匹配指令体。`55 AA F
 
 ## 手动下发与断开
 
-- 要验证 PC 主动通知，先订阅模拟外设的通知特征，再选择该 GATT 连接。项目模式填写响应指令体，引擎封装后分片通知。沿用请求字段时，需先完成一次有效请求。原始字节 / Echo 模式直接填写通知字节。
+- 要验证 PC 主动通知，先订阅模拟外设的通知特征，再选择该 GATT 连接。通用设备模式选择“通知特征”后填写原始通知字节（Hex/UTF-8）；项目模式填写响应指令体，引擎封装后分片通知（沿用请求字段时需先完成一次有效请求）；原始字节 / Echo 模式直接填写通知字节。
 - 选择连接后使用 **断开 GATT 连接**，会发出协议的 `disconnected` 事件。**停止监听** 会关闭所有 WS 会话。
 - 点击消息的操作名可查看 JSON（超长帧仅显示前 2048 字符）。记录保留在内存，最近 250 条；不会记录握手 Token。
 
@@ -127,4 +151,4 @@ npm run package
 
 `npm run package` 将当前平台的可运行目录放在 `out/`，不是签名安装包。Windows、macOS 和 Linux 建议在对应平台打包、签名和验收。修改共享 `simulator/` 源码后，在 `electron/` 重新执行 `npm ci`，刷新本地依赖副本。
 
-`test:ui` 使用 Playwright，macOS 默认选用已安装的 Chrome；其他环境先执行 `npx playwright install chromium`。测试加载生产界面、共用业务动作及存储代码，运行临时 WS 服务，输出 `test-results/ui-report.json`。原生 Electron IPC 和系统对话框需另行运行桌面应用验证。完整需求覆盖和当前验证边界见[测试与验收](../protocol/ACCEPTANCE.md)。
+2026-12-22 验证结果（Round 3 + Path A）：`npm test` 75 项通过（业务/设备库/多设备/validateDevice/真实 WS）；`npm run test:ui` 37 项通过（project 25 + devices 7 + multi-device 2 + native Electron 3）；`simulator` 151 项通过（含 serve-profile CLI 5）；Swift SDK 集成 13 项通过；Android API 35 模拟器通用 smoke 41 checks + GattStatus smoke 9 checks + 旧 Echo smoke 通过（详见 [Android README](../android/README.md#generic-gatt)）。`test:ui` 使用 Playwright，macOS 默认选用已安装的 Chrome；其他环境先执行 `npx playwright install chromium`。`e2e/electron-native.spec.mjs` 通过 Playwright `_electron` 启动真实 Electron 窗口，验证 preload/IPC 源校验/隔离 user-data-dir/文件对话框（需 electron 运行时可执行 postinstall 下载；仅 macOS 实测）。`npm run lint` 为 ESLint；根目录 `npm run check` 同时检查两包。完整需求覆盖和当前验证边界见[测试与验收](../protocol/ACCEPTANCE.md)。

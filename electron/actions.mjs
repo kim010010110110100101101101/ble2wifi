@@ -1,16 +1,21 @@
 import { writeFile } from 'node:fs/promises';
 import { importMock, exportMock, importToolingGroup } from './mock-text.mjs';
 
-export function createActions({ bridge, persistMock = () => {}, getMockWarning = () => undefined,
+export function createActions({ bridge, persistMock = () => {}, persistDevices = () => {}, getMockWarning = () => undefined,
   getHistoryFile = () => undefined, onChange = () => {}, showSaveDialog, copyText, openStandardMockLibrary = () => {} }) {
   return {
     snapshot: () => undefined,
     openStandardMockLibrary,
-    start: (host, port, profile = 'project', projectId) => bridge.start(host, port, profile, projectId),
+    start: (host, port, profile = 'project', selection) => bridge.start(host, port, profile, selection),
     stop: () => bridge.stop(), clear: () => bridge.clear(),
     notify: (...parameters) => bridge.notify(...parameters), disconnect: (...parameters) => bridge.disconnect(...parameters),
     mockConfig: () => ({ ...bridge.mockConfig(), warning: getMockWarning() }),
     saveMock: (enabled, source) => bridge.setMock(enabled, source, persistMock),
+    deviceLibrary: () => bridge.deviceLibrary(),
+    validateDevice: (profile) => bridge.validateDevice(profile),
+    saveDevice: (profile) => bridge.saveDevice(profile, persistDevices),
+    deleteDevice: (id) => bridge.deleteDevice(id, persistDevices),
+    setDeviceState: (state, deviceId) => bridge.setDeviceState(state, deviceId),
     previewMock: (...parameters) => bridge.previewMock(...parameters), protocolPreview: (...parameters) => bridge.protocolPreview(...parameters),
     importMock, importToolingGroup, exportMock,
     saveMockFile: async (format, input, context = {}) => {
