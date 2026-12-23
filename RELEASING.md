@@ -80,7 +80,7 @@ Versions must stay aligned across `package.json`, `simulator/package.json`,
    `git push origin main vX.Y.Z`. Never move a published tag; if a tag is stale, bump the version
    and create a new one.
 4. Run `node scripts/release-check.mjs --tag vX.Y.Z`; it must pass before the tag is pushed.
-  5. The tag triggers `.github/workflows/release.yml`; review the draft Release notes, assets and
+5. The tag triggers `.github/workflows/release.yml`; review the draft Release notes, assets and
    `SHA256SUMS` before publishing it.
 
 ## 3. Registry publication (manual, credentialed)
