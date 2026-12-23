@@ -82,6 +82,10 @@ Dates are in UTC+8 (Asia/Shanghai).
   provisioning-profile UUIDs, device names and LAN addresses from the tracked acceptance record;
   added automated Markdown email/signing-identity/UDID and hardcoded home-path checks. See
   [RELEASING.md](RELEASING.md) for the first-push history sanitation procedure.
+- Sanitized all prior local Git commits: author/committer identity is now the project
+  `BLE2WiFi contributors` identity, old unredacted document blobs in history were rewritten,
+  the stale `v0.1.0` tag was removed, and original refs/objects were pruned. The release tag for
+  this changelog is `v0.1.1`.
 - Bundled Apache-2.0 `LICENSE`/`NOTICE`/third-party notices with npm and Android runtime/hook
   artifacts, and added a clean-install tarball smoke test.
 

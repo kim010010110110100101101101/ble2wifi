@@ -10,15 +10,20 @@ creates a **draft** GitHub Release; it does not publish to npm, Maven or CocoaPo
    `https://github.com/ble2wifi/ble2wifi`, group id `dev.ble2wifi`, and package names
    `ble2wifi-*`. Replace the URL in manifests, Podspec/POM metadata, workflows, README files,
    `NOTICE`, `SECURITY.md`, `SUPPORT.md`, `CODE_OF_CONDUCT.md` and `.github/CODEOWNERS` if needed.
-2. **Sanitize git history.** Current tracked docs are redacted and `scripts/release-check.mjs`
-   guards them, but earlier unpublished commits were authored with a personal name/email and
-   contain an older unredacted acceptance document. Rewrite author/committer identity
-   and commits before publishing a new public repository, for example with `git filter-repo`:
+2. **Sanitize git history before any public push.** This working repository was sanitized for the
+   `0.1.1` preparation: all 15 existing commits were rewritten to author/committer
+   `BLE2WiFi contributors <contributors@ble2wifi.invalid>`, the old unredacted acceptance record
+   was replaced in prior trees, the old stale `v0.1.0` tag was deleted and original objects were
+   pruned. Tracked docs and `scripts/release-check.mjs` guard the current tree. Before pushing to
+   a real remote, verify history has no personal data or personal emails:
    ```sh
-   git filter-repo --mailmap mailmap.txt   # map the old author to a project identity
-   # or publish a fresh history from the sanitized tree if history is not valuable.
+   git log --all --format='%an <%ae> | %cn <%ce>' | sort -u   # expect only project identity
+   git log --all --oneline --decorate                         # no stale v0.1.0 tag or old refs
+   git for-each-ref                                           # only intended branches/tags
    ```
-   Do not push the old `.git` objects, old tags or old bundle files to the public remote.
+   If you add commits with a personal identity or merge an older fork, re-sanitize before pushing
+   (e.g. `git filter-repo --mailmap mailmap.txt` or publish a fresh sanitized history). Never push
+   old `.git` bundles/tags or backup refs containing pre-sanitization data.
 3. **Set repository access, branch protection and private vulnerability reporting** on the real
    GitHub repository. Update `.github/CODEOWNERS` to an actual team/account.
 
@@ -75,7 +80,7 @@ Versions must stay aligned across `package.json`, `simulator/package.json`,
    `git push origin main vX.Y.Z`. Never move a published tag; if a tag is stale, bump the version
    and create a new one.
 4. Run `node scripts/release-check.mjs --tag vX.Y.Z`; it must pass before the tag is pushed.
-5. The tag triggers `.github/workflows/release.yml`; review the draft Release notes, assets and
+  5. The tag triggers `.github/workflows/release.yml`; review the draft Release notes, assets and
    `SHA256SUMS` before publishing it.
 
 ## 3. Registry publication (manual, credentialed)

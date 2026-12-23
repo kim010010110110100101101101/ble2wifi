@@ -3,7 +3,7 @@
 > 配套手册：[real-device-acceptance.md](real-device-acceptance.md)（准入、步骤、37 条用例矩阵、证据模板与边界）
 > 预检脚本：[scripts/real-device-preflight.mjs](../scripts/real-device-preflight.mjs)
 > 记录时间：2026-12-23 10:02–10:38 CST（UTC+8）；主机：macOS 15.7.4 / arm64，当前工作区 HEAD `958676d`（另有其他并行任务的未提交改动）。
-> **公开脱敏说明**：本文中的签名人姓名/邮箱、Apple Team ID、证书 ID、设备 UDID/CoreDevice ID、描述文件 UUID、设备名与局域网 IP 已替换为占位符（如 `<TEAM_ID>`、`<IPHONE16_UDID>`、`<MAC_LAN_IP>`）；原始实测日志未随仓库提交。验收结论不受影响。
+> **公开脱敏说明**：本文中的签名人姓名/邮箱、Apple Team ID、证书 ID、设备 UDID/CoreDevice ID、描述文件 UUID、设备名与局域网 IP 已替换为占位符（如 `<TEAM_ID>`、`<IPHONE16_UDID>`、`<MAC_LAN_IP>`）；原始实测日志未随仓库提交，Git 历史旧版本中的对应内容也已重写脱敏。验收结论不受影响。文中原有的 `HEAD`/提交短哈希属于历史重写前的记录，重写后哈希已变化。
 >
 > **本记录只写实际执行与观察到的内容。没有运行的用例标 BLOCKED / NOT RUN，不把 Demo、模拟器或上一轮结果写成真实目标 App 通过。**
 >

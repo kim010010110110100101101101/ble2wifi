@@ -22,7 +22,7 @@
 
 **未因此改变的边界**：外部真实目标 App、Android 实体真机、iOS 真机通用可选能力、Windows 原生 e2e、CI 在真实 GitHub 运行、npm/Maven/CocoaPods 远端发布仍为 BLOCKED / NOT RUN；Android smoke 为模拟器证据，不能替代真机。抓包仍无自动录制器、行为仍无图形编辑器、Electron 仍无签名安装包、UI/核心长文档仍以中文为主。
 
-**公开仓库前仍需人工**：确认真实 GitHub 仓库/命名空间并替换假设 URL/CODEOWNERS；脱敏历史提交（本轮开始前 15 个提交含旧作者邮箱与未脱敏文档，见 [RELEASING.md](../RELEASING.md)）；实际 push/tag、registry 凭据与签名/公证；真实目标 App/真机验收。
+**历史与 tag 处理**：原先 15 个本地提交已重写，作者/committer 统一为 `BLE2WiFi contributors <contributors@ble2wifi.invalid>`，旧版未脱敏记录已从历史树替换，旧 refs/original 与对象已清理；过期的 `v0.1.0` tag 已删除，本次修复提交使用 `v0.1.1` tag（仅本地，未 push）。**公开仓库前仍需人工**：确认真实 GitHub 仓库/命名空间并替换假设 URL/CODEOWNERS；实际 push、registry 凭据与签名/公证；真实目标 App/真机验收。
 
 ## 最新验证：2026-12-23 Round 4（开源化收尾）
 
