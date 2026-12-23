@@ -47,7 +47,7 @@ function readText(text, { group, lineOffset = 0, legacyMatches, maxBytes = 512, 
   function finish() {
     if (!block) return;
     const { match, responses, line, error } = block;
-    const rule = { name: block.name ?? `规则 · 第 ${line} 行`, match, responses,
+    const rule = { name: block.name ?? `Rule · line ${line}`, match, responses,
       ...Object.fromEntries(['when', 'nextState', 'delayMs', 'noResponse'].filter((key) => block[key] !== undefined).map((key) => [key, block[key]])) };
     block = undefined;
     if (error || !responses.length && !rule.noResponse) {
@@ -354,7 +354,7 @@ function readGroupedText(text, { maxBytes = 512, maxResponseBytes = maxBytes, al
   return { groups };
 }
 
-export function importMock(format, data, name = '工装文本.txt', context = {}) {
+export function importMock(format, data, name = 'tooling.txt', context = {}) {
   const limit = format === 'json' ? mockConfigLimit : mockFileLimit;
   const text = (typeof data === 'string' ? data : decodeFile(data, limit)).replace(/^\ufeff/, '');
   if (text.length > limit) throw new Error('规则文件超过大小限制');
@@ -367,7 +367,7 @@ export function importMock(format, data, name = '工装文本.txt', context = {}
   }
   if (format !== 'text') throw new Error('规则文件格式无效');
   if (legacyHeader.test(text)) {
-    const groups = [{ name: '工装文本', matchType: 'hex', responseTypes: ['hex'], rules: [], files: [{ name, text }], activeFile: name }];
+    const groups = [{ name: 'Tooling text', matchType: 'hex', responseTypes: ['hex'], rules: [], files: [{ name, text }], activeFile: name }];
     const source = JSON.stringify({ ...context, groups });
     const { tooling: [profile] } = compileDesktopMock(source);
     const warning = `已保留完整工装文本，可回放 ${profile.count} 条静态请求。`;

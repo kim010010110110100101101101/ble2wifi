@@ -4,6 +4,8 @@ const ui = window.i18n;
 const { t, tn } = ui;
 
 const bridge = window.bleBridge;
+// Sync the main-process language before the first snapshot/action so backend diagnostics follow the UI.
+ui.syncBackendLanguage?.();
 const get = (id) => document.getElementById(id);
 const host = get('host');
 const port = get('port');

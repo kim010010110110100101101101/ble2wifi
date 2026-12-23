@@ -9,6 +9,7 @@ import { captureToProfile, replayCapture, validateCapture } from './capture.mjs'
 import { compileDevice } from './device.mjs';
 import { startSimulator } from './server.mjs';
 import { shortUuid } from './uuid.mjs';
+import { formatMessage, getLanguage, languageFromArgs, plural, resolveLanguage, translate } from './i18n.mjs';
 
 export const EXIT_OK = 0;
 export const EXIT_FAILURE = 1;
@@ -35,6 +36,7 @@ export const USAGE = [
   '  --timeout <ms>     replay：每次等 result/事件的超时，默认 5000',
   '  --verbose          replay：逐步骤打印回放明细',
   '  --help, -h         显示本帮助',
+  '  --lang <lang>     输出语言：en 或 zh-CN（默认 en；也可用 BLE2WIFI_LANG）',
   '',
   '退出码: 0 成功；1 导入/回放失败；2 参数错误',
   '',
@@ -46,6 +48,7 @@ const VALUE_FLAGS = {
 };
 
 export function parseArgs(argv) {
+  languageFromArgs(argv);
   const options = {
     command: undefined, capture: undefined, out: undefined, id: undefined, name: undefined,
     profile: undefined, url: undefined, token: undefined, timeoutMs: 5000, timeoutRaw: undefined,
@@ -55,6 +58,8 @@ export function parseArgs(argv) {
     const arg = argv[index];
     if (arg === '--help' || arg === '-h') { options.help = true; continue; }
     if (arg === '--verbose') { options.verbose = true; continue; }
+    if (arg === '--lang') { index += 1; continue; }
+    if (arg.startsWith('--lang=')) continue;
     if (arg.startsWith('--')) {
       const equals = arg.indexOf('=');
       const flag = equals === -1 ? arg : arg.slice(0, equals);
@@ -149,12 +154,16 @@ async function runImport(options) {
   try { await writeFile(absoluteOut, JSON.stringify(profile, null, 2) + '\n', 'utf8'); }
   catch (error) { throw new Error('无法写入 DeviceProfile ' + options.out + '：' + error.message); }
   const stats = profileStats(profile);
-  console.log('OK: 已写入 ' + absoluteOut);
-  console.log('  抓包: ' + normalized.name + '（' + normalized.steps.length + ' 步）');
+  console.log(formatMessage('OK: 已写入 {path}', { path: absoluteOut }));
+  console.log(getLanguage() === 'zh-CN'
+    ? formatMessage('  抓包: {name}（{steps} 步）', { name: normalized.name, steps: normalized.steps.length })
+    : '  capture: ' + normalized.name + ' (' + plural(normalized.steps.length, 'step') + ')');
   console.log('  profile: ' + profile.id + ' — ' + profile.name);
-  console.log('  GATT: ' + stats.services + ' 个服务 / ' + stats.characteristics + ' 个特征 / ' + stats.descriptors + ' 个 descriptor');
+  console.log(getLanguage() === 'zh-CN'
+    ? formatMessage('  GATT: {services} 个服务 / {characteristics} 个特征 / {descriptors} 个 descriptor', stats)
+    : '  GATT: ' + plural(stats.services, 'service') + ' / ' + plural(stats.characteristics, 'characteristic') + ' / ' + plural(stats.descriptors, 'descriptor'));
   const preview = stats.values.slice(0, 6).join('; ');
-  console.log('  值: ' + (stats.values.length ? preview + (stats.values.length > 6 ? ' …' : '') : '（无）'));
+  console.log(formatMessage('  值: {values}', { values: stats.values.length ? preview + (stats.values.length > 6 ? ' …' : '') : translate('（无）') }));
   if (profile.options !== undefined) {
     console.log('  options: ' + Object.entries(profile.options).map(([key, value]) => key + '=' + value).join(' '));
   }
@@ -162,10 +171,10 @@ async function runImport(options) {
 
 function printSteps(summary) {
   for (const step of summary.steps) {
-    const resultText = step.resultChecked ? 'result 已比对' : 'result 未比对';
+    const resultText = translate(step.resultChecked ? 'result 已比对' : 'result 未比对');
     console.log('  [' + (step.index + 1) + '/' + summary.stepCount + '] ' + step.op + '  ' + resultText + '  events=' + step.eventsMatched + '  ' + step.elapsedMs + 'ms');
   }
-  if (summary.unmatchedEvents) console.log('  （未声明/未匹配的事件：' + summary.unmatchedEvents + ' 个，不视为失败）');
+  if (summary.unmatchedEvents) console.log(translate('  （未声明/未匹配的事件：' + summary.unmatchedEvents + ' 个，不视为失败）'));
 }
 
 function waitForListening(server) {
@@ -214,27 +223,41 @@ async function runReplay(options) {
     });
   }
   if (options.verbose) printSteps(summary);
-  console.log('PASS: 回放通过 — ' + summary.name + '（' + summary.stepCount + ' 步，' + summary.resultChecks + ' 个 result 检查，' + summary.eventChecks + ' 个事件，' + summary.elapsedMs + 'ms）');
+  console.log(getLanguage() === 'zh-CN'
+    ? formatMessage('PASS: 回放通过 — {name}（{steps} 步，{resultChecks} 个 result 检查，{events} 个事件，{elapsedMs}ms）', {
+      name: summary.name, steps: summary.stepCount, resultChecks: summary.resultChecks,
+      events: summary.eventChecks, elapsedMs: summary.elapsedMs,
+    })
+    : 'PASS: replay passed — ' + summary.name + ' (' + plural(summary.stepCount, 'step') + ', ' +
+      plural(summary.resultChecks, 'result check') + ', ' + plural(summary.eventChecks, 'event') + ', ' + summary.elapsedMs + 'ms)');
   return summary;
 }
 
 export async function main(argv = process.argv.slice(2)) {
-  let options;
-  try { options = parseArgs(argv); }
+  try { resolveLanguage(argv); }
   catch (error) {
     console.error(error.message);
     console.error('');
-    console.error(USAGE);
+    console.error(translate(USAGE));
     process.exitCode = EXIT_USAGE;
     return EXIT_USAGE;
   }
-  if (options.help) { console.log(USAGE); return EXIT_OK; }
+  let options;
+  try { options = parseArgs(argv); }
+  catch (error) {
+    console.error(translate(error.message));
+    console.error('');
+    console.error(translate(USAGE));
+    process.exitCode = EXIT_USAGE;
+    return EXIT_USAGE;
+  }
+  if (options.help) { console.log(translate(USAGE)); return EXIT_OK; }
   try {
     if (options.command === 'import') await runImport(options);
     else await runReplay(options);
     return EXIT_OK;
   } catch (error) {
-    console.error('FAIL: ' + (error?.message ?? String(error)));
+    console.error(translate('FAIL: ' + (error?.message ?? String(error))));
     process.exitCode = EXIT_FAILURE;
     return EXIT_FAILURE;
   }
@@ -245,6 +268,6 @@ if (process.argv[1]) {
   let entryUrl = null;
   try { entryUrl = pathToFileURL(realpathSync(process.argv[1])).href; } catch { /* ignore missing entry */ }
   if (entryUrl === import.meta.url) {
-    main().catch((error) => { console.error(error?.stack ?? String(error)); process.exitCode = EXIT_FAILURE; });
+    main().catch((error) => { console.error(translate(error?.stack ?? String(error))); process.exitCode = EXIT_FAILURE; });
   }
 }

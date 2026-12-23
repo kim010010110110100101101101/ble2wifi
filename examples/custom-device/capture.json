@@ -1,7 +1,7 @@
 {
   "format": "ble2wifi-capture",
   "version": 1,
-  "name": "Custom-Sensor 基础读写回放",
+  "name": "Custom Sensor",
   "peripheral": {
     "name": "Custom-Sensor",
     "address": "02:00:00:00:00:A0",

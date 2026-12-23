@@ -8,6 +8,12 @@
 
 日常联调使用同一个 **设备 → 收发 → 日志** 入口。Electron 的 **Mock 管理** 提供已启用并保存的 Req / Ans 和 ECU 配置。监听选择 **项目指令体模拟** 时，会先按项目协议验帧，再按指令体匹配规则或交给已配置的 ECU。App 发送完整帧，收到的通知来自当前项目。
 
+## 界面语言
+
+Demo 界面在代码内本地化，首次启动默认**英文**；系统首选语言以 `zh-*` 开头时则显示简体中文。导航栏右侧的 **语言** 按钮（英文界面显示为 **Language**）会弹出 **English**、**简体中文**、**跟随系统**、**取消** 选项，选中后立即原地刷新界面，无需重启。选择 **跟随系统** 会清除显式选择，下次启动重新跟随系统首选语言。
+
+显式选择保存在 `NSUserDefaults` 的 `BLE2WiFi.demo.language`（`en` 或 `zh-Hans`）；Swift 与 Objective-C 两个 Demo 的 BLE 控制台和 VCI 自动测试页共用同一套本地化。已显示的日志行保留生成时的语言，切换语言不会回溯翻译历史日志；之后的新状态与日志行使用新语言。[Info.plist](Info.plist) 中的权限说明（`NSLocalNetworkUsageDescription`、`NSBluetoothAlwaysUsageDescription`）在两种语言下都保持英文。在仓库根目录执行 `node ios/demo/verify-localization.mjs` 可静态审计内嵌词典；当前报告 `en=109, zh-Hans=109`。词典见 [Shared/DemoLocalization.m](Shared/DemoLocalization.m)。
+
 ## 手动联调
 
 1. 在 **设备** 页填写 Electron 显示的 WebSocket 地址，点击 **搜索蓝牙**。Debug 设备列表会显示 Electron 配置的蓝牙名称和模拟 MAC。点列表里的设备连接，连接后可主动断开。
@@ -17,7 +23,7 @@
 
 ## VCI 自动测试
 
-命令行启动参数 `--vci-smoke` 运行一组自填请求与期望响应。先在 Electron 启动 VCI 指令体项目，再让 Demo 订阅 `FFF1`，通过 `FFF2` 分片写入完整请求。Demo 收到逐字节匹配的通知后断开并报告 `PASS: VCI notification matched`。
+命令行启动参数 `--vci-smoke` 运行一组自填请求与期望响应。先在 Electron 启动 VCI 指令体项目，再让 Demo 订阅 `FFF1`，通过 `FFF2` 分片写入完整请求。Demo 收到逐字节匹配的通知后断开；默认英文界面报告 `PASS: VCI notification matched`，中文界面报告 `PASS: VCI 通知已匹配`，脚本匹配日志时可按 `PASS:` 前缀或固定界面语言。
 
 也可在仓库根目录用命令触发已安装的 Debug Demo：
 

@@ -1,5 +1,6 @@
 #import "ObjCVCIRun.h"
 #import "BLEMode.h"
+#import "../Shared/DemoLocalization.h"
 
 @interface ObjCVCIRun () <CBCentralManagerDelegate, CBPeripheralDelegate>
 @property (nonatomic, strong) CBCentralManager *central;
@@ -38,25 +39,25 @@
 #if BLE2WIFI
     NSError *error = nil;
     if (![BLE2WiFiBridge configureWithEndpoint:endpoint bearerToken:bearerToken allowInsecure:YES error:&error]) {
-        [self fail:error.localizedDescription ?: @"WebSocket configuration failed"];
+        [self fail:error.localizedDescription ?: [DemoLocalization textForKey:@"vci.error.configurationFailed"]];
         return;
     }
 #endif
     __weak ObjCVCIRun *weakSelf = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 15 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-        [weakSelf fail:@"Test timed out"];
+        [weakSelf fail:[DemoLocalization textForKey:@"vci.error.timedOut"]];
     });
-    self.trace(@"Waiting for central");
+    self.trace([DemoLocalization textForKey:@"vci.trace.waitingForCentral"]);
     self.central = [[CBCentralManager alloc] initWithDelegate:self queue:dispatch_get_main_queue()];
 }
 
 - (void)centralManagerDidUpdateState:(CBCentralManager *)central {
     if (self.done) return;
     if (central.state == CBManagerStatePoweredOn) {
-        self.trace(@"Scan  FFF0");
+        self.trace([DemoLocalization textForKey:@"vci.trace.scan" arguments:@{@"service": self.serviceID.UUIDString}]);
         [central scanForPeripheralsWithServices:@[self.serviceID] options:nil];
     } else if (central.state != CBManagerStateUnknown && central.state != CBManagerStateResetting) {
-        [self fail:[NSString stringWithFormat:@"Central not ready (%ld); check the simulator or Bluetooth", (long)central.state]];
+        [self fail:[DemoLocalization textForKey:@"vci.error.centralNotReady" arguments:@{@"state": [NSString stringWithFormat:@"%ld", (long)central.state]}]];
     }
 }
 
@@ -65,28 +66,30 @@
     if (self.done || self.peripheral) return;
     [central stopScan];
     self.peripheral = peripheral;
-    self.trace([NSString stringWithFormat:@"Found  %@ [%@ dBm]", peripheral.name ?: peripheral.identifier.UUIDString, RSSI]);
+    self.trace([DemoLocalization textForKey:@"vci.trace.found" arguments:@{
+        @"name": peripheral.name ?: peripheral.identifier.UUIDString, @"rssi": [RSSI stringValue]
+    }]);
 #if BLE2WIFI
-    if (peripheral.bridgeAddress) self.trace([@"MAC  " stringByAppendingString:peripheral.bridgeAddress]);
+    if (peripheral.bridgeAddress) self.trace([DemoLocalization textForKey:@"vci.trace.mac" arguments:@{@"address": peripheral.bridgeAddress}]);
 #endif
     [central connectPeripheral:peripheral options:nil];
 }
 
 - (void)centralManager:(CBCentralManager *)central didConnectPeripheral:(CBPeripheral *)peripheral {
     if (self.done) return;
-    self.trace(@"Connected");
+    self.trace([DemoLocalization textForKey:@"vci.trace.connected"]);
     peripheral.delegate = self;
     [peripheral discoverServices:@[self.serviceID]];
 }
 
 - (void)centralManager:(CBCentralManager *)central didFailToConnectPeripheral:(CBPeripheral *)peripheral error:(NSError *)error {
-    [self fail:error.localizedDescription ?: @"Connection failed"];
+    [self fail:error.localizedDescription ?: [DemoLocalization textForKey:@"vci.error.connectionFailed"]];
 }
 
 - (void)centralManager:(CBCentralManager *)central didDisconnectPeripheral:(CBPeripheral *)peripheral error:(NSError *)error {
     if (self.done) return;
-    if (error || !self.verified) { [self fail:error.localizedDescription ?: @"Unexpected disconnect"]; return; }
-    self.trace(@"Disconnected");
+    if (error || !self.verified) { [self fail:error.localizedDescription ?: [DemoLocalization textForKey:@"vci.error.unexpectedDisconnect"]]; return; }
+    self.trace([DemoLocalization textForKey:@"vci.trace.disconnected"]);
     [self finish:nil];
 }
 
@@ -95,11 +98,11 @@
     if (error) { [self fail:error.localizedDescription]; return; }
     for (CBService *service in peripheral.services) {
         if (![service.UUID isEqual:self.serviceID]) continue;
-        self.trace(@"Service  FFF0");
+        self.trace([DemoLocalization textForKey:@"vci.trace.service" arguments:@{@"uuid": self.serviceID.UUIDString}]);
         [peripheral discoverCharacteristics:@[self.characteristicID, self.writeID] forService:service];
         return;
     }
-    [self fail:@"Service FFF0 not found"];
+    [self fail:[DemoLocalization textForKey:@"vci.error.serviceNotFound" arguments:@{@"uuid": self.serviceID.UUIDString}]];
 }
 
 - (void)peripheral:(CBPeripheral *)peripheral didDiscoverCharacteristicsForService:(CBService *)service error:(NSError *)error {
@@ -110,44 +113,47 @@
         if ([characteristic.UUID isEqual:self.characteristicID]) notify = characteristic;
         if ([characteristic.UUID isEqual:self.writeID]) self.writeCharacteristic = characteristic;
     }
-    if (!notify) { [self fail:@"Characteristic FFF1 not found"]; return; }
+    if (!notify) { [self fail:[DemoLocalization textForKey:@"vci.error.characteristicNotFound" arguments:@{@"uuid": self.characteristicID.UUIDString}]]; return; }
     if (!(self.writeCharacteristic.properties & CBCharacteristicPropertyWriteWithoutResponse) ||
         !(notify.properties & CBCharacteristicPropertyNotify)) {
-        [self fail:@"VCI requires FFF2 write without response and FFF1 notify"];
+        [self fail:[DemoLocalization textForKey:@"vci.error.requiredProperties"]];
         return;
     }
-    self.trace(@"Characteristics  FFF2 write / FFF1 notify");
+    self.trace([DemoLocalization textForKey:@"vci.trace.characteristics" arguments:@{@"write": self.writeID.UUIDString, @"notify": self.characteristicID.UUIDString}]);
     [peripheral setNotifyValue:YES forCharacteristic:notify];
 }
 
 - (void)peripheral:(CBPeripheral *)peripheral didUpdateNotificationStateForCharacteristic:(CBCharacteristic *)characteristic error:(NSError *)error {
     if (self.done) return;
-    if (error || !characteristic.isNotifying || !self.writeCharacteristic) { [self fail:error.localizedDescription ?: @"Subscription failed"]; return; }
-    self.trace(@"Subscribed");
+    if (error || !characteristic.isNotifying || !self.writeCharacteristic) { [self fail:error.localizedDescription ?: [DemoLocalization textForKey:@"vci.error.subscriptionFailed"]]; return; }
+    self.trace([DemoLocalization textForKey:@"vci.trace.subscribed"]);
     for (NSUInteger offset = 0; offset < self.payload.length; offset += 20) {
         NSData *fragment = [self.payload subdataWithRange:NSMakeRange(offset, MIN(20, self.payload.length - offset))];
         [peripheral writeValue:fragment forCharacteristic:self.writeCharacteristic type:CBCharacteristicWriteWithoutResponse];
     }
-    self.trace([NSString stringWithFormat:@"Write  FFF2 · %lu B / %lu fragments",
-                (unsigned long)self.payload.length, (unsigned long)((self.payload.length + 19) / 20)]);
+    self.trace([DemoLocalization textForKey:@"vci.trace.write" arguments:@{
+        @"write": self.writeID.UUIDString,
+        @"bytes": [NSString stringWithFormat:@"%lu", (unsigned long)self.payload.length],
+        @"fragments": [NSString stringWithFormat:@"%lu", (unsigned long)((self.payload.length + 19) / 20)]
+    }]);
 }
 
 - (void)peripheral:(CBPeripheral *)peripheral didUpdateValueForCharacteristic:(CBCharacteristic *)characteristic error:(NSError *)error {
     if (self.done || self.verified || ![characteristic.UUID isEqual:self.characteristicID]) return;
     NSData *fragment = characteristic.value;
     if (error || fragment.length == 0 || fragment.length > 20) {
-        [self fail:error.localizedDescription ?: @"Invalid VCI notification fragment"];
+        [self fail:error.localizedDescription ?: [DemoLocalization textForKey:@"vci.error.invalidFragment"]];
         return;
     }
     NSUInteger end = self.receivedBytes + fragment.length;
     if (end > self.expected.length || ![fragment isEqualToData:[self.expected subdataWithRange:NSMakeRange(self.receivedBytes, fragment.length)]]) {
-        [self fail:[NSString stringWithFormat:@"VCI notification does not match at fragment offset %lu", (unsigned long)self.receivedBytes]];
+        [self fail:[DemoLocalization textForKey:@"vci.error.notificationOffset" arguments:@{@"offset": [NSString stringWithFormat:@"%lu", (unsigned long)self.receivedBytes]}]];
         return;
     }
     self.receivedBytes = end;
     if (end == self.expected.length) {
         self.verified = YES;
-        self.trace([NSString stringWithFormat:@"Notification matched  FFF1 · %lu B", (unsigned long)end]);
+        self.trace([DemoLocalization textForKey:@"vci.trace.notificationMatched" arguments:@{@"uuid": self.characteristicID.UUIDString, @"bytes": [NSString stringWithFormat:@"%lu", (unsigned long)end]}]);
         [self.central cancelPeripheralConnection:peripheral];
     }
 }

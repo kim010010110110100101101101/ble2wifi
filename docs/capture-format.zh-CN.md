@@ -2,6 +2,8 @@
 
 > [English](capture-format.md) | **简体中文**
 
+> **输出语言**：`node simulator/capture-cli.mjs` 默认输出英文；中文输出需使用 `--lang zh-CN` 或设置 `BLE2WIFI_LANG=zh-CN`。示例数据名（如 `Custom Sensor`）在两种语言下都保持英文。
+
 `ble2wifi-capture/v1` 是 **BLE2WiFi WS v1 JSON 会话的转写**。它把一次 WebSocket 联调里的
 请求、result 和事件保存成可重复回放的 JSON，并可由录制结果生成 DeviceProfile v3 草稿。
 
@@ -28,7 +30,7 @@
 {
   "format": "ble2wifi-capture",
   "version": 1,
-  "name": "Custom-Sensor 基础读写回放",
+  "name": "Custom Sensor",
   "peripheral": {
     "name": "Custom-Sensor",
     "address": "02:00:00:00:00:A0",
@@ -101,7 +103,7 @@
   不要求等待任何未声明事件。
 - **超时**：`timeoutMs`（默认 `5000`）分别用于建连、每个 result 等待和每个事件等待。超时信息会包含
   第几步、什么 op、等待的是 result 还是哪个事件。事件超时若队列中有同名事件但字段不同，会给出
-  `$.field 期望 X，实际 Y` 的差异提示。
+  `$.field 期望 X，实际 Y` 的差异提示（例如 `$.name 期望 "Nope"，实际 "Custom-Sensor"`）。
 - 匹配失败抛 `CaptureError`：带 `code`、`stepIndex`（**从 0 起**）、`op`、`path`（如 `$.value`）、`expected`、`actual`；
   `message` 中的“第 N 步”按 **1 起** 显示。
 
@@ -128,10 +130,19 @@
 ```sh
 node simulator/capture-cli.mjs import --capture examples/custom-device/capture.json --out /tmp/custom-profile.json
 node simulator/capture-cli.mjs import --capture examples/custom-device/capture.json --out /tmp/custom-profile.json \
-  --id custom.sensor-demo --name "Custom Sensor 抓包导入"
+  --id custom.sensor-demo --name "Custom Sensor capture import"
 ```
 
-输出为 DeviceProfile v3 JSON（缩进 2 空格），并打印摘要（id、name、服务/特征/descriptor 数、值与 options）。
+输出为 DeviceProfile v3 JSON（缩进 2 空格），并打印摘要（id、name、服务/特征/descriptor 数、值与 options）。中文模式（`--lang zh-CN` 或 `BLE2WIFI_LANG=zh-CN`）下上述命令输出：
+
+```text
+OK: 已写入 /tmp/custom-profile.json
+  抓包: Custom Sensor（8 步）
+  profile: custom.sensor-demo — Custom Sensor capture import
+  GATT: 1 个服务 / 3 个特征 / 1 descriptor
+  值: FFE0/FFE1=01 18 37 00; FFE0/FFE3=1A 37
+  options: mtu=64 maxWriteLength=64
+```
 `--id` / `--name` 可覆盖生成结果；其它身份字段可用 JS API 的 `options` 覆盖（CLI 未暴露 address/deviceId）。
 
 生成规则（`captureToProfile(capture, options?)`）：
@@ -155,7 +166,7 @@ node simulator/capture-cli.mjs import --capture examples/custom-device/capture.j
 - **options**：仅从 `connect` 的 result 取值：有效的 `mtu`（23–517）与 `maxWriteLength`（1–8192）写入
   `options`；缺失或越界则忽略，二者都没有时整个 `options` 省略（由 compileProfile 用默认值）。
 - **id**：`options.id` 优先；否则由 `capture.name`（再 `peripheral.name` / `scan.result.name`）转成
-  `[a-z0-9][a-z0-9._-]{0,63}` 的 slug（如 `Custom-Sensor 基础读写回放` → `custom-sensor`）；
+  `[a-z0-9][a-z0-9._-]{0,63}` 的 slug（如 `Custom Sensor` → `custom-sensor`）；
   没有可用 ASCII 名称时退回 `capture-<address hex>` / `capture-<deviceId 前 8 位>` / `capture`。
 - **name**：`options.name` 优先，否则 `capture.name`。
 - **state** 为 `{}`、**behavior** 为 `{}`（不生成 rules / streams / read 动态读值）。
@@ -175,7 +186,7 @@ import { readFile } from 'node:fs/promises';
 import { captureToProfile, validateCapture } from './simulator/capture.mjs';
 
 const capture = JSON.parse(await readFile('examples/custom-device/capture.json', 'utf8'));
-const draft = captureToProfile(validateCapture(capture), { id: 'custom.sensor-demo', name: '自定义传感器' });
+const draft = captureToProfile(validateCapture(capture), { id: 'custom.sensor-demo', name: 'Custom Sensor' });
 ```
 
 ## 回放
@@ -183,6 +194,7 @@ const draft = captureToProfile(validateCapture(capture), { id: 'custom.sensor-de
 ### CLI
 
 ```sh
+# 以下中文输出需在中文模式下运行（--lang zh-CN 或 BLE2WIFI_LANG=zh-CN）；默认英文
 # 进程内启动随机端口模拟器（127.0.0.1，随机端口），回放后关闭；成功时打印 PASS 行
 node simulator/capture-cli.mjs replay --capture examples/custom-device/capture.json \
   --profile examples/custom-device/device-profile.json --verbose
@@ -196,7 +208,7 @@ node simulator/capture-cli.mjs replay --capture examples/custom-device/capture.j
 - `--verbose` 会逐步骤打印 `[i/N] op  result 已比对  events=k  …ms`；未声明事件有剩余时也会提示。
 - 退出码：**0** 成功；**1** 导入/回放失败（含校验失败、mismatch、超时、连不上）；**2** 参数错误（缺参数、未知选项、冲突组合等）。
 - 成功最后一行：`PASS: 回放通过 — <name>（N 步，K 个 result 检查，M 个事件，Tms）`。
-- 失败输出 `FAIL: …` 到 stderr（带第几步和字段差异）；`--help` / `-h` 打印帮助并退出 0。
+- 失败输出 `FAIL: …` 到 stderr（带第几步和字段差异，例如 `FAIL: 第 4 步（read） result 不匹配：$.value 期望 "AAAA"，实际 "GDc="`）；`--help` / `-h` 打印帮助并退出 0。默认英文下对应为 `FAIL: step 4 (read) result mismatch: $.value expected "AAAA", got "GDc="`。
 - 安装 simulator npm 包后，同一个 CLI 也以 `ble2wifi-capture` bin 暴露（`ble2wifi-capture import` / `replay`）。
 
 ### JS API：`replayCapture(options)`
@@ -220,7 +232,7 @@ const summary = await replayCapture({
 ```json
 {
   "ok": true,
-  "name": "Custom-Sensor 基础读写回放",
+  "name": "Custom Sensor",
   "url": "ws://127.0.0.1:61234/ble",
   "stepCount": 8,
   "resultChecks": 8,
@@ -275,8 +287,10 @@ const summary = await replayCapture({
 node simulator/capture-cli.mjs replay --capture examples/custom-device/capture.json \
   --profile examples/custom-device/device-profile.json --verbose
 node simulator/capture-cli.mjs import --capture examples/custom-device/capture.json \
-  --out /tmp/custom-profile.json --id custom.sensor-demo --name "Custom Sensor 抓包导入"
+  --out /tmp/custom-profile.json --id custom.sensor-demo --name "Custom Sensor capture import"
 ```
+
+以上 replay/import 示例在默认英文模式下输出英文摘要与 `PASS: replay passed — Custom Sensor (8 steps, 8 result checks, 1 events, 10ms)`；本文引用的中文输出请加 `--lang zh-CN` 或设置 `BLE2WIFI_LANG=zh-CN` 复现（数据名保持英文）。
 
 如果根目录配置了脚本，也可写成 `npm run capture:replay -- --capture … --profile …`、
 `npm run capture:import -- --capture … --out …`（以实际根 package.json 为准）。

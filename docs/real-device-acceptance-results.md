@@ -2,6 +2,8 @@
 
 > **English** | [简体中文](real-device-acceptance-results.zh-CN.md)
 
+> **Historical record and language**: this 2026-12-23 measurement record was captured before English became the default CLI/backend language. The summaries below are English renderings of the recorded results, not a new measurement; raw logs are reproduced as captured (the iOS Demo already emitted English log lines at the time). Current CLIs default to English; pass `--lang zh-CN` or set `BLE2WIFI_LANG=zh-CN` to get Chinese messages. Redaction placeholders were translated into English without changing any redaction.
+
 > Companion manual: [real-device-acceptance.md](real-device-acceptance.md) (entry, steps, 37-case matrix, evidence templates, and boundaries)
 > Preflight script: [scripts/real-device-preflight.mjs](../scripts/real-device-preflight.mjs)
 > Recorded: 2026-12-23 10:02–10:38 CST (UTC+8); host: macOS 15.7.4 / arm64; current workspace HEAD `958676d` (other parallel tasks had uncommitted changes).
@@ -31,7 +33,7 @@
 | Preflight script and read-only measurements | ✅ Completed | Final rerun generated at 2026-12-23T02:36:50.120Z (duration 7758 ms); an earlier run at 02:21:31.479Z (4437 ms) had the same result — default state `blocked` (ok 17 / warn 1 / fail 1 / skip 0), the only fail is no Android real device; see §3 |
 | iOS toolchain, real devices, signing, profiles, simulator availability | ✅ Verified | Xcode 26.3 / Swift 6.2.4 / CocoaPods 1.16.2; iPhone 16 and iPhone 12 connected; 6 valid signing identities; 69 profiles (32 unexpired), 1 wildcard profile matches the Demo Bundle and contains a connected real device UDID; 11 iOS 26.3 simulators available (0 booted) |
 | iOS real-device compile feasibility (unsigned, arm64 iphoneos) | ✅ Passed | Both Swift Demo and ObjC Demo `BUILD SUCCEEDED`, arm64 artifacts with embedded `BLE2WiFi.framework`; see §4.1 |
-| iOS real-device signed build (iPhone 16) | ✅ Passed (automatic signing) | team `<TEAM_ID>`, identity `Apple Development: <签名人> (CERT_ID_5)`, Xcode-managed wildcard profile; both Swift / ObjC Demos built successfully; the raw failure from the manual-mode attempt is recorded; see §4.1–§4.2 |
+| iOS real-device signed build (iPhone 16) | ✅ Passed (automatic signing) | team `<TEAM_ID>`, identity `Apple Development: <signer> (CERT_ID_5)`, Xcode-managed wildcard profile; both Swift / ObjC Demos built successfully; the raw failure from the manual-mode attempt is recorded; see §4.1–§4.2 |
 | iOS real-device installation and Demo runs | ✅ Passed (4 smoke runs) | Swift VCI, ObjC VCI, Swift ELM327 (20/2), Swift VCI ECU (14/2) all PASS on the physical iPhone 16; phone source IP `<PHONE_LAN_IP>` appears in server activity logs; see §4.3 |
 | iOS real-device artifact cleanup | ✅ Cleaned | Only uninstalled the `dev.ble2wifi.iosdemo` and `dev.ble2wifi.iosobjcdemo` installed in this round (`App uninstalled`); no user apps deleted; no phone/system settings changed; see §4.5 |
 | Android real-device / emulator measurements this round | ⛔ BLOCKED / not executed | No device online; no Android runs this round. SDK 35, JDK 17, and existing APK artifacts available (preflight ok); see §5 |
@@ -68,9 +70,9 @@
 | Name | Model | OS | Connection/state | UDID (device) | CoreDevice identifier | Use in this round |
 | --- | --- | --- | --- | --- | --- | --- |
 | `iPhone16` | iPhone 16 (iPhone17,3) | iOS 27.2.1 (24B156) | connected / wired; paired; Developer Mode enabled; booted | `<IPHONE16_UDID>` | `<IPHONE16_COREDEVICE_ID>` | **Target device for this round's real-device Demo runs** |
-| `<已脱敏设备名>` | iPhone 12 (iPhone13,2) | iOS 18.3.2 | connected / wired; paired; Developer Mode enabled | `<IPHONE12_UDID>` | `<IPHONE12_COREDEVICE_ID>` | Unused (visible only in preflight) |
+| `<redacted device name>` | iPhone 12 (iPhone13,2) | iOS 18.3.2 | connected / wired; paired; Developer Mode enabled | `<IPHONE12_UDID>` | `<IPHONE12_COREDEVICE_ID>` | Unused (visible only in preflight) |
 | `iPhone` | iPhone 15 | iOS 26.3.1 | unavailable | `<IPHONE15_UDID>` | `<IPHONE15_COREDEVICE_ID>` | Unused |
-| `<已脱敏设备名>` | iPhone 14 | iOS 26.5 | unavailable | `<IPHONE14_UDID>` | `<IPHONE14_COREDEVICE_ID>` | Unused |
+| `<redacted device name>` | iPhone 14 | iOS 26.5 | unavailable | `<IPHONE14_UDID>` | `<IPHONE14_COREDEVICE_ID>` | Unused |
 
 - 4 CoreDevice records total: **2 connected (iPhone 16, iPhone 12)**, 2 unavailable; the task description's “2 connected iPhones” matches the measurements (names/models per this table).
 - Queried iPhone 16 lock state before running: `passcodeRequired: false`, `unlockedSinceBoot: true` (`xcrun devicectl device info lockState`). No device-lock or “Trust This Computer” prompt blocked this round.
@@ -78,17 +80,17 @@
 
 **Signing identities (`security find-identity -v -p codesigning`)**: 6 valid identities:
 
-1. Apple Development: <已脱敏邮箱> (CERT_ID_1)
-2. Apple Development: <签名人> (CERT_ID_2)
-3. Apple Development: <签名人> (CERT_ID_3)
-4. Apple Development: <签名人> (CERT_ID_4)
-5. Apple Development: <签名人> (CERT_ID_5)
-6. Apple Development: <签名人> (CERT_ID_6)
+1. Apple Development: <redacted email> (CERT_ID_1)
+2. Apple Development: <signer> (CERT_ID_2)
+3. Apple Development: <signer> (CERT_ID_3)
+4. Apple Development: <signer> (CERT_ID_4)
+5. Apple Development: <signer> (CERT_ID_5)
+6. Apple Development: <signer> (CERT_ID_6)
 
 **Profiles**: preflight scanned 69 `.mobileprovision` files (after deduplicating Xcode UserData and MobileDevice directories; 69 readable, 32 unexpired). Among them, **1** unexpired profile matches the Demo Bundle ID `dev.ble2wifi.iosdemo` and contains a connected real device UDID:
 
 - Name `iOS Team Provisioning Profile: *` (wildcard, `application-identifier = <TEAM_ID>.*`), Team `<TEAM_ID>`, expires `2027-12-16T03:47:33Z`, UUID `<PROVISIONING_PROFILE_UUID>`; contains UDIDs of both connected real devices, iPhone 16 and iPhone 12 (plus other historical device UDIDs).
-- The identity actually used for signing was the 5th, `Apple Development: <签名人> (CERT_ID_5)`; its certificate Subject OU is `<TEAM_ID>`, matching the wildcard profile's team.
+- The identity actually used for signing was the 5th, `Apple Development: <signer> (CERT_ID_5)`; its certificate Subject OU is `<TEAM_ID>`, matching the wildcard profile's team.
 - No dedicated profiles explicitly matching `dev.ble2wifi.iosdemo`/`dev.ble2wifi.iosobjcdemo` were found; both are covered by this wildcard profile (automatic signing succeeded in the actual run).
 
 **Simulators**: `xcrun simctl list devices available` shows 11 available iOS 26.3 simulators (iPhone 17e, iPhone Air, BLE2WiFi WS Test, several iPads, etc.), 0 Booted at preflight time. The repository's `ios/demo/DerivedData` contains previous-round Swift/ObjC simulator build artifacts (both visible to preflight). No simulators were booted and no simulator cases were rerun this round; simulator results do not count as real-device results.
@@ -130,7 +132,7 @@ Execution time: final rerun at 2026-12-23T02:36:50.120Z (local CST 10:36:50), du
 
 **Only warn**
 
-- `target-app`: no external real target app declared (requires `--target-app --bundle-id <宿主 Bundle ID>`, i.e. the host Bundle ID); preflight currently runs against the repository Demo/example subject and cannot serve as real target app acceptance evidence. This warn does not block `--strict`.
+- `target-app`: no external real target app declared (requires `--target-app --bundle-id <host Bundle ID>`, i.e. the host Bundle ID); preflight currently runs against the repository Demo/example subject and cannot serve as real target app acceptance evidence. This warn does not block `--strict`.
 
 **Toolchain checks (all ok)**: node v22.12.0; npm 11.4.2; git 2.49.0; java default 22.0.1 and JDK 17 path detected; adb 1.0.41 (PATH); xcodebuild Xcode 26.3 Build 17C529; xcrun available; swift 6.2.4; pod 1.16.2; security available.
 
@@ -162,14 +164,14 @@ All builds ran in the `ios/demo` workspace with a separate `-derivedDataPath /tm
 | 1 | BLE2WiFiDemo Debug | `generic/platform=iOS` | `CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO` | **BUILD SUCCEEDED** (exit 0) | `dd-unsigned-swift/.../Debug-iphoneos/BLE2WiFiDemo.app`, main binary arm64 (iphoneos), contains `Frameworks/BLE2WiFi.framework`; log `ios-unsigned-swift.log` line 1029 `** BUILD SUCCEEDED **`, `SWIFT_EXIT=0` |
 | 2 | BLE2WiFiObjCDemo Debug | `generic/platform=iOS` | same as above (unsigned) | **BUILD SUCCEEDED** (exit 0) | `dd-unsigned-objc/.../Debug-iphoneos/BLE2WiFiObjCDemo.app`, main binary arm64, contains `Frameworks/BLE2WiFi.framework`; log `ios-unsigned-objc.log` line 1005 `** BUILD SUCCEEDED **`, `OBJC_EXIT=0` |
 | 3 | BLE2WiFiDemo Debug | `platform=iOS,id=<IPHONE16_UDID>` (iPhone 16) | `DEVELOPMENT_TEAM=<TEAM_ID> CODE_SIGN_STYLE=Manual PROVISIONING_PROFILE_SPECIFIER=<PROVISIONING_PROFILE_UUID>` | **BUILD FAILED** (exit 65) | Raw error: `Provisioning profile "iOS Team Provisioning Profile: *" is Xcode managed, but signing settings require a manually managed profile. (in target 'BLE2WiFiDemo' from project 'BLE2WiFiDemo')`; log `ios-signed-swift.log` lines 1034–1035, 1041 |
-| 4 | BLE2WiFiDemo Debug | same as above | `DEVELOPMENT_TEAM=<TEAM_ID> CODE_SIGN_STYLE=Automatic -allowProvisioningUpdates` | **BUILD SUCCEEDED** (exit 0) | `dd-signed-swift/.../Debug-iphoneos/BLE2WiFiDemo.app`, signed; log `ios-signed-swift-auto.log` lines 142–143 / 151–152 / 160–161: `Signing Identity: "Apple Development: <签名人> (CERT_ID_5)"`, `Provisioning Profile: "iOS Team Provisioning Profile: *"`; line 172 `** BUILD SUCCEEDED **`, line 174 `SIGNED_SWIFT_AUTO_EXIT=0` |
+| 4 | BLE2WiFiDemo Debug | same as above | `DEVELOPMENT_TEAM=<TEAM_ID> CODE_SIGN_STYLE=Automatic -allowProvisioningUpdates` | **BUILD SUCCEEDED** (exit 0) | `dd-signed-swift/.../Debug-iphoneos/BLE2WiFiDemo.app`, signed; log `ios-signed-swift-auto.log` lines 142–143 / 151–152 / 160–161: `Signing Identity: "Apple Development: <signer> (CERT_ID_5)"`, `Provisioning Profile: "iOS Team Provisioning Profile: *"`; line 172 `** BUILD SUCCEEDED **`, line 174 `SIGNED_SWIFT_AUTO_EXIT=0` |
 | 5 | BLE2WiFiObjCDemo Debug | same as above | same as above | **BUILD SUCCEEDED** (exit 0) | `dd-signed-objc/.../Debug-iphoneos/BLE2WiFiObjCDemo.app`, signed; log `ios-signed-objc.log` lines 1023–1024 show the same Signing Identity / Provisioning Profile; line 1043 `** BUILD SUCCEEDED **`, line 1045 `SIGNED_OBJC_EXIT=0` |
 
 **Compiler warnings (non-blocking; none caused failure)**: both Demos showed: `warning: All interface orientations must be supported unless the app requires full screen.`, `warning: A launch storyboard or xib must be provided unless the app requires full screen.`, `appintentsmetadataprocessor ... Metadata extraction skipped. No AppIntents.framework dependency found.`; no ObjC/Swift mixed-compilation, Pod module, arm64, or signing-related compile errors occurred. Real-device arm64 compilation feasibility is proven by #1/#2; the signing path is proven by #4/#5; the failure in #3 and the fix via #4 are recorded honestly (corresponding to the manual §3.4 troubleshooting table).
 
 **Signed artifact verification (#4/#5)**
 
-- Swift: `codesign -dvvv` → `Identifier=dev.ble2wifi.iosdemo`, `TeamIdentifier=<TEAM_ID>`, `Authority=Apple Development: <签名人> (CERT_ID_5)` / Apple WWDR / Apple Root CA; embedded profile `Name=iOS Team Provisioning Profile: *`, Team `<TEAM_ID>`, expires `2027-12-16T03:47:33Z`, `application-identifier=<TEAM_ID>.*`, contains iPhone 16 UDID; executable is Mach-O arm64.
+- Swift: `codesign -dvvv` → `Identifier=dev.ble2wifi.iosdemo`, `TeamIdentifier=<TEAM_ID>`, `Authority=Apple Development: <signer> (CERT_ID_5)` / Apple WWDR / Apple Root CA; embedded profile `Name=iOS Team Provisioning Profile: *`, Team `<TEAM_ID>`, expires `2027-12-16T03:47:33Z`, `application-identifier=<TEAM_ID>.*`, contains iPhone 16 UDID; executable is Mach-O arm64.
 - ObjC: `codesign -dvvv` → `Identifier=dev.ble2wifi.iosobjcdemo`, `TeamIdentifier=<TEAM_ID>`, same signing identity; executable `Mach-O 64-bit executable arm64`; likewise embeds `BLE2WiFi.framework` and the same wildcard profile.
 - Bundled Info.plist (Swift Debug artifact): `CFBundleIdentifier=dev.ble2wifi.iosdemo`, `NSLocalNetworkUsageDescription=Connect to the BLE WebSocket simulator on your development network.`; the bundle also contains `mobile-diagnostics.json` (read by the built-in ELM327/VCI ECU scenarios).
 - The manual-signing failure was an unexpected mode mismatch (an Xcode-managed Profile cannot be used with Manual), not an invalid certificate/Profile; switching to automatic signing succeeded on the first attempt, without manually generating or tampering with profiles.
@@ -185,7 +187,7 @@ All builds ran in the `ios/demo` workspace with a separate `-derivedDataPath /tm
 
 ### 4.3 Real-Device Demo Smoke Results (4 Runs, All PASS)
 
-**Test topology**: on the Mac (`<MAC_LAN_IP>`), a temporary Node script started `startSimulator({host:'0.0.0.0', port:8765, bearerToken:<随机24字符>, project: <对应 Legacy 项目>})` (a random 24-character bearerToken and the corresponding Legacy project) and logged `onActivity` to a temporary log; iPhone 16 was on the same Wi-Fi as the Mac (/23 subnet, phone source IP `<PHONE_LAN_IP>`), connecting via `ws://<MAC_LAN_IP>:8765/ble` + Bearer Token. Before each run the server process was restarted per project with a new random Token generated; Tokens were kept only in temporary files under `/tmp` and deleted at wrap-up, never written into this record. Launch used `xcrun devicectl device process launch --console --terminate-existing --device <IPHONE16_COREDEVICE_ID> <bundle> <参数>` (args), with URL/Token/Payload/Expected injected via `DEVICECTL_CHILD_BLE2WIFI_DEMO_*` environment variables.
+**Test topology**: on the Mac (`<MAC_LAN_IP>`), a temporary Node script started `startSimulator({host:'0.0.0.0', port:8765, bearerToken:<random 24-character token>, project: <corresponding Legacy project>})` (a random 24-character bearerToken and the corresponding Legacy project) and logged `onActivity` to a temporary log; iPhone 16 was on the same Wi-Fi as the Mac (/23 subnet, phone source IP `<PHONE_LAN_IP>`), connecting via `ws://<MAC_LAN_IP>:8765/ble` + Bearer Token. Before each run the server process was restarted per project with a new random Token generated; Tokens were kept only in temporary files under `/tmp` and deleted at wrap-up, never written into this record. Launch used `xcrun devicectl device process launch --console --terminate-existing --device <IPHONE16_COREDEVICE_ID> <bundle> <args>` (args), with URL/Token/Payload/Expected injected via `DEVICECTL_CHILD_BLE2WIFI_DEMO_*` environment variables.
 
 | # | Time (CST, log time) | Scheme / Bundle | Args | Server project | Result (raw log line) | Process termination |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -310,7 +312,7 @@ Demo trace shows (excerpt): `Found BLE2WiFi VCI ECU [-42 dBm]`, `MAC 02:00:00:00
 
 ### 6.2 Recommended Follow-Up Manual Steps (In Order)
 
-1. **First supply the target app and entry**: obtain the real host app's Debug build and target Profile/Pack; fill in the registration table per manual §2.1; run `node scripts/real-device-preflight.mjs --target-app --bundle-id <宿主 Bundle ID> --target ios --strict` (using the host Bundle ID; similarly for Android), save JSON and logs.
+1. **First supply the target app and entry**: obtain the real host app's Debug build and target Profile/Pack; fill in the registration table per manual §2.1; run `node scripts/real-device-preflight.mjs --target-app --bundle-id <host Bundle ID> --target ios --strict` (using the host Bundle ID; similarly for Android), save JSON and logs.
 2. **Android real device**: connect the device → allow USB debugging on the phone (and vendor ROM USB installation permission) → confirm `adb devices -l` is `device` → rerun preflight (no fail expected) → build/install the Debug Demo → run Echo, GenericSmoke(41), GattStatusSmoke(9) in order → then execute the §5 cases on the real target app and record.
 3. **iOS real target app**: in Xcode choose a logged-in Team or use automatic signing (if you hit an Xcode-managed profile, use Automatic rather than Manual); after installing on the real device, have the device holder unlock it and handle first-run permission prompts/trust prompts; first run the Demo/target app's key paths, then supplement §5's A/B/C universal capabilities, faults and recovery, multi-device, etc., retaining full logs and screenshots.
 4. **Cleanup and archive**: at the end of each round, follow manual §8.3 to stop services, release the port, uninstall only the apps installed in this round, redact Tokens/UDIDs, fill in the record, and have the acceptance owner sign off.

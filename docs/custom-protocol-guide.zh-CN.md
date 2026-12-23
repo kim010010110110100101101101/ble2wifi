@@ -2,6 +2,8 @@
 
 > [English](custom-protocol-guide.md) | **简体中文**
 
+> **输出语言**：`serve-profile` / `capture-cli` 默认英文；中文输出需使用 `--lang zh-CN` 或设置 `BLE2WIFI_LANG=zh-CN`。内置示例与 Profile 名称保持其存储的英文数据名。
+
 > 目标：不改代码、不写 JS，只写一个 `DeviceProfile v3` JSON，就能在 BLE2WiFi 里模拟自己的 BLE 外设，并让 App 通过 SDK/Hook 或原生 WebSocket 客户端联调。
 > 如果你需要 CRC/加密/任意脚本逻辑，请直接看 [JS hooks / Pack](#需要写代码的情况)；本文的 Path A 不覆盖这些。
 
@@ -42,6 +44,20 @@ npm run serve -- --profile examples/custom-device/device-profile.json
 
 # 运行示例自带的 WS 冒烟（自动启动临时 server + 14 checks）
 npm run example:custom-device
+```
+
+默认英文模式下 `--check` 输出：
+
+```text
+OK custom.sensor-demo — Custom Sensor (JSON Example) (1 service / 3 characteristics)
+Profile / Pack validation passed (1).
+```
+
+中文模式（`--lang zh-CN` 或 `BLE2WIFI_LANG=zh-CN`）下输出中文消息、数据名仍为英文：
+
+```text
+OK custom.sensor-demo — Custom Sensor (JSON Example)（1 个服务 / 3 个特征）
+Profile / Pack 校验通过（1 个）。
 ```
 
 CLI 支持重复 `--profile` 同时启动多台设备：
@@ -157,8 +173,9 @@ node simulator/serve-profile.mjs --check --profile <file.json>
 | `--token <token>` | Bearer token；非回环且未提供时自动生成并打印 |
 | `--check` | 只做 JSON 解析 + `compileProfile` 完整校验，不启动 |
 | `--help`, `-h` | 帮助 |
+| `--lang <lang>` | 输出语言：`en` 或 `zh-CN`（默认 `en`；也可用 `BLE2WIFI_LANG`） |
 
-启动后输出：`Endpoint: ws://.../ble`、`Device: <id> — <name>（N 个服务 / M 个特征）`；LAN 模式输出 `Bearer token: ...`。
+启动后（中文模式下）输出：`Endpoint: ws://.../ble`、`Device: <id> — <name>（N 个服务 / M 个特征）  deviceId=... address=...`；LAN 模式还输出 `Bearer token: ...`（未传 `--token` 时自动生成，复制给客户端）。默认英文下设备行是 `Device: <id> — <name> (N services / M characteristics)  deviceId=... address=...`。
 
 ## 需要写代码的情况
 

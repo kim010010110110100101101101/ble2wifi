@@ -137,8 +137,8 @@ test('DPU reset and CAN_Double tooling use the same 55 AA connection', async (co
   assert.equal(Buffer.from(preview.request.raw, 'base64').toString('hex'), exchanges[0][0]);
   assert.equal(Buffer.from(preview.responses[0].packet.raw, 'base64').toString('hex'), exchanges[0][1]);
   const hits = client.bridge.snapshot().traffic.filter(({ action }) => action === 'mock.hit').map(({ summary }) => summary);
-  assert.equal(hits.filter((name) => name === 'DPU 复位测试应答').length, 2);
-  assert.equal(hits.filter((name) => name === '规则 · 第 3 行').length, 1);
+  assert.equal(hits.filter((name) => name === 'DPU reset test response').length, 2);
+  assert.equal(hits.filter((name) => name === 'Rule · line 3').length, 1);
   assert.equal(hits.length, exchanges.length);
 });
 

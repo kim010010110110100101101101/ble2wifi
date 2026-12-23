@@ -9,6 +9,7 @@ import { createBridge } from '../bridge.mjs';
 import { persistDeviceFile, restoreDeviceFile } from '../device-storage.mjs';
 import { openHistoryFile } from '../history.mjs';
 import { persistMockFile, restoreMockFile } from '../mock-storage.mjs';
+import { localizeActionValue, localizeErrorMessage, localizeSnapshot, setLanguage } from '../i18n.mjs';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const workspace = await mkdtemp(join(tmpdir(), 'ble2wifi-ui-'));
@@ -23,6 +24,9 @@ async function initialize(clear = false) {
   if (bridge) await bridge.stop();
   await history?.flush();
   if (clear) {
+    // Every browser spec starts from the environment language (zh-CN for the existing Chinese
+    // assertions); the renderer then switches it to its selected UI language.
+    setLanguage(process.env.BLE2WIFI_LANG ?? 'en');
     for (const file of ['mock-rules.json', 'devices.json', 'ble-history.json', 'export.json', 'export.txt']) await rm(join(workspace, file), { force: true });
   }
   historyWarning = undefined;
@@ -40,7 +44,7 @@ async function initialize(clear = false) {
   });
 }
 await initialize();
-const state = () => { const snapshot = bridge.snapshot(); return { ...snapshot, history: { ...snapshot.history, warning: historyWarning } }; };
+const state = () => { const snapshot = bridge.snapshot(); return localizeSnapshot({ ...snapshot, history: { ...snapshot.history, warning: historyWarning } }); };
 const shim = `window.bleBridge=Object.fromEntries(${JSON.stringify(Object.keys(actions))}.map(name=>[name,(...args)=>fetch('/rpc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,args},(_key,value)=>value instanceof Uint8Array?{__bytes:Array.from(value)}:value)}).then(response=>response.json())]));window.bleBridge.subscribe=listener=>{const timer=setInterval(()=>window.bleBridge.snapshot().then(result=>listener(result.state)),100);return()=>clearInterval(timer);};`;
 const json = async (request) => {
   let source = '';
@@ -61,8 +65,8 @@ const server = createServer(async (request, response) => {
       try {
         if (!Object.hasOwn(actions, name)) throw new Error('Unknown action');
         value = await actions[name](...args);
-      } catch (failure) { error = failure.message; }
-      return send({ state: state(), value, error });
+      } catch (failure) { error = localizeErrorMessage(failure); }
+      return send({ state: state(), value: localizeActionValue(name, value), error });
     }
     if (request.url === '/ui/test-bridge.js') { response.setHeader('Content-Type', 'text/javascript'); return response.end(shim); }
     const pathname = request.url === '/' ? '/ui/index.html' : new URL(request.url, 'http://localhost').pathname;

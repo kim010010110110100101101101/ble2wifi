@@ -4,6 +4,8 @@
 
 > **English** | [简体中文](generic-completion-plan-round3.zh-CN.md)
 
+> **Language note (current runtime)**: CLI tools output English by default (`--lang zh-CN` or `BLE2WIFI_LANG=zh-CN` selects Simplified Chinese); built-in device/example names are stored in English. Electron and the iOS Demo default to English with in-app Chinese switching. All counts and status below remain the 2026-12-22 record.
+
 > Basis: 2026-12-22 code-level open-source generalization review. Per the user's position, Thinkcar/EasyDiag are treated as simulated client-side code, so there is no brand/license cleanup; non-code items such as LICENSE, README, package metadata, CI and git history are out of scope this round.
 > Order: complete and verify P0 first, then P1, and finally P2.
 

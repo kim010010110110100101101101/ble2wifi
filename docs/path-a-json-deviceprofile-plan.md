@@ -2,6 +2,8 @@
 
 > **English** | [简体中文](path-a-json-deviceprofile-plan.zh-CN.md)
 
+> **CLI language**: `serve-profile` outputs English by default; pass `--lang zh-CN` or set `BLE2WIFI_LANG=zh-CN` for Simplified Chinese. Built-in example and Profile names (e.g. `Custom Sensor (JSON Example)`) stay as stored English data.
+
 Date: 2026-12-22. Basis: the previous review selected **Path A: JSON DeviceProfile** as the main path for users to onboard their own BLE protocol. The goal is to turn the "write a JSON → validate → start → App/WS integration" chain into an out-of-the-box self-service experience; hooks/Packs remain available as the advanced path.
 
 ## Scope
@@ -21,7 +23,7 @@ node simulator/serve-profile.mjs --profile a.json [--profile b.json ...] [--host
 - Without `--port`, the default is 8765; `--port 0` picks a random port and prints the actual `Endpoint: ws://<host>:<port>/ble`.
 - Without `--host`, the default is 127.0.0.1; a non-loopback host without a token → generate one automatically and print `Bearer token: ...`.
 - One profile uses `startSimulator({device})`; multiple profiles use `startSimulator({devices})`.
-- Validation failure / unreadable file / invalid JSON → a clear message on stderr, exit 1; argument errors → usage, exit 2; `--check` success prints `OK <id> — <name>（N 个服务 / M 个特征）`.
+- Validation failure / unreadable file / invalid JSON → a clear message on stderr, exit 1; argument errors → usage, exit 2; `--check` success prints `OK <id> — <name> (N services / M characteristics)` and `Profile / Pack validation passed (N).` in the current English default; `--lang zh-CN` or `BLE2WIFI_LANG=zh-CN` prints `OK <id> — <name>（N 个服务 / M 个特征）` and `Profile / Pack 校验通过（N 个）。` (the `<name>` data name stays English, e.g. `Custom Sensor (JSON Example)`).
 
 ## Example Profile contract
 

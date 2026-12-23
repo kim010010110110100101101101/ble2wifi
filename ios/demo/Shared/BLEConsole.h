@@ -1,4 +1,5 @@
 #import <UIKit/UIKit.h>
+#import "DemoLocalization.h"
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -35,7 +36,8 @@ NS_ASSUME_NONNULL_BEGIN
 @end
 
 @interface BLEConsole : UIViewController
-- (instancetype)initWithSession:(id<DemoBLESession>)session title:(NSString *)title usesBridge:(BOOL)usesBridge;
+- (instancetype)initWithSession:(id<DemoBLESession>)session titleKey:(NSString *)titleKey usesBridge:(BOOL)usesBridge
+    NS_SWIFT_NAME(init(session:titleKey:usesBridge:));
 @end
 
 NSData * _Nullable DemoHexData(NSString * _Nullable text);

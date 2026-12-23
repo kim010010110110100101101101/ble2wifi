@@ -193,7 +193,7 @@ export function compileBehavior(behaviorInput, { characteristics, initialState: 
   const ruleEntries = rulesInput.map((input, index) => {
     const label = 'behavior.rules[' + index + ']';
     if (!isPlainObject(input)) throw new Error(label + ' 必须为对象');
-    const name = input.name === undefined ? '规则 ' + (index + 1) : input.name;
+    const name = input.name === undefined ? 'Rule ' + (index + 1) : input.name;
     if (typeof name !== 'string' || !name.trim() || name.length > 64) throw new Error(label + '.name 必须为 1–64 个字符');
     const on = input.on ?? 'write';
     if (!RULE_TRIGGERS.has(on)) throw new Error(label + '.on 必须为 write、read、subscribe、connect 或 disconnect');

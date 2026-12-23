@@ -4,6 +4,8 @@
 
 > **English** | [简体中文](refactor-plan.zh-CN.md)
 
+> **Language note (current runtime)**: CLI tools output English by default (`--lang zh-CN` or `BLE2WIFI_LANG=zh-CN` selects Simplified Chinese), and built-in device names are stored in English. Electron and the iOS Demo default to English with in-app Chinese switching. All counts and status in this Round 1 record remain historical (2026-12-19).
+
 > **Round 2 status note (2026-12-19)**: This file is the Round 1 plan and Round 1 execution record (simulator 80 / Electron 71 / UI 28 / Swift 6, total 185). Round 2 has completed native iOS/Android SDK optional capability mapping, cross-platform generic fixture acceptance, stream once/set, relative arithmetic, onRead effects, application-layer long writes (≤8192) and MTU request/visibility negotiation; the latest counts are **simulator 91 / Electron 71 / UI 28 / Swift 7 = 197**, plus Android API 35 emulator generic smoke 21 checks + legacy Echo PASS. For the latest scope/implementation, see [generic-completion-plan.md](generic-completion-plan.md), [device-profile-v3.md](device-profile-v3.md), [protocol/ACCEPTANCE.md](../protocol/ACCEPTANCE.md); in this file, "SDK does not send optional ops / maxWriteLength 1–512 / long write out of scope / 185 items" etc. are all Round 1 historical status.
 >
 > Date prepared: 2026-12-19. Status: **Round 1 complete (historical record)**.
@@ -26,7 +28,7 @@
 Transform the project from "a VCI/diagnostics-specific WS simulator + desktop tooling manager" into a generic Bluetooth Mock **centered on a generic GATT peripheral, with old VCI/ECU/Thinkcar retained in parallel as compatibility Packs**:
 
 1. **Generic GATT runtime**: one Profile can describe any number of GATT services/characteristics; supports per-characteristic values, read/write/write-without-response, notify/indicate, subscribe/unsubscribe, proactive timed pushes, behavior rules, state and manual injection.
-2. **Generic device library**: two no-code built-in templates "Heart-rate band (standard GATT)" and "UART Echo"; users can copy them as custom devices, edit validated DeviceProfile JSON, save/delete, and copy/edit for import/export-style flows, and start them in the workbench in "Generic device simulation" mode.
+2. **Generic device library**: two no-code built-in templates "Heart Rate Band (Standard GATT)" and "UART Echo (Raw Bytes)"; users can copy them as custom devices, edit validated DeviceProfile JSON, save/delete, and copy/edit for import/export-style flows, and start them in the workbench in "Generic device simulation" mode.
 3. **Clean kernel boundary**: the new core (Profile/Value/Behavior/Runtime/Server) contains no Thinkcar/ECU/ELM327/VCI business code; old VCI/ECU/Thinkcar/Echo are migrated to **Legacy Packs**, connected to the WS server through a unified driver interface. All existing behavior of the old project mode, old JSON/TXT and old UI remains unchanged.
 4. **Optional GATT capabilities**: the Profile provides optional configuration and switches with defaults (MTU/write limit, indication acknowledgement, descriptor, advertising extension data, pairing gate); when disabled by default it is fully compatible with current WS v1 + existing SDKs. New capabilities are provided as **optional WS operations** and fully tested server-side; this round does not modify the iOS/Android native SDKs (capabilities requiring extended client support will be clearly marked).
 5. **Verifiable delivery**: all original 48+57+25 tests continue to pass; new unit/integration/UI tests for the generic runtime, device library, device simulation and optional capabilities; docs and acceptance records updated in sync.
@@ -192,7 +194,7 @@ Top level:
 - [x] `simulator/scheduler.mjs`: delay/periodic/cancel, close cleanup; injectable clock for tests.
 - [x] `simulator/behavior.mjs`: streams/rules compilation, matching (Hex wildcard/Text/JSON/any), state, effects computation; first match, state transition, no partial commit.
 - [x] `simulator/device.mjs`: `compileDevice`, `createDeviceRuntime` (or equivalent naming) implementing the 3.1/3.2 contracts: multi-service, properties/permissions, dynamic reads, writes, subscriptions, notification fragment queue, periodic streams, rules, manual state updates, link cleanup, atomicity; optional capabilities (mtu/write limit, indication/ack, descriptor, pairing, advertising extensions); hooks.
-- [x] `simulator/packs.mjs` + `packs/demo-heart-rate-band.mjs` + `packs/demo-uart-echo.mjs`: declarative heart-rate band, UART Echo; stable IDs and identity.
+- [x] `simulator/packs.mjs` + `packs/demo-heart-rate-band.mjs` + `packs/demo-uart-echo.mjs`: declarative Heart Rate Band (Standard GATT), UART Echo (Raw Bytes); stable IDs and identity.
 - [x] Unit tests: `device.test.mjs` / `device-stream.test.mjs` (multi-service, properties, read/write/write-without-response, per-characteristic subscribe, fragmentation, streams, unsubscribe/disconnect cleanup, rule state, atomic failure, timing, optional capabilities, hooks, validation errors).
 - Acceptance: the unit tests above pass; no Legacy dependencies; `simulator/architecture.test.mjs` passes.
 

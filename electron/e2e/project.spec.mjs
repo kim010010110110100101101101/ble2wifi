@@ -181,7 +181,7 @@ test('keeps the independent Mock library marked on every page and opens the stan
 
 test('imports a body-only project and previews header, payload and trailer independently', async ({ page }) => {
   await importProject(page);
-  await page.getByRole('button', { name: 'VCI smoke 首次交互', exact: true }).click();
+  await page.getByRole('button', { name: 'VCI smoke first exchange', exact: true }).click();
   await expect(page.locator('#mock-match')).toHaveValue(fixture.groups[0].rules[0].request);
   await expect(page.locator('#mock-match')).toHaveAttribute('readonly', '');
   await settings(page);
@@ -465,7 +465,7 @@ test('CRC defaults displayed by the form agree with the compiler', async ({ page
 
 test('returning from another page locks the silent-response control with the rule editor', async ({ page }) => {
   await importProject(page);
-  await page.getByRole('button', { name: 'VCI smoke 首次交互', exact: true }).click();
+  await page.getByRole('button', { name: 'VCI smoke first exchange', exact: true }).click();
   await expect(page.locator('#mock-rule-silent')).toBeDisabled();
   await page.getByRole('button', { name: '修改', exact: true }).click();
   await expect(page.locator('#mock-rule-silent')).toBeEnabled();
@@ -492,7 +492,7 @@ test('exports long response bodies as TXT through the production save action', a
 
 test('edited body, checksum and project settings survive a backend restart', async ({ page, request }) => {
   await importProject(page);
-  await page.getByRole('button', { name: 'VCI smoke 首次交互', exact: true }).click();
+  await page.getByRole('button', { name: 'VCI smoke first exchange', exact: true }).click();
   await page.getByRole('button', { name: '修改', exact: true }).click();
   await page.locator('#mock-match').fill('01 02 03');
   await page.locator('#mock-responses textarea').fill('10 20 30');
@@ -510,7 +510,7 @@ test('edited body, checksum and project settings survive a backend restart', asy
   await settings(page);
   await expect(page.locator('#project-name')).toHaveValue('Persistent project');
   await expect(page.locator('#protocol-checksum')).toHaveValue('sum8');
-  await page.getByRole('button', { name: 'VCI smoke 首次交互', exact: true }).click();
+  await page.getByRole('button', { name: 'VCI smoke first exchange', exact: true }).click();
   await expect(page.locator('#mock-match')).toHaveValue('01 02 03');
   await expect(page.locator('#mock-responses textarea')).toHaveValue('10 20 30');
 });

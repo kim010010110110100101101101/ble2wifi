@@ -6,7 +6,7 @@ export const genericSdkProfile = {
   schemaVersion: 3,
   id: 'fixture.generic-sdk',
   name: 'BLE2WiFi Generic SDK',
-  description: '跨端 SDK 通用 GATT/可选能力验收设备',
+  description: 'Cross-platform SDK generic GATT / optional-capability acceptance device',
   category: 'fixture',
   peripheral: {
     deviceId: 'b1d0c0de-0000-4000-8000-000000000001',

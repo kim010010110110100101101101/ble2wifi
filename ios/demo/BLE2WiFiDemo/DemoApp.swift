@@ -37,7 +37,7 @@ final class DemoSceneDelegate: UIResponder, UIWindowSceneDelegate {
             #else
             let usesBridge = false
             #endif
-            let console = BLEConsole(session: SwiftBLESession(), title: "Swift 蓝牙联调", usesBridge: usesBridge)
+            let console = BLEConsole(session: SwiftBLESession(), titleKey: "console.title.swift", usesBridge: usesBridge)
             window.rootViewController = UINavigationController(rootViewController: console)
         }
         window.makeKeyAndVisible()
@@ -81,22 +81,25 @@ private final class DemoViewController: UIViewController {
         let subtitle = label(mode, style: .subheadline)
         subtitle.textColor = .secondaryLabel
         configure(endpoint, text: ProcessInfo.processInfo.environment["BLE2WIFI_DEMO_URL"] ?? "ws://127.0.0.1:8765/ble",
-                  accessibility: "WebSocket endpoint")
+                  accessibility: DemoLocalization.text(forKey: "console.endpoint"))
         endpoint.keyboardType = .URL
-        configure(token, text: ProcessInfo.processInfo.environment["BLE2WIFI_DEMO_TOKEN"] ?? "", accessibility: "Bearer token")
-        token.placeholder = "Bearer token (LAN only)"
+        configure(token, text: ProcessInfo.processInfo.environment["BLE2WIFI_DEMO_TOKEN"] ?? "",
+                  accessibility: DemoLocalization.text(forKey: "console.tokenAccessibility"))
+        token.placeholder = DemoLocalization.text(forKey: "console.tokenPlaceholder")
         token.isSecureTextEntry = true
         let environment = ProcessInfo.processInfo.environment
-        configure(payload, text: environment["BLE2WIFI_DEMO_PAYLOAD"] ?? "", accessibility: "VCI request Hex")
-        payload.placeholder = "VCI request Hex"
-        configure(expected, text: environment["BLE2WIFI_DEMO_EXPECTED"] ?? "", accessibility: "Expected VCI response Hex")
-        expected.placeholder = "Expected VCI response Hex"
+        configure(payload, text: environment["BLE2WIFI_DEMO_PAYLOAD"] ?? "",
+                  accessibility: DemoLocalization.text(forKey: "demo.vciRequestHex"))
+        payload.placeholder = DemoLocalization.text(forKey: "demo.vciRequestHex")
+        configure(expected, text: environment["BLE2WIFI_DEMO_EXPECTED"] ?? "",
+                  accessibility: DemoLocalization.text(forKey: "demo.expectedVciResponseHex"))
+        expected.placeholder = DemoLocalization.text(forKey: "demo.expectedVciResponseHex")
         payload.isHidden = self.mode.fixture != nil
         expected.isHidden = self.mode.fixture != nil
-        runButton.setTitle("重新运行测试", for: .normal)
+        runButton.setTitle(DemoLocalization.text(forKey: "demo.runVciTest"), for: .normal)
         runButton.titleLabel?.font = .preferredFont(forTextStyle: .headline)
         runButton.addTarget(self, action: #selector(runTest), for: .touchUpInside)
-        state.text = "Ready"
+        state.text = DemoLocalization.text(forKey: "status.ready")
         state.font = .preferredFont(forTextStyle: .headline)
         state.textColor = .secondaryLabel
         output.isEditable = false
@@ -104,10 +107,10 @@ private final class DemoViewController: UIViewController {
         output.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
         output.textContainerInset = UIEdgeInsets(top: 12, left: 10, bottom: 12, right: 10)
         output.textColor = .label
-        output.accessibilityLabel = "Test trace"
+        output.accessibilityLabel = DemoLocalization.text(forKey: "demo.testTrace")
         output.layer.cornerRadius = 8
 
-        let stack = UIStackView(arrangedSubviews: [title, subtitle, label("WS endpoint"), endpoint,
+        let stack = UIStackView(arrangedSubviews: [title, subtitle, label(DemoLocalization.text(forKey: "demo.wsEndpointLabel")), endpoint,
                                                   payload, expected, runButton,
                                                   state, output])
         stack.axis = .vertical
@@ -170,20 +173,22 @@ private final class DemoViewController: UIViewController {
                 let scenario = try DiagnosticScenario.load(fixture)
                 sessions = scenario.sessions
                 let count = sessions.reduce(0) { $0 + $1.count }
-                successMessage = "\(scenario.name) (\(count) exchanges, \(sessions.count) sessions)"
+                successMessage = DemoLocalization.text(forKey: "vci.success.summary", arguments: [
+                    "name": scenario.name, "exchanges": "\(count)", "sessions": "\(sessions.count)"
+                ])
             } else {
                 guard let request = DemoHexData(payload.text), let response = DemoHexData(expected.text) else {
-                    throw DemoError("Enter complete Hex byte pairs for both VCI fields")
+                    throw DemoError(DemoLocalization.text(forKey: "demo.hexPairError"))
                 }
-                sessions = [[.init(name: "VCI round trip", request: request, expected: response)]]
-                successMessage = "VCI notification matched"
+                sessions = [[.init(name: DemoLocalization.text(forKey: "vci.roundTrip"), request: request, expected: response)]]
+                successMessage = DemoLocalization.text(forKey: "vci.notificationMatched")
             }
         } catch {
             report(.failure(error))
             return
         }
         let address = (endpoint.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        state.text = "Running"
+        state.text = DemoLocalization.text(forKey: "demo.state.running")
         state.textColor = .label
         runButton.isEnabled = false
         let run = VCIRun(sessions: sessions, verifyReadback: fixture != nil,

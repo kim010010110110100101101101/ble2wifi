@@ -2,6 +2,8 @@
 
 > [English](ble-mock-generalization.md) | **简体中文**
 
+> **语言说明（当前运行时）**：CLI 工具默认输出英文（`--lang zh-CN` 或 `BLE2WIFI_LANG=zh-CN` 可切换简体中文），内置设备/示例数据名保持英文（如 `Heart Rate Band (Standard GATT)`、`UART Echo (Raw Bytes)`、`Custom Sensor (JSON Example)`）。Electron 与 iOS Demo 默认英文界面，可在界面内切换简体中文。下文计数、状态与结论均为 2026-12-19 历史记录。
+
 > 分析日期：2026-12-19。范围：当前仓库的 iOS / Android 桥接 SDK、WS 协议、模拟器与 Electron 联调台；本次只做分析与方案，不修改业务代码。
 >
 > 基线验证：本次在本地复跑 `simulator` 的 `node --test` 48/48 通过、`electron` 的 `npm test` 57/57 通过。Swift SDK 与 Playwright UI 测试本次未复跑，历史结果见 `protocol/ACCEPTANCE.md`。
@@ -15,7 +17,7 @@
 1. **当前项目不是“通用蓝牙 Mock”，而是“BLE GATT 透传桥 + VCI/诊断协议模拟器”。** 真正通用的资产是 WS v1 协议、手机端 GATT 代理 SDK、可配置的帧编解码引擎、规则/场景匹配器和桌面历史记录；而外设拓扑被固定为“单外设、单服务、写入特征 + 通知特征”，设备行为固定在 `project.mjs`、`thinkcar.mjs`、`ecu.mjs` 中。
 2. **通用化不是再加几个 UUID 字段，而是拆开三层：GATT 外设模型、可选的帧协议编解码、可插拔的设备行为。** 当前三者被揉在 `project` / `compileProject` 里；建议以通用 GATT 运行时为核心，让 VCI、Thinkcar、OBD/ELM327 降级为内置 `Pack`，而不是留在核心里的 `if`。
 3. **核心链路不变：App ↔ 手机 SDK ↔ WS v1 ↔ Mock Core。** 对常见手环/手表的基础 GATT 交互（多服务、独立读值、订阅后周期通知、写入控制点），可以在 **不改 iOS/Android SDK、不改 WS v1** 的前提下完成；indication 确认、descriptor、MTU/长写、配对/加密、广播厂商数据等作为 **可选能力**，默认值沿用当前行为，只有目标 App 真正使用且默认值不够时才扩展 WS/SDK（见 2.6）。
-4. **推荐“绞杀者”式分阶段改造，而不是重写或直接替换。** 先把现有行为固化为回归基线 → 抽出通用核心与 driver 接口（保留旧 `compileProject` 门面）→ 用“心率手环”示例打通通用 GATT 与行为 → 把 VCI/ECU/Thinkcar/Echo 迁为 Legacy Pack（旧配置/旧 UI 原样保留）→ 新增设备库与通用设备运行模式，并按需补可选 GATT 能力。一次运行只服务一台设备，不做多设备并发。
+4. **推荐“绞杀者”式分阶段改造，而不是重写或直接替换。** 先把现有行为固化为回归基线 → 抽出通用核心与 driver 接口（保留旧 `compileProject` 门面）→ 用 Heart Rate Band (Standard GATT) 示例打通通用 GATT 与行为 → 把 VCI/ECU/Thinkcar/Echo 迁为 Legacy Pack（旧配置/旧 UI 原样保留）→ 新增设备库与通用设备运行模式，并按需补可选 GATT 能力。一次运行只服务一台设备，不做多设备并发。
 5. **GitHub 上没有一个能直接替换本项目的成熟开源方案，但有几类高价值参考。** 最接近的是应用层 BLE Mock（CoreBluetoothMock、BLEmulator、ble-faker）和完整协议栈（Bumble）；Mockoon/WireMock 可借鉴配置、状态场景与故障注入的产品形态。详见第 4 节。
 
 ---
@@ -355,7 +357,7 @@ electron/
 - WS v1 端到端：至少一个多服务设备 + 手环模板；`scan.result` 始终只返回当前这一台设备（不做多设备/多条结果测试）；同一设备多 GATT link 的连接隔离/重连按现有能力回归。
 - 可选能力：默认关闭时与现有 v1 行为/字节一致；每项启用后在 Phase 4 按 2.6 的语义单独验收，未启用的能力不阻塞基础模板。
 - 兼容：现有 48 个 simulator 测试、57 个 Electron 测试、25 项 UI 测试继续全绿；旧样例 JSON 与 TXT 工装由 Legacy Pack 原路径回归。
-- 新模板验收：设备库 + 通用设备模式用真实 WS 跑通心率手环（扫描→连接→发现 3 服务→读 180A/180F→订阅 2A37 收到周期通知→写 2A39 改心率→手动改状态/注入通知→断开停止）；`demo-uart` 走 UART Echo。原生 Demo 的 Swift/Android 实机验收如环境不可用则在验收文档中明确。
+- 新模板验收：设备库 + 通用设备模式用真实 WS 跑通 Heart Rate Band (Standard GATT)（扫描→连接→发现 3 服务→读 180A/180F→订阅 2A37 收到周期通知→写 2A39 改心率→手动改状态/注入通知→断开停止）；`demo-uart` 走 UART Echo (Raw Bytes)。原生 Demo 的 Swift/Android 实机验收如环境不可用则在验收文档中明确。
 - 明确记录仍未覆盖：真实射频/SMP 配对/系统配对/云服务、第三方 App 劫持、未接入 SDK 的 App、可选指示确认/自定义 descriptor/pairing 的 SDK 映射（本轮仅服务端可选 WS 扩展）、Thinkcar 车型专有密钥以外的业务等。
 
 ---
@@ -426,7 +428,7 @@ electron/
 **尚未单独确认、本方案先按以下假设推进：**
 
 4. 设备逻辑作者兼顾测试与开发：规则表/表单优先给测试人员，JS 行为模块给开发人员；先做规则表 + 模块骨架，不押注单一作者形态。
-5. VCI / Thinkcar / ECU 继续作为兼容性回归门禁：迁为内置 Pack，并以逐字节黄金用例验收；通用验收先用“心率手环”模板。
+5. VCI / Thinkcar / ECU 继续作为兼容性回归门禁：迁为内置 Pack，并以逐字节黄金用例验收；通用验收先用 Heart Rate Band (Standard GATT) 模板。
 
 ### 推荐的第一步
 
@@ -434,7 +436,7 @@ electron/
 
 1. 固化旧用例 + 加 Core/Pack 边界检查；
 2. 实现最小通用 GATT Core：单设备运行（保留同一设备的多 GATT link）、多服务/特征、逐特征读/写/订阅、稳定 deviceId/address、周期/延迟 Scheduler；
-3. 做一个“心率手环”Profile + 行为模块（180D/180F/180A），用现有 WS v1 跑通 iOS/Android 桥接 Demo；
+3. 做一个 Heart Rate Band (Standard GATT) Profile + 行为模块（180D/180F/180A），用现有 WS v1 跑通 iOS/Android 桥接 Demo；
 4. 在运行台增加“选择通用设备（单选一台）”入口；旧项目模式保持原样；
 5. 验证通过后，再按 Phase 3 把 VCI/Thinkcar/ECU 迁成 Pack，最后做信息架构与 Phase 4 可选能力。
 

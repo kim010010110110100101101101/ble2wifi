@@ -23,7 +23,7 @@ npm start
 
 左侧 **设备库** 提供：
 
-- 内置模板：“心率手环（标准 GATT）”（180D 心率、180F 电量、180A 设备信息；订阅 2A37 后每 1s 通知；写 2A39 的 `01 <bpm>` 更新心率）与 “UART Echo（原始字节）”（FFF0/FFF1 回显）。
+- 内置模板：**Heart Rate Band (Standard GATT)**（180D 心率、180F 电量、180A 设备信息；订阅 2A37 后每 1s 通知；写 2A39 的 `01 <bpm>` 更新心率）与 **UART Echo (Raw Bytes)**（FFF0/FFF1 回显）。内置模板名与其他内置数据名以英文存储，两种界面语言下都按存储名显示；`Raw Bytes`、`BLE2WiFi Project` 同样是保持原样的数据名。
 - **复制为自定义** / **新建空白模板**：生成 `custom.*` 的独立设备与 `deviceId`；编辑 Profile JSON（服务、特征、properties、初始/动态读值、行为 streams/rules、options）；名称/说明/MAC/分类与 JSON 双向同步；GATT 与行为摘要预览；保存前本地与后端双重校验，非法草稿不会覆盖已保存设备；删除需确认。
 - **校验 JSON** 调用后端 `bridge.validateDevice(profile)`（`compileDeviceProfile`），返回服务/特征数；语义错误（未知特征引用等）在保存前直接显示；校验不保存、不改草稿。
 - 内置设备只读；运行中的当前设备禁止保存或删除，其他设备可继续编辑；停止监听后可保存/删除。
@@ -49,7 +49,7 @@ npm start
 | 局域网中的 iPhone | 在 Electron 选择 Mac 的局域网网卡后启动监听，使用 Electron 显示的 WebSocket 地址和本次监听的 Bearer Token。宿主 Info.plist 需声明本地网络权限（ATS 例外通常不需要），见 [iOS 真机联调](../ios/README.zh-CN.md#真机与局域网联调)。 |
 | Android 模拟器或 USB 调试真机 | 执行 `adb reverse tcp:8765 tcp:8765`，使用 `ws://127.0.0.1:8765/ble`，Token 留空。 |
 
-在 iOS Demo 的 **自动测试** 页填写请求与期望响应，再点击 **Run VCI test**。测试步骤见 [iOS Demo 联调说明](../ios/demo/README.zh-CN.md)。
+在 iOS Demo 的 VCI 自动测试页填写请求与期望响应，再点击 **运行 VCI 测试**（英文界面为 **Run VCI test**）。Demo 界面默认英文，可通过导航栏 **语言** 按钮切换，详见 [界面语言](../ios/demo/README.zh-CN.md#界面语言)。测试步骤见 [iOS Demo 联调说明](../ios/demo/README.zh-CN.md)。
 
 ## Mock 规则
 
@@ -146,9 +146,11 @@ macOS 正式库会向本地 Xcode Debug 联调提供本次监听的地址和凭�
 
 ## 界面语言
 
-渲染进程从 `ui/i18n.js` 加载英文/简体中文词典。首次启动（无本地偏好）默认**英文**（`<html lang="en">`），标题栏始终显示 **English / 简体中文** 切换按钮。切换立即作用于静态文案、标题、ARIA 标签、placeholder 以及动态生成的规则/设备/历史内容，并更新文档语言与标题；选择保存在 `localStorage` 的 `ble2wifi.ui.language`，刷新页面或重启 Electron 后恢复。后端原始诊断、Mock 文件内容和内置设备名称属于数据，不由 UI 词典改写。
+渲染进程从 `ui/i18n.js` 加载英文/简体中文词典。首次启动（无本地偏好）默认**英文**（`<html lang="en">`），标题栏始终显示 **English / 简体中文** 切换按钮。切换立即作用于静态文案、标题、ARIA 标签、placeholder 以及动态生成的规则/设备/历史内容，并更新文档语言与标题；选择保存在 `localStorage` 的 `ble2wifi.ui.language`，刷新页面或重启 Electron 后恢复。原生窗口标题跟随渲染进程本地化的 `document.title`。
 
-Playwright 覆盖位于 `e2e/i18n.spec.mjs`（首次英文默认、即时切换、刷新后持久化、动态 Mock/设备内容）及 `e2e/electron-native.spec.mjs` 中的原生 Electron 重启保持测试。既有 UI 套件在启动前显式选择中文，继续覆盖中文翻译与原断言。
+Electron 主进程（后端）、IPC 诊断与原生对话框同样默认**英文**。启动时以及每次切换界面语言时，渲染进程调用 preload 桥的 `setLanguage`（`window.bleBridge.setLanguage`），让后端语言跟随界面：之后的错误、warning 字段和原生对话框（如未保存更改提示）使用所选语言，已显示的设备库 warning 在切换后也会重新本地化。选择由渲染进程保存在 `ble2wifi.ui.language`，下次启动再次同步给后端。Mock 内容、设备 Profile、用户输入、内置设备/Profile 名称与协议字段属于数据，不由任一词典改写；CLI 工具默认英文，需要中文输出时使用 `--lang zh-CN` 或 `BLE2WIFI_LANG=zh-CN`。
+
+Playwright 覆盖位于 `e2e/i18n.spec.mjs`（首次英文默认、即时切换、刷新后持久化、动态 Mock/设备内容、后端错误同步）、`e2e/native-language.spec.mjs`（全新原生 Electron 配置以英文启动、随界面切换后端诊断、已显示的设备库 warning 重新本地化）及 `e2e/electron-native.spec.mjs` 中的原生 Electron 重启保持测试。既有 UI 套件在启动前显式选择中文，继续覆盖中文翻译与原断言；后端 IPC 语言边界的单测在 `i18n.test.mjs`，`test-locale.mjs` 让旧测试套件默认在中文模式下运行。
 
 ## 自测与打包
 
@@ -160,6 +162,4 @@ npm run package
 
 `npm run package` 将当前平台的可运行目录放在 `out/`，不是签名安装包。Windows、macOS 和 Linux 建议在对应平台打包、签名和验收。修改共享 `simulator/` 源码后，在 `electron/` 重新执行 `npm ci`，刷新本地依赖副本。
 
-2026-12-23 验证结果（Round 4）：`npm test` 79 项通过（新增 Pack bridge/actions、capture 后端）；`npm run test:ui` 41 项通过（project 25 + devices 11 + multi-device 2 + native Electron 3；新增 Pack 导入 2 项、抓包导入 2 项）；`simulator` 191 项通过（含 Pack loader/CLI、capture import/replay）；Swift SDK 集成 13 项通过；`npm run test:tools` 11 项；`npm run release:check` 25 项。Android 本轮仅重跑 Gradle build/POM；API 35 模拟器通用 smoke 41 checks + GattStatus smoke 9 checks + 旧 Echo 为上轮（2026-12-22）结果，本轮未重跑。`test:ui` 使用 Playwright，macOS 默认选用已安装的 Chrome；其他环境先执行 `npx playwright install chromium`。`e2e/electron-native.spec.mjs` 通过 Playwright `_electron` 启动真实 Electron 窗口，验证 preload/IPC 源校验/隔离 user-data-dir/文件对话框（需 electron 运行时可执行 postinstall 下载；仅 macOS 实测）。`npm run lint` 为 ESLint；根目录 `npm run check` 同时检查两包。完整需求覆盖和当前验证边界见[测试与验收](../protocol/ACCEPTANCE.zh-CN.md)。
-
-国际化后续（同日）：`npm run test:ui` 当前 **46 项通过** —— 原有 41 项 + 4 项浏览器 i18n 测试（含首次英文默认）+ 1 项原生 Electron 语言切换/重启持久化测试。`npm test` 保持 79 项通过，`npm run check` 覆盖 91 个 JS 文件，双语文档与发布检查通过。原生窗口标题现跟随渲染进程本地化的 `document.title`。后端 CLI 输出与 Mock 数据在原有协议/工具链产生处仍可能为中文；界面将其作为数据展示，不属 UI 外壳文案。
+2026-12-23 实测（Electron）：`npm test` **89 项通过**（含 `i18n.test.mjs` 的英文默认与 IPC 语言边界覆盖）；`npm run test:ui` **50 项 Playwright 通过**（project 25 + devices 11 + multi-device 2 + native Electron 5 + 浏览器 i18n 5 + native-language 2）。`test:ui` 使用 Playwright，macOS 默认选用已安装的 Chrome；其他环境先执行 `npx playwright install chromium`。`e2e/electron-native.spec.mjs` 与 `e2e/native-language.spec.mjs` 通过 Playwright `_electron` 启动真实 Electron 窗口，验证 preload/IPC 源校验、隔离 user-data-dir、文件对话框、英文默认启动与语言切换（需 electron 运行时可执行 postinstall 下载；仅 macOS 实测）。`npm run lint` 为 ESLint；根目录 `npm run check` 同时检查两包。跨包完整验证矩阵（simulator、tools、SDK 集成、Android smoke、发布检查）与当前边界见[测试与验收](../protocol/ACCEPTANCE.zh-CN.md)。

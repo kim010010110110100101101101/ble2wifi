@@ -15,6 +15,8 @@ directly.
 ## Interface and documentation language
 
 - **Desktop UI**: English is the default on first launch. Use the **English / 简体中文** selector in the top bar to switch the whole workbench instantly; the choice is saved in `localStorage` under `ble2wifi.ui.language` and restored at the next launch, without restarting the listener.
+- **CLI and backend diagnostics**: Simulator CLIs (`serve-profile.mjs`, `capture-cli.mjs`), the Electron backend/native dialogs, `scripts/check.mjs`, `scripts/real-device-preflight.mjs` and `scripts/sdk-selfcheck.mjs` default to English. Pass `--lang zh-CN` (or `--lang=zh-CN`) to a CLI, or set `BLE2WIFI_LANG=zh-CN`, for Chinese diagnostics. Switching the desktop UI language also switches the Electron backend diagnostics/dialogs through the preload `setLanguage` IPC. Built-in device/profile/rule names are English proper data names and are not machine-translated.
+- **iOS Demo**: The Swift/ObjC demos default to English and choose Chinese when the system prefers `zh-*`; the navigation-bar **Language / 语言** button selects English, 简体中文 or Follow System and persists the choice under `BLE2WiFi.demo.language`.
 - **Documentation**: English files at the normal paths are the primary version. Every guide has a Chinese translation alongside it (`*.zh-CN.md`) with a language switcher at the top; the Chinese README is [README.zh-CN.md](README.zh-CN.md). The old `README.en.md` URL redirects to this page.
 
 ## Features
@@ -199,7 +201,7 @@ temporary data, and do not touch normal desktop data.
 | `npm run example:custom-device` | Dependency-free WS smoke of the example JSON profile | Node 22 |
 | `npm run selfcheck:sdk -- --platform all --path ios/demo --path android/demo` | Host-app BLE API coverage scan (`supported` / `unsupported` / `unknown`) + integration hints | Node 22 |
 | `node scripts/real-device-preflight.mjs` | Read-only real-device / target-App preflight (`--json`, `--strict`, `--target ios`) | Node 22 |
-| `npm run test:tools && npm run example:hooks-pack` | SDK self-check tests (11) and hooks/Pack WS smoke (6 checks) | Node 22 |
+| `npm run test:tools && npm run example:hooks-pack` | Tooling tests (19: preflight, SDK self-check, i18n and check tests) and hooks/Pack WS smoke (6 checks) | Node 22 |
 | `npm run android:test` | Android JVM tests: JUnit 4 + Robolectric + OkHttp MockWebServer (28 tests, incl. 12 transport tests) | JDK 17, Android SDK 35 |
 | `npm run android:api-diff` | Hook-remapped `BridgeBle$*` public surface vs android-35 (308/308 covered, 0 missing/0 conflicts) | JDK 17, compiled Android classes |
 | `npm run android:smoke -- --avd <new-avd> --create-avd` | Emulator smoke: Generic 41 checks, GattStatus 9 checks, legacy Echo; cleans its temp AVD | Android SDK emulator + image 35 |
@@ -248,7 +250,7 @@ Recorded 2026-12-23: iOS Demo smoke on a physical device passed; Android-device 
 - [Real-device acceptance](docs/real-device-acceptance.md) · [results](docs/real-device-acceptance-results.md) — matrix, steps, evidence, preflight and recorded runs
 - [Custom device example](examples/custom-device/README.md) — ready-to-import temperature sensor
 - [Acceptance record](protocol/ACCEPTANCE.md) — what has been verified and what is still out of scope
-- [Open-source readiness plan](docs/open-source-readiness-plan.md) — release checklist and remaining items (Chinese)
+- [Open-source readiness plan](docs/open-source-readiness-plan.md) — release checklist and remaining items
 - [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md)
 - [Releasing guide](RELEASING.md) (sanitization, tag/version, registry and signing steps) · [Support](SUPPORT.md) · [Code of Conduct](CODE_OF_CONDUCT.md)
 

@@ -2,6 +2,8 @@
 
 > **English** | [简体中文](open-source-readiness-plan.zh-CN.md)
 
+> **Language note (current runtime)**: CLI tools and scripts (`serve-profile`, `capture-cli`, `sdk-selfcheck`, `real-device-preflight`, etc.) output English by default; pass `--lang zh-CN` or set `BLE2WIFI_LANG=zh-CN` for Simplified Chinese (built-in data names stay English). Electron and the iOS Demo default to English with in-app Chinese switching. All counts and status below remain the 2026-12-23 historical record.
+
 Based on the previous review's conclusions, implement item by item in the following order:
 
 1. **hooks/Pack loading entry points (Electron + CLI)**
@@ -68,7 +70,7 @@ Based on the previous review's conclusions, implement item by item in the follow
 ## Independent review fixes (round4-reviewer)
 
 - P1: fixed two stale statements in `docs/capture-format.md` that said "Electron UI does not provide capture import"; added `window.confirm` before Pack import (warning that the main process executes arbitrary Node code); added the root `BLE2WiFi.podspec` symlink and verified `pod install` successfully in a temporary git-tag repository (`scripts/release-check.mjs` adds a root podspec assertion).
-- P2: `serve-profile --check` now validates duplicate deviceId/address (+1 test, simulator 191); copying a Pack warns "only the profile is copied, not hooks"; docs state that hooks must be synced; added `simulator/README.md` (inside the npm package); `--check` summary changed to `Profile / Pack 校验通过`.
+- P2: `serve-profile --check` now validates duplicate deviceId/address (+1 test, simulator 191); copying a Pack warns "only the profile is copied, not hooks"; docs state that hooks must be synced; added `simulator/README.md` (inside the npm package); `--check` summary changed to `Profile / Pack 校验通过` (recorded when output was Chinese; current default is `Profile / Pack validation passed (N)`, while `--lang zh-CN` or `BLE2WIFI_LANG=zh-CN` yields `Profile / Pack 校验通过（N 个）。`).
 - Left unhandled/kept: `pelican-bicycle.html` is an unrelated untracked file and was not committed; real target App / Android physical device remain BLOCKED; no remote/credentials, so nothing was actually published.
 
 ## Round 5 fixes following the open-source review (later on 2026-12-23)

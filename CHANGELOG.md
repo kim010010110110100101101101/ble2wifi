@@ -47,11 +47,25 @@ Dates are in UTC+8 (Asia/Shanghai).
   Switching re-renders static, dynamic, dialog and feedback copy immediately, updates `<html lang>`,
   `document.title` and the native window title, and persists in `localStorage` under
   `ble2wifi.ui.language`; invalid/missing values fall back to English. Playwright covers the fresh
-  English default, live switching, reload persistence (4 browser specs) and Electron restart
-  persistence (1 native spec): `npm run test:ui` now passes **46 tests**.
+  English default, live switching, reload persistence (5 browser specs) and native language/dialog/
+  restart persistence (4 specs): `npm run test:ui` now passes **50 tests**.
+- **Runtime CLI/backend internationalization** — simulator CLIs (`serve-profile.mjs`, `capture-cli.mjs`),
+  the Electron backend/native dialogs, `scripts/check.mjs`, `scripts/real-device-preflight.mjs` and
+  `scripts/sdk-selfcheck.mjs` default to English and switch with `--lang zh-CN` / `BLE2WIFI_LANG=zh-CN`.
+  Catalogs cover 622 simulator source phrases + 69 templates, 110 Electron entries + 18 templates and
+  528 script entries; translated boundary errors keep codes/status fields. The Electron UI syncs the
+  backend through preload `setLanguage` IPC, including already-visible warnings and native dialogs.
+  Legacy Chinese assertions keep running through `test-locale.mjs` (`BLE2WIFI_LANG=zh-CN`), while new
+  tests spawn clean child processes for the English default and Chinese switch: simulator **207/207**,
+  Electron **89/89**, tools **19/19**, static check **105 JS files**, UI **50/50**. Test titles are English.
+- **Data names and iOS Demo localization** — built-in device/profile/rule names, protocol preset names
+  and all 55 schema descriptions are now English proper data names (not machine-translated from user
+  data); examples were updated accordingly. The Swift/ObjC iOS Demo uses a shared embedded
+  `DemoLocalization` en/zh-Hans dictionary (109 keys each) with English fallback, system-language
+  selection and an in-app **Language / 语言** selector persisted under `BLE2WiFi.demo.language`.
 - **Bilingual documentation tree** — `README.md`, `docs/*.md`, `protocol/*.md`, platform READMEs and
   example READMEs are English by default, each with a full `*.zh-CN.md` translation and a language
-  switcher at the top (23 English/Chinese pairs; 555 relative links validated). `README.zh-CN.md`
+  switcher at the top (23 English/Chinese pairs; relative links validated). `README.zh-CN.md`
   holds the Chinese overview and the legacy `README.en.md` URL redirects to `README.md`.
 - **English code comments** — remaining Chinese comments in simulator, Electron, scripts and examples
   were translated; a source-wide audit found no Chinese comments outside localized UI catalogs and
@@ -67,7 +81,7 @@ Dates are in UTC+8 (Asia/Shanghai).
   `docs/sdk-coverage.md`, `docs/real-device-acceptance.md` and the open-source readiness plan.
 - Contributor, support and release guides describe English-primary docs, matching `.zh-CN.md`
   updates and the UI i18n rules; documentation links, anchors and release checks follow the new
-  bilingual layout (release check now 31 checks without a tag).
+  bilingual layout (release check now 35 checks without a tag, 36 with `--tag v0.1.1`).
 - `ble2wifi-simulator` tarballs now include `LICENSE`, `NOTICE` and `THIRD_PARTY_NOTICES.md`;
   the Android runtime AAR bundles the same files under `assets/licenses/` (AGP strips
   `META-INF/LICENSE`/`NOTICE` from `classes.jar`), and the Hook JAR carries them under `META-INF/`.

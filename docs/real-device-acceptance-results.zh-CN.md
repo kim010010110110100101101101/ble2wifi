@@ -2,6 +2,8 @@
 
 > [English](real-device-acceptance-results.md) | **简体中文**
 
+> **历史记录与语言**：本记录为 2026-12-23 真机实测，采集时 CLI/后端默认语言尚未切为英文；正文是对当时结果的中文记录，原始日志为采集时原文（iOS Demo 当时已输出英文日志），不代表新一轮实测。当前 CLI 默认英文；`--lang zh-CN` 或 `BLE2WIFI_LANG=zh-CN` 可输出中文。英文版已把脱敏占位符译为英文，脱敏内容不变。
+
 > 配套手册：[real-device-acceptance.md](real-device-acceptance.zh-CN.md)（准入、步骤、37 条用例矩阵、证据模板与边界）
 > 预检脚本：[scripts/real-device-preflight.mjs](../scripts/real-device-preflight.mjs)
 > 记录时间：2026-12-23 10:02–10:38 CST（UTC+8）；主机：macOS 15.7.4 / arm64，当前工作区 HEAD `958676d`（另有其他并行任务的未提交改动）。

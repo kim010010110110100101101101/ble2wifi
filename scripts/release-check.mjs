@@ -110,6 +110,8 @@ await check('release automation files', () => requireFiles('automation', [
   'scripts/real-device-preflight.mjs', 'scripts/package-smoke.mjs',
   'scripts/android-api-diff.mjs', 'scripts/android-smoke.mjs',
   'electron/e2e/i18n.spec.mjs', 'electron/e2e/language.mjs',
+  'electron/e2e/native-language.spec.mjs', 'ios/demo/verify-localization.mjs',
+  'scripts/i18n.mjs', 'scripts/i18n-messages.mjs', 'scripts/i18n.test.mjs', 'scripts/test-locale.mjs',
   'android/sdk/runtime/src/test/java/dev/ble2wifi/BridgeSocketTest.java',
   'android/sdk/runtime/src/test/java/dev/ble2wifi/BridgeBleCompatTest.java',
   'android/sdk/runtime/src/test/java/dev/ble2wifi/ScanRecordTest.java',
@@ -121,11 +123,13 @@ await check('simulator package files', () => requireFiles('simulator', [
   'simulator/packs/legacy-vci.mjs', 'simulator/packs/demo-heart-rate-band.mjs',
   'simulator/packs/demo-uart-echo.mjs', 'simulator/eslint.config.mjs',
   'simulator/pack-loader.mjs', 'simulator/capture.mjs', 'simulator/capture-cli.mjs',
+  'simulator/i18n.mjs', 'simulator/i18n-messages.mjs', 'simulator/i18n.test.mjs',
 ]));
 await check('electron package files', () => requireFiles('electron', [
   'electron/package.json', 'electron/package-lock.json', 'electron/main.mjs',
   'electron/preload.cjs', 'electron/eslint.config.mjs', 'electron/ui/i18n.js',
-  'electron/ui/index.html',
+  'electron/ui/index.html', 'electron/i18n.mjs', 'electron/i18n-messages.mjs',
+  'electron/i18n.test.mjs', 'electron/ipc.mjs', 'electron/test-locale.mjs',
 ]));
 await check('SDK files (iOS + Android)', () => requireFiles('sdk', [
   'ios/sdk/BLE2WiFi.podspec', 'BLE2WiFi.podspec', 'ios/sdk/Package.swift', 'ios/sdk/Sources/BLE2WiFi/Central.swift',
@@ -375,6 +379,79 @@ await check('renderer defaults to English with a visible persisted zh-CN switch'
     'native window title must follow the renderer language instead of freezing a Chinese-only title');
   assert(read('electron/e2e/i18n.spec.mjs').includes('defaults to English'), 'missing English-default Playwright test');
   return 'English default + English/简体中文 switch + localStorage + localized window title';
+});
+
+// ---------------------------------------------------------------------------
+// 3d. Runtime CLI/backend i18n (English default, --lang/BLE2WIFI_LANG zh-CN)
+// ---------------------------------------------------------------------------
+section('Runtime i18n');
+const cleanLangEnv = { ...process.env };
+delete cleanLangEnv.BLE2WIFI_LANG;
+const runCli = (args, extraEnv = {}) => spawnSync(process.execPath, args, {
+  cwd: root, encoding: 'utf8', timeout: 30000, env: { ...cleanLangEnv, ...extraEnv },
+});
+const hasCjk = (text) => /[\u3400-\u9fff]/.test(text);
+await check('CLI help and diagnostics default to English with no Chinese output', () => {
+  const cases = [
+    ['simulator/serve-profile.mjs', ['--help'], 'Usage:'],
+    ['simulator/capture-cli.mjs', ['--help'], 'Usage:'],
+    ['scripts/real-device-preflight.mjs', ['--help'], 'Usage:'],
+    ['scripts/sdk-selfcheck.mjs', ['--help'], 'Usage:'],
+  ];
+  for (const [script, args, expected] of cases) {
+    const result = runCli([script, ...args]);
+    assert(result.status === 0, `${script} ${args.join(' ')} exited ${result.status}: ${(result.stderr || '').trim().slice(0, 200)}`);
+    assert(result.stdout.includes(expected), `${script} default help missing ${JSON.stringify(expected)}`);
+    assert(!hasCjk(result.stdout) && !hasCjk(result.stderr), `${script} default output contains Chinese`);
+  }
+  const checkRun = runCli(['simulator/serve-profile.mjs', '--check', '--profile', 'examples/custom-device/device-profile.json']);
+  assert(checkRun.status === 0, `serve-profile --check exited ${checkRun.status}: ${(checkRun.stderr || '').trim().slice(0, 200)}`);
+  assert(checkRun.stdout.includes('Profile / Pack validation passed (1).'), 'serve-profile English check summary missing');
+  assert(!hasCjk(checkRun.stdout) && !hasCjk(checkRun.stderr), 'serve-profile --check default output contains Chinese');
+  return 'serve-profile, capture-cli, real-device-preflight and sdk-selfcheck default to English';
+});
+await check('Chinese CLI switching works via --lang zh-CN and BLE2WIFI_LANG', () => {
+  const flag = runCli(['simulator/serve-profile.mjs', '--lang', 'zh-CN', '--help']);
+  assert(flag.status === 0 && flag.stdout.includes('用法:'), 'serve-profile --lang zh-CN --help did not print Chinese usage');
+  const envZh = runCli(['scripts/sdk-selfcheck.mjs', '--help'], { BLE2WIFI_LANG: 'zh-CN' });
+  assert(envZh.status === 0 && envZh.stdout.includes('用法:'), 'sdk-selfcheck BLE2WIFI_LANG=zh-CN did not print Chinese usage');
+  const bad = runCli(['scripts/real-device-preflight.mjs', '--lang', 'fr']);
+  assert(bad.status !== 0 && /Unsupported language: fr/.test(`${bad.stdout}${bad.stderr}`), 'invalid --lang must fail clearly');
+  const badEnv = runCli(['simulator/serve-profile.mjs', '--help'], { BLE2WIFI_LANG: 'fr' });
+  assert(badEnv.status !== 0 && /Invalid BLE2WIFI_LANG value: fr/.test(`${badEnv.stdout}${badEnv.stderr}`), 'invalid BLE2WIFI_LANG must fail clearly');
+  return '--lang/BLE2WIFI_LANG zh-CN switch and invalid-value errors verified';
+});
+await check('runtime catalogs, backend language sync and iOS Demo localization are wired', () => {
+  for (const [file, minEntries] of [['simulator/i18n-messages.mjs', 500], ['electron/i18n-messages.mjs', 80], ['scripts/i18n-messages.mjs', 400]]) {
+    const text = read(file);
+    assert(text.length > minEntries * 20, `${file} is unexpectedly small`);
+    assert(text.includes('enMessages'), `${file} must export enMessages`);
+  }
+  const preload = read('electron/preload.cjs');
+  const uiI18n = read('electron/ui/i18n.js');
+  const ipc = read('electron/ipc.mjs');
+  assert(preload.includes("setLanguage: call('setLanguage')"), 'preload must expose setLanguage');
+  assert(uiI18n.includes('setLanguage') && uiI18n.includes('bleBridge'), 'renderer must sync the backend language');
+  assert(ipc.includes('Invalid IPC source'), 'IPC boundary must validate the sender');
+  const iosAudit = runCli(['ios/demo/verify-localization.mjs']);
+  assert(iosAudit.status === 0 && iosAudit.stdout.includes('localization audit OK'), `iOS localization audit failed: ${(iosAudit.stderr || iosAudit.stdout).trim().slice(0, 200)}`);
+  return 'simulator/electron/scripts catalogs + preload/UI language sync + iOS Demo 109-key audit';
+});
+await check('test titles are English across simulator, Electron and scripts suites', () => {
+  const files = [
+    ...readdirSync(join(root, 'simulator')).filter((n) => n.endsWith('.test.mjs')).map((n) => `simulator/${n}`),
+    ...readdirSync(join(root, 'electron')).filter((n) => n.endsWith('.test.mjs')).map((n) => `electron/${n}`),
+    ...readdirSync(join(root, 'scripts')).filter((n) => n.endsWith('.test.mjs')).map((n) => `scripts/${n}`),
+    ...readdirSync(join(root, 'electron/e2e')).filter((n) => n.endsWith('.spec.mjs')).map((n) => `electron/e2e/${n}`),
+  ];
+  const bad = [];
+  for (const file of files) {
+    for (const line of read(file).split('\n')) {
+      if (/^\s*(?:test|it|describe)\(['"`]/.test(line) && hasCjk(line)) bad.push(`${file}: ${line.trim().slice(0, 70)}`);
+    }
+  }
+  assert(bad.length === 0, `Chinese test titles remain: ${bad.slice(0, 6).join('; ')}`);
+  return `${files.length} test files checked; all test titles English`;
 });
 
 // ---------------------------------------------------------------------------
@@ -658,13 +735,14 @@ if (skipPack) {
       'packs.mjs', 'packs/legacy-vci.mjs', 'packs/demo-heart-rate-band.mjs', 'packs/demo-uart-echo.mjs',
       'device-profile-v3.schema.json', 'device.mjs', 'profile.mjs', 'values.mjs', 'behavior.mjs',
       'mock.mjs', 'project.mjs', 'protocol.mjs', 'gatt-error.mjs',
+      'i18n.mjs', 'i18n-messages.mjs',
     ];
     for (const file of required) assert(entries.has(file), `missing from tarball: ${file}`);
     for (const name of ['LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md']) {
       assert(readFileSync(join(root, 'simulator', name), 'utf8') === read(name), `tarball input ${name} differs from root legal file`);
     }
     const runtimeModules = readdirSync(join(root, 'simulator')).filter((name) =>
-      name.endsWith('.mjs') && !name.endsWith('.test.mjs') && !['verify-ios.mjs', 'eslint.config.mjs'].includes(name));
+      name.endsWith('.mjs') && !name.endsWith('.test.mjs') && !['verify-ios.mjs', 'eslint.config.mjs', 'test-locale.mjs'].includes(name));
     for (const name of runtimeModules) assert(entries.has(name), `runtime module not packed: ${name}`);
     for (const name of readdirSync(join(root, 'simulator', 'packs'))) {
       if (name.endsWith('.mjs')) assert(entries.has(`packs/${name}`), `pack not packed: packs/${name}`);
@@ -672,6 +750,7 @@ if (skipPack) {
     for (const path of entries.keys()) {
       assert(!/(^|\/)node_modules\//.test(path), `tarball contains node_modules: ${path}`);
       assert(!/\.test\.mjs$/.test(path), `tarball contains test file: ${path}`);
+      assert(path !== 'test-locale.mjs', 'tarball contains test locale helper: test-locale.mjs');
       assert(!/\.tgz$/.test(path), `tarball contains a tarball: ${path}`);
       assert(!['verify-ios.mjs', 'eslint.config.mjs', 'package-lock.json'].includes(path), `tarball contains dev-only file: ${path}`);
     }

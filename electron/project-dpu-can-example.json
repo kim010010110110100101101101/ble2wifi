@@ -28,16 +28,16 @@
   },
   "groups": [
     {
-      "name": "DPU 复位与 CAN 工装",
+      "name": "DPU reset and CAN tooling",
       "matchType": "hex",
       "responseTypes": ["hex"],
       "rules": [
-        { "name": "DPU 复位测试应答", "request": "25 05", "responses": ["65 05 00"] }
+        { "name": "DPU reset test response", "request": "25 05", "responses": ["65 05 00"] }
       ],
-      "activeFile": "CAN_Double-6条示例.txt",
+      "activeFile": "CAN_Double-6-example.txt",
       "files": [
         {
-          "name": "CAN_Double-6条示例.txt",
+          "name": "CAN_Double-6-example.txt",
           "text": "[BASIC SETTING]\n[COMMAND]\nReq: 08 48 60 02 1A 98 00 00 00 00 00\nAns: 08 C8 60 07 5A 98 00 12 13 02 4E\nReq: 08 48 60 02 1A 9B 00 00 00 00 00\nAns: 08 C8 60 07 5A 9B 00 12 13 02 51\nReq: 08 48 60 02 1A 9C 00 00 00 00 00\nAns: 08 C8 60 07 5A 9C 00 12 13 02 52\nReq: 08 48 60 02 1A 9D 00 00 00 00 00\nAns: 08 C8 60 07 5A 9D 00 12 13 02 53\nReq: 08 48 60 02 1A 9F 00 00 00 00 00\nAns: 08 C8 60 07 5A 9F 00 12 13 02 55\nReq: 08 48 60 02 1A A0 00 00 00 00 00\nAns: 08 C8 60 07 5A A0 00 12 13 02 56\n"
         }
       ]

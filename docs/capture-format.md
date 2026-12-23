@@ -2,6 +2,8 @@
 
 > **English** | [简体中文](capture-format.zh-CN.md)
 
+> **CLI language**: `node simulator/capture-cli.mjs` outputs English by default; pass `--lang zh-CN` or set `BLE2WIFI_LANG=zh-CN` for Simplified Chinese. Built-in example names (such as `Custom Sensor`) stay as data in English.
+
 `ble2wifi-capture/v1` is a **transcription of BLE2WiFi WS v1 JSON sessions**. It saves the requests, results, and events from a WebSocket debugging session as replayable JSON, and can generate a DeviceProfile v3 draft from a recording.
 
 Implementation locations:
@@ -17,7 +19,7 @@ Implementation locations:
 - It only represents JSON frames of this repository's WS v1 protocol: requests `{v:1, kind:"request", id, op, ...fields}`, results `{v:1, kind:"result", id, ok, ...}`, and events `{v:1, kind:"event", event, ...}`.
 - One capture = one endpoint, one connection's linear step sequence; multi-device concurrency or out-of-order parallelism is not supported.
 - Replay guarantees only **order**; it does not replay the real timing of the recording. `timeoutMs` is the upper bound for each wait.
-- There is no built-in automatic recorder (see "How to Produce a Capture"); Electron Device Library provides an "Import Capture" button that turns a capture into an unsaved GATT skeleton draft (see "Current Limitations").
+- There is no built-in automatic recorder (see "How to Produce a Capture"); Electron Device library provides an "Import capture" button that turns a capture into an unsaved GATT skeleton draft (see "Current Limitations").
 
 ## Top-Level Structure
 
@@ -25,7 +27,7 @@ Implementation locations:
 {
   "format": "ble2wifi-capture",
   "version": 1,
-  "name": "Custom-Sensor 基础读写回放",
+  "name": "Custom Sensor",
   "peripheral": {
     "name": "Custom-Sensor",
     "address": "02:00:00:00:00:A0",
@@ -90,7 +92,7 @@ Any nested value in `fields`, `result`, or `events` must be a JSON value (no `un
 - **Events**: wait for each entry in `step.events` in declaration order and perform the same subset match (the `event` field participates in normal comparison).
   Events may arrive before the result: the replayer buffers all `kind: "event"` frames from connection establishment into a queue, and when matching takes the earliest arriving hit. Undeclared events may exist (not a failure; counted in `summary.unmatchedEvents`); every declared event must match.
   It does not wait for any undeclared events.
-- **Timeouts**: `timeoutMs` (default `5000`) applies separately to connection setup, each result wait, and each event wait. Timeout messages include which step, which op, and whether it was waiting for a result or which event. If an event times out and the queue contains a same-name event with different fields, it shows the difference `$.field 期望 X，实际 Y`.
+- **Timeouts**: `timeoutMs` (default `5000`) applies separately to connection setup, each result wait, and each event wait. Timeout messages include which step, which op, and whether it was waiting for a result or which event. If an event times out and the queue contains a same-name event with different fields, it shows the difference in the form `$.field expected X, got Y` (for example `$.name expected "Nope", got "Custom-Sensor"`).
 - A match failure throws `CaptureError` with `code`, `stepIndex` (**0-based**), `op`, `path` (e.g. `$.value`), `expected`, `actual`; the step number in `message` is displayed **1-based**.
 
 ## How to Produce a Capture
@@ -114,7 +116,7 @@ When simplifying, you can paste whole result/event frame objects directly into `
 ```sh
 node simulator/capture-cli.mjs import --capture examples/custom-device/capture.json --out /tmp/custom-profile.json
 node simulator/capture-cli.mjs import --capture examples/custom-device/capture.json --out /tmp/custom-profile.json \
-  --id custom.sensor-demo --name "Custom Sensor 抓包导入"
+  --id custom.sensor-demo --name "Custom Sensor capture import"
 ```
 
 The output is DeviceProfile v3 JSON (2-space indent), and it prints a summary (id, name, service/characteristic/descriptor counts, values, and options).
@@ -132,7 +134,7 @@ Generation rules (`captureToProfile(capture, options?)`):
   - if `address` is still missing → deterministically generate a valid locally administered unicast MAC from the deviceId (`02:…`);
   - if `peripheral.name` is still missing → use the profile's `name`.
 - **options**: only taken from the `connect` result: valid `mtu` (23–517) and `maxWriteLength` (1–8192) are written into `options`; missing or out-of-range values are ignored; when neither is present, the whole `options` is omitted (compileProfile applies defaults).
-- **id**: `options.id` takes precedence; otherwise convert `capture.name` (then `peripheral.name` / `scan.result.name`) into a slug matching `[a-z0-9][a-z0-9._-]{0,63}` (e.g. `Custom-Sensor 基础读写回放` → `custom-sensor`); when no usable ASCII name exists, fall back to `capture-<address hex>` / `capture-<first 8 chars of deviceId>` / `capture`.
+- **id**: `options.id` takes precedence; otherwise convert `capture.name` (then `peripheral.name` / `scan.result.name`) into a slug matching `[a-z0-9][a-z0-9._-]{0,63}` (e.g. `Custom Sensor` → `custom-sensor`); when no usable ASCII name exists, fall back to `capture-<address hex>` / `capture-<first 8 chars of deviceId>` / `capture`.
 - **name**: `options.name` takes precedence, otherwise `capture.name`.
 - **state** is `{}` and **behavior** is `{}` (no rules / streams / dynamic read values are generated).
 - After generation, `compileProfile(draft)` is called for self-check; failure throws `CaptureError` (`code: 'CAPTURE_PROFILE'`, with `cause` preserving the original error). The returned draft also conforms to `device-profile-v3.schema.json`.
@@ -149,7 +151,7 @@ import { readFile } from 'node:fs/promises';
 import { captureToProfile, validateCapture } from './simulator/capture.mjs';
 
 const capture = JSON.parse(await readFile('examples/custom-device/capture.json', 'utf8'));
-const draft = captureToProfile(validateCapture(capture), { id: 'custom.sensor-demo', name: '自定义传感器' });
+const draft = captureToProfile(validateCapture(capture), { id: 'custom.sensor-demo', name: 'Custom Sensor' });
 ```
 
 ## Replay
@@ -157,20 +159,20 @@ const draft = captureToProfile(validateCapture(capture), { id: 'custom.sensor-de
 ### CLI
 
 ```sh
-# 进程内启动随机端口模拟器（127.0.0.1，随机端口），回放后关闭；成功时打印 PASS 行
+# Start an in-process simulator on a random port (127.0.0.1) and close it after replay; prints the PASS line on success
 node simulator/capture-cli.mjs replay --capture examples/custom-device/capture.json \
   --profile examples/custom-device/device-profile.json --verbose
 
-# 对已启动的模拟器回放（--token 可选，Bearer 鉴权；URL 可省略 ws:// 前缀，根路径自动补 /ble）
+# Replay against a running simulator (--token optional, Bearer auth; ws:// prefix and the /ble path are filled in automatically)
 node simulator/capture-cli.mjs replay --capture examples/custom-device/capture.json \
   --url ws://127.0.0.1:8765/ble [--token <token>] [--verbose]
 ```
 
 - `--profile` and `--url` are mutually exclusive; `--token` can only be used with `--url`; `--timeout <ms>` overrides each wait timeout (default 5000).
-- `--verbose` prints per-step `[i/N] op  result 已比对  events=k  …ms`; it also reports remaining undeclared events when any are left.
+- `--verbose` prints per-step `[i/N] op  result checked  events=k  …ms`; it also reports remaining undeclared events when any are left.
 - Exit codes: **0** success; **1** import/replay failure (including validation failure, mismatch, timeout, connection failure); **2** argument error (missing arguments, unknown option, conflicting combination, etc.).
-- Final success line: `PASS: 回放通过 — <name>（N 步，K 个 result 检查，M 个事件，Tms）`.
-- On failure, `FAIL: …` is output to stderr (with the step number and field differences); `--help` / `-h` prints help and exits 0.
+- Final success line: `PASS: replay passed — <name> (N steps, K result checks, M events, Tms)` (for example `PASS: replay passed — Custom Sensor (8 steps, 8 result checks, 1 events, 10ms)`).
+- On failure, `FAIL: …` is output to stderr (with the step number and field differences, for example `FAIL: step 4 (read) result mismatch: $.value expected "AAAA", got "GDc="`); `--help` / `-h` prints help and exits 0. Pass `--lang zh-CN` or set `BLE2WIFI_LANG=zh-CN` to get the Chinese messages.
 - After installing the simulator npm package, the same CLI is also exposed as the `ble2wifi-capture` bin (`ble2wifi-capture import` / `replay`).
 
 ### JS API: `replayCapture(options)`
@@ -179,10 +181,10 @@ node simulator/capture-cli.mjs replay --capture examples/custom-device/capture.j
 import { replayCapture } from './simulator/capture.mjs';
 
 const summary = await replayCapture({
-  capture,                       // 抓包对象（会先经过 validateCapture）
-  url: 'ws://127.0.0.1:8765/ble', // 或 endpoint: url；endpoint 还接受 startSimulator() 返回的 server，或 { url }
-  token: undefined,              // 可选：Authorization: Bearer <token>
-  timeoutMs: 5000,               // 可选：建连 / 每个 result / 每个事件等待的上限
+  capture,                       // capture object (validated with validateCapture first)
+  url: 'ws://127.0.0.1:8765/ble', // or endpoint: url; endpoint also accepts the server returned by startSimulator(), or { url }
+  token: undefined,              // optional: Authorization: Bearer <token>
+  timeoutMs: 5000,               // optional: timeout for connection setup / each result / each event wait
 });
 ```
 
@@ -193,7 +195,7 @@ On success it returns a summary (on failure it throws `CaptureError` and **does 
 ```json
 {
   "ok": true,
-  "name": "Custom-Sensor 基础读写回放",
+  "name": "Custom Sensor",
   "url": "ws://127.0.0.1:61234/ble",
   "stepCount": 8,
   "resultChecks": 8,
@@ -245,14 +247,27 @@ The example has no `subscribe`, so no stream notifications need to be strictly a
 node simulator/capture-cli.mjs replay --capture examples/custom-device/capture.json \
   --profile examples/custom-device/device-profile.json --verbose
 node simulator/capture-cli.mjs import --capture examples/custom-device/capture.json \
-  --out /tmp/custom-profile.json --id custom.sensor-demo --name "Custom Sensor 抓包导入"
+  --out /tmp/custom-profile.json --id custom.sensor-demo --name "Custom Sensor capture import"
 ```
+
+The default English output of the import command is:
+
+```text
+OK: wrote /tmp/custom-profile.json
+  capture: Custom Sensor (8 steps)
+  profile: custom.sensor-demo — Custom Sensor capture import
+  GATT: 1 service / 3 characteristics / 1 descriptor
+  values: FFE0/FFE1=01 18 37 00; FFE0/FFE3=1A 37
+  options: mtu=64 maxWriteLength=64
+```
+
+On success, `replay --verbose` prints per-step lines such as `[1/8] scan.start  result checked  events=1  2ms` and then `PASS: replay passed — Custom Sensor (8 steps, 8 result checks, 1 events, 10ms)` (elapsed times vary per run).
 
 If root scripts are configured, you can also write `npm run capture:replay -- --capture … --profile …` and `npm run capture:import -- --capture … --out …` (subject to the actual root package.json).
 
 ## Current Limitations / Not Implemented
 
-- Electron Device Library's "Import Capture" only generates an unsaved GATT skeleton draft (with current values); it does not automatically fill in behavior and does not save; you can also generate a profile via CLI or `captureToProfile()` and then use Device Library's "Import JSON".
+- Electron Device library's "Import capture" only generates an unsaved GATT skeleton draft (with current values); it does not automatically fill in behavior and does not save; you can also generate a profile via CLI or `captureToProfile()` and then use Device library's "Import JSON".
 - There is no automatic recorder, and no button in the Electron Live workbench to export a capture with one click.
 - It does not generate `state` / `behavior` / dynamic `read` values / `faults`; write results do not rewrite the initial value either.
 - It does not restore descriptor read values (uniformly empty strings), does not declare CCCD, and does not save auth tokens.

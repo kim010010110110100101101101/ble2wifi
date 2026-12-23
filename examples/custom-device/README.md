@@ -2,6 +2,8 @@
 
 > **English** | [简体中文](README.zh-CN.md)
 
+> **CLI language**: `npm run serve` / `node simulator/serve-profile.mjs` outputs English by default; pass `--lang zh-CN` or set `BLE2WIFI_LANG=zh-CN` for Simplified Chinese. The stored example name `Custom Sensor (JSON Example)` and other data names stay in English.
+
 This is the companion example for [Integrating Your Own BLE Protocol with JSON DeviceProfile](../../docs/custom-protocol-guide.md).
 It is declared entirely in JSON, with no JS/hooks, and demonstrates:
 
@@ -22,17 +24,33 @@ It is declared entirely in JSON, with no JS/hooks, and demonstrates:
 From the repository root:
 
 ```sh
-# 1) 只校验
+# 1) Validate only
 npm run serve -- --check --profile examples/custom-device/device-profile.json
 
-# 2) 启动（默认 ws://127.0.0.1:8765/ble）
+# 2) Start (default ws://127.0.0.1:8765/ble)
 npm run serve -- --profile examples/custom-device/device-profile.json
 
-# 3) 另开终端：自动启动临时 server 并跑 WS 冒烟
+# 3) In another terminal: start a temporary server automatically and run the WS smoke test
 npm run example:custom-device
 ```
 
-You can also use Electron: `npm --prefix electron ci && npm start` → Device Library → **Import JSON** → select `device-profile.json` → **Validate JSON** → **Save Device** → Live workbench → Universal device simulation → Start.
+Default English `--check` output:
+
+```text
+OK custom.sensor-demo — Custom Sensor (JSON Example) (1 service / 3 characteristics)
+Profile / Pack validation passed (1).
+```
+
+With `--lang zh-CN` (or `--lang=zh-CN`) or `BLE2WIFI_LANG=zh-CN`, messages are translated to Chinese while the profile name stays `Custom Sensor (JSON Example)`; see the [Chinese guide](README.zh-CN.md). For example:
+
+```sh
+npm run serve -- --check --profile examples/custom-device/device-profile.json --lang zh-CN
+BLE2WIFI_LANG=zh-CN npm run serve -- --check --profile examples/custom-device/device-profile.json
+```
+
+An unsupported language value fails with exit code 2, for example `Unsupported language: fr (expected en or zh-CN)` for `--lang fr`, or `Invalid BLE2WIFI_LANG value: de (expected en or zh-CN)` for `BLE2WIFI_LANG=de`.
+
+You can also use Electron: `npm --prefix electron ci && npm start` → **Device library** → **Import JSON** → select `device-profile.json` → **Validate JSON** → **Save device** → Workbench → **Generic device simulation** → Start.
 
 ## Protocol Quick Reference
 

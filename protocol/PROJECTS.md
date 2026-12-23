@@ -2,7 +2,7 @@
 
 > **English** | [简体中文](PROJECTS.zh-CN.md)
 
-> Scope: This document describes the legacy `version: 2` project/tooling configuration and Legacy Pack behavior, including VCI, Thinkcar, ECU and ELM327. They keep the original format and the legacy "project command-body simulation" UI and have not been converted to generic v3 Profiles.
+> Scope: This document describes the legacy `version: 2` project/tooling configuration and Legacy Pack behavior, including VCI, Thinkcar, ECU and ELM327. They keep the original format and the legacy **Project protocol simulation** UI and have not been converted to generic v3 Profiles.
 >
 > For generic bands/watches/other Bluetooth devices (multi-service/multi-characteristic, periodic notifications, declarative rules, device library), use [DeviceProfile v3](../docs/device-profile-v3.md) and the "Generic device simulation" mode in the integration workbench.
 
@@ -23,9 +23,9 @@ To reproduce verification: run `npm test` in `simulator/` and `electron/` respec
 
 ## Running the VCI command-body example
 
-1. In Electron **Mock Management → Rule files**, open `electron/project-vci-example.json` and click **Apply to draft**.
+1. In Electron **Mock management → Rules file**, open `electron/project-vci-example.json` and click **Apply to draft**.
 2. Check **Enable Mock** and click **Save and apply**. The example stores only the Req / Ans payloads; length, sequence number, message type and checksum are generated independently.
-3. In the integration workbench, select **Project command-body simulation** and start the listener.
+3. In the integration workbench, select **Project protocol simulation** and start the listener.
 4. Run the Swift or Objective-C Demo following `ios/demo/README.md`. The App sends the complete frame on the first line of `ios/demo/vci-smoke.txt` and receives the corresponding complete response on the second line.
 
 The two VCI templates clearly distinguish the Body boundary:
@@ -133,11 +133,11 @@ After the App writes the connector characteristic, the project protocol engine r
 | [VCI binary OBD-II](../electron/project-ecu-vci-example.json) | Raw OBD-II bytes, e.g. Hex `01 0C` | The ECU generates `41 0C …`; the VCI configuration adds length, current request sequence number and XOR. Supports a single ECU. |
 | [ELM327 text connector](../electron/project-elm327-example.json) | ASCII command, e.g. `010C`. The App writes the terminator CR. | The connector generates text and appends the prompt `>`. Simulates 11-bit CAN at 500 kbit/s with automatic formatting; supports broadcast or physical-address access to multiple ECUs. |
 
-1. In **Mock Management → Rule files**, import a sample, check **Enable Mock** and **Save and apply**. In the integration workbench, select **Project command-body simulation** and start the listener. Both samples use the `FFF0` service, `FFF2` write and `FFF1` notify. Names and UUIDs can be changed in project settings for the target connector.
-2. In **Mock Management → Try match**, enter Hex `01 0C` (VCI) or UTF-8 `ATRV` (ELM327). The preview takes values from a new ECU session. For ELM327, the try-match input contains only the command body; CR is added by the preview's request protocol.
+1. In **Mock management → Rules file**, import a sample, check **Enable Mock** and **Save and apply**. In the integration workbench, select **Project protocol simulation** and start the listener. Both samples use the `FFF0` service, `FFF2` write and `FFF1` notify. Names and UUIDs can be changed in project settings for the target connector.
+2. In **Mock management → Try match**, enter Hex `01 0C` (VCI) or UTF-8 `ATRV` (ELM327). The preview takes values from a new ECU session. For ELM327, the try-match input contains only the command body; CR is added by the preview's request protocol.
 3. With an App connected to BLE2WiFi, find the project name, connect, subscribe to notifications on `FFF1`, then write to `FFF2`. For the VCI sample you can write `55 AA F0 F8 00 05 01 21 01 01 0C 21` and should receive `55 AA F8 F0 00 07 01 61 01 41 0C 0B B8 90`. For the ELM327 sample you can write `ATZ`, `ATE0`, `ATH1`, `ATSH7E0`, `010C` in sequence, adding a single CR byte (`0D`) at the end of each command. The first RPM response is `7E8 04 41 0C 0B B8`; subsequent queries advance the sampling.
 
-Edit the JSON in **Project & protocol settings → ECU simulation**. Save that configuration with a project JSON backup. A project may use empty `groups` to run only the ECU.
+Edit the JSON in **Project and protocol settings → ECU simulation**. Save that configuration with a project JSON backup. A project may use empty `groups` to run only the ECU.
 
 | ECU field | Semantics |
 | --- | --- |

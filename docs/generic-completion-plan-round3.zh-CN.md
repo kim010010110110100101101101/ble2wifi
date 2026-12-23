@@ -4,6 +4,8 @@
 
 > [English](generic-completion-plan-round3.md) | **简体中文**
 
+> **语言说明（当前运行时）**：CLI 工具默认输出英文（`--lang zh-CN` 或 `BLE2WIFI_LANG=zh-CN` 可切换简体中文）；内置设备/示例数据名保持英文。Electron 与 iOS Demo 默认英文界面，可在界面内切换简体中文。下文计数与状态均为 2026-12-22 历史记录。
+
 > 依据：2026-12-22 代码层开源通用化审查。按用户口径，Thinkcar/EasyDiag 视为模拟使用端代码，不做品牌/授权清理；LICENSE、README、包元数据、CI、git 历史等非代码项不在本轮范围。
 > 顺序：先完成并验证 P0，再 P1，最后 P2。
 

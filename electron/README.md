@@ -23,7 +23,7 @@ Legacy project mode maintains the peripheral name, MAC, services, send/receive c
 
 The **Device library** on the left provides:
 
-- Built-in templates: **心率手环（标准 GATT）** (Heart-Rate Band, standard GATT: 180D heart rate, 180F battery, 180A device information; after subscribing to 2A37, it notifies every 1 s; writing `01 <bpm>` to 2A39 updates the heart rate) and **UART Echo（原始字节）** (UART Echo, raw bytes: FFF0/FFF1 echo). These built-in profile names are shown as stored in the packs.
+- Built-in templates: **Heart Rate Band (Standard GATT)** (180D heart rate, 180F battery, 180A device information; after subscribing to 2A37, it notifies every 1 s; writing `01 <bpm>` to 2A39 updates the heart rate) and **UART Echo (Raw Bytes)** (FFF0/FFF1 echo). Built-in template names and other built-in data names are stored in English and shown as stored in both UI languages. `Raw Bytes` and `BLE2WiFi Project` are likewise unchanged data names.
 - **Copy as custom** / **New template**: creates an independent device under `custom.*` with its own `deviceId`; edit the Profile JSON (services, characteristics, properties, initial/dynamic read values, behavior streams/rules, options); the name/description/MAC/category stay in sync with the JSON in both directions; GATT and behavior summary previews; local and backend validation before saving, so invalid drafts never overwrite saved devices; deletion requires confirmation.
 - **Validate JSON** calls the backend `bridge.validateDevice(profile)` (`compileDeviceProfile`) and returns the service/characteristic counts; semantic errors (such as unknown characteristic references) are shown immediately before saving; validation neither saves nor modifies the draft.
 - Built-in devices are read-only; the currently running device cannot be saved or deleted, while other devices remain editable; after stopping the listener, it can be saved or deleted.
@@ -49,7 +49,7 @@ For complete Profile examples, ValueSpec, streams/rules, and JS hooks (the trust
 | iPhone on the LAN | In Electron, select the Mac's LAN network interface and start listening, then use the WebSocket address and the current listener's Bearer Token shown by Electron. The host Info.plist must declare Local Network permission (an ATS exception is usually unnecessary); see [iOS real-device debugging](../ios/README.md#real-device-and-lan-debugging). |
 | Android emulator or USB-debugged physical device | Run `adb reverse tcp:8765 tcp:8765` and use `ws://127.0.0.1:8765/ble` with the Token left blank. |
 
-On the iOS Demo's **自动测试** (Automated tests) page, fill in the request and expected response, then tap **Run VCI test**. For test steps, see the [iOS Demo integration guide](../ios/demo/README.md).
+On the iOS Demo's VCI automated test screen, fill in the request and expected response, then tap **Run VCI test**. The Demo UI starts in English and can be switched from its navigation-bar **Language** button; see [Interface Language](../ios/demo/README.md#interface-language). For test steps, see the [iOS Demo integration guide](../ios/demo/README.md).
 
 ## Mock Rules
 
@@ -151,13 +151,27 @@ stored preference starts in **English** (`<html lang="en">`); the **English / �
 the masthead is always visible. Switching applies immediately to static labels, titles, ARIA
 labels, placeholders and dynamically rendered rule/device/history content, updates the document
 language/title, and persists to `localStorage` under `ble2wifi.ui.language`. Reloading the page or
-restarting Electron restores the last choice. Backend-originated diagnostics, mock-file contents
-and built-in device names are data and are not rewritten by the UI dictionary.
+restarting Electron restores the last choice. The native window title follows the renderer's
+localized `document.title`.
+
+The Electron main process (backend), IPC diagnostics, and native dialogs also default to **English**.
+At startup and on every UI switch, the renderer calls the preload bridge `setLanguage`
+(`window.bleBridge.setLanguage`) so the backend language follows the UI: later errors, warning
+fields and native dialogs (such as the unsaved-changes prompt) use the selected language, and an
+already displayed device-library warning is re-localized when the language changes. The choice is
+persisted by the renderer under `ble2wifi.ui.language` and synced to the backend again on the next
+boot. Mock content, device profiles, user input, built-in device/profile names, and protocol fields
+are data and are not rewritten by either dictionary. CLI tools default to English and accept
+`--lang zh-CN` or `BLE2WIFI_LANG=zh-CN` when Chinese output is needed.
 
 Playwright coverage lives in `e2e/i18n.spec.mjs` (fresh English default, immediate switch,
-persistence across reload, dynamic Mock/Device content) and in the native Electron restart test in
-`e2e/electron-native.spec.mjs`. Existing UI suites explicitly select Chinese before booting so
-their original assertions continue to exercise the Chinese translation.
+persistence across reload, dynamic Mock/Device content, and backend error synchronization),
+`e2e/native-language.spec.mjs` (a fresh native Electron profile boots in English, switches backend
+diagnostics with the UI, and re-localizes an already displayed device-library warning), and the
+native Electron restart test in `e2e/electron-native.spec.mjs`. Existing UI suites explicitly select
+Chinese before booting so their original assertions continue to exercise the Chinese translation;
+backend coverage for the IPC language boundary lives in `i18n.test.mjs`, and `test-locale.mjs`
+defaults the legacy backend test suites to `zh-CN`.
 
 ## Self-Tests and Packaging
 
@@ -169,6 +183,4 @@ npm run package
 
 `npm run package` places a runnable directory for the current platform in `out/`, not a signed installer. For Windows, macOS, and Linux, package, sign, and verify on the corresponding platform. After modifying shared `simulator/` source, run `npm ci` again in `electron/` to refresh the local dependency copy.
 
-Verification results on 2026-12-23 (Round 4): `npm test` passed 79 tests (new Pack bridge/actions and capture backend); `npm run test:ui` passed 41 tests (25 project + 11 devices + 2 multi-device + 3 native Electron; 2 new Pack import items and 2 capture import items); `simulator` passed 191 tests (including Pack loader/CLI and capture import/replay); Swift SDK integration passed 13 tests; `npm run test:tools` passed 11 tests; `npm run release:check` passed 25 checks. On Android, this round only reran the Gradle build/POM; the API 35 emulator generic smoke (41 checks) + GattStatus smoke (9 checks) + legacy Echo are results from the previous round (2026-12-22) and were not rerun this round. `test:ui` uses Playwright and selects the installed Chrome by default on macOS; in other environments run `npx playwright install chromium` first. `e2e/electron-native.spec.mjs` launches a real Electron window through Playwright `_electron` and verifies preload/IPC source validation, isolated user-data-dir, and file dialogs (requires the Electron runtime and a working postinstall download; only tested on macOS). `npm run lint` runs ESLint; root `npm run check` checks both packages together. For complete requirement coverage and current verification boundaries, see [Testing and Acceptance](../protocol/ACCEPTANCE.md).
-
-Internationalization follow-up (same date): `npm run test:ui` now passes **46 tests** — the original 41, 4 browser i18n specs (fresh English default included), and 1 native Electron language-switch/restart persistence spec. `npm test` remains 79 passing, `npm run check` covers 91 JS files, and the bilingual documentation/release checks pass. The native window title now follows the renderer's localized `document.title`. Backend CLI output and mock data remain Chinese where the original protocol/tooling produced them; they are displayed as data, not UI chrome.
+Verified for Electron on 2026-12-23: `npm test` passes **89 tests** (including `i18n.test.mjs` coverage for the English default and IPC language boundary) and `npm run test:ui` passes **50 Playwright tests** (25 project + 11 devices + 2 multi-device + 5 native Electron + 5 browser i18n + 2 native-language). `test:ui` uses Playwright and selects the installed Chrome by default on macOS; in other environments run `npx playwright install chromium` first. `e2e/electron-native.spec.mjs` and `e2e/native-language.spec.mjs` launch a real Electron window through Playwright `_electron` and verify preload/IPC source validation, isolated user-data-dir, file dialogs, English-first boot, and language switching (requires the Electron runtime and a working postinstall download; only tested on macOS). `npm run lint` runs ESLint; root `npm run check` checks both packages together. For the full cross-package verification matrix (simulator, tools, SDK integration, Android smoke, release checks) and current boundaries, see [Testing and Acceptance](../protocol/ACCEPTANCE.md).

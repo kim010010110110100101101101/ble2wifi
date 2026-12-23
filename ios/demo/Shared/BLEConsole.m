@@ -66,18 +66,28 @@ NSString *DemoBLEHex(NSData *data) {
 @property (nonatomic, strong) UIButton *readButton;
 @property (nonatomic, strong) UIButton *sendButton;
 @property (nonatomic, copy, nullable) NSString *selectedChannel;
+@property (nonatomic, copy) NSString *titleKey;
+@property (nonatomic, strong) UIBarButtonItem *languageItem;
+@property (nonatomic, strong) UILabel *electronHeading;
+@property (nonatomic, strong) UILabel *devicesHeading;
+@property (nonatomic, strong) UILabel *sendHeading;
+@property (nonatomic, strong) UILabel *fragmentLabel;
+@property (nonatomic, strong) UIButton *resetButton;
+@property (nonatomic, strong) UIButton *logCopyButton;
+@property (nonatomic, strong) UIButton *clearButton;
 @end
 
 @implementation BLEConsole
-- (instancetype)initWithSession:(id<DemoBLESession>)session title:(NSString *)title usesBridge:(BOOL)usesBridge {
+- (instancetype)initWithSession:(id<DemoBLESession>)session titleKey:(NSString *)titleKey usesBridge:(BOOL)usesBridge {
     self = [super init];
     if (self) {
         _session = session;
         _usesBridge = usesBridge;
+        _titleKey = [titleKey copy];
         _lines = [NSMutableArray array];
         _clock = [[NSDateFormatter alloc] init];
         _clock.dateFormat = @"HH:mm:ss.SSS";
-        self.title = title;
+        self.title = [DemoLocalization textForKey:titleKey];
     }
     return self;
 }
@@ -148,9 +158,19 @@ NSString *DemoBLEHex(NSData *data) {
     self.status = [self label:@"" style:UIFontTextStyleSubheadline];
     self.status.textColor = UIColor.secondaryLabelColor;
     self.status.accessibilityIdentifier = @"ble-status";
-    self.tabs = [[UISegmentedControl alloc] initWithItems:@[@"设备", @"收发", @"日志"]];
+    self.tabs = [[UISegmentedControl alloc] initWithItems:@[
+        [DemoLocalization textForKey:@"console.tab.devices"],
+        [DemoLocalization textForKey:@"console.tab.transfer"],
+        [DemoLocalization textForKey:@"console.tab.log"]
+    ]];
     self.tabs.selectedSegmentIndex = 0;
     [self.tabs addTarget:self action:@selector(showPage) forControlEvents:UIControlEventValueChanged];
+    self.languageItem = [[UIBarButtonItem alloc] initWithTitle:[DemoLocalization textForKey:@"language.button"]
+                                                         style:UIBarButtonItemStylePlain
+                                                        target:self
+                                                        action:@selector(chooseLanguage)];
+    self.languageItem.accessibilityIdentifier = @"language";
+    self.navigationItem.rightBarButtonItem = self.languageItem;
     [self buildDevicePage];
     [self buildTransferPage];
     [self buildLogPage];
@@ -188,60 +208,69 @@ NSString *DemoBLEHex(NSData *data) {
     self.devicesPage = [self column:@[]];
     if (self.usesBridge) {
         NSDictionary *environment = NSProcessInfo.processInfo.environment;
-        self.endpoint = [self field:@"WebSocket 地址" value:environment[@"BLE2WIFI_DEMO_URL"] ?: @"ws://127.0.0.1:8765/ble"];
+        self.endpoint = [self field:[DemoLocalization textForKey:@"console.endpoint"] value:environment[@"BLE2WIFI_DEMO_URL"] ?: @"ws://127.0.0.1:8765/ble"];
         self.endpoint.keyboardType = UIKeyboardTypeURL;
-        self.token = [self field:@"Bearer Token（局域网）" value:environment[@"BLE2WIFI_DEMO_TOKEN"] ?: @""];
+        self.token = [self field:[DemoLocalization textForKey:@"console.tokenPlaceholder"] value:environment[@"BLE2WIFI_DEMO_TOKEN"] ?: @""];
         self.token.secureTextEntry = YES;
-        [self.devicesPage addArrangedSubview:[self label:@"Electron 连接" style:UIFontTextStyleHeadline]];
+        self.electronHeading = [self label:[DemoLocalization textForKey:@"console.electronHeading"] style:UIFontTextStyleHeadline];
+        [self.devicesPage addArrangedSubview:self.electronHeading];
         [self.devicesPage addArrangedSubview:self.endpoint];
         [self.devicesPage addArrangedSubview:self.token];
-        [self.devicesPage addArrangedSubview:[self button:@"重置会话" action:@selector(reset)]];
+        self.resetButton = [self button:[DemoLocalization textForKey:@"console.reset"] action:@selector(reset)];
+        [self.devicesPage addArrangedSubview:self.resetButton];
     }
-    self.scanButton = [self button:@"搜索蓝牙" action:@selector(scan)];
-    self.stopButton = [self button:@"停止搜索" action:@selector(stop)];
-    self.disconnectButton = [self button:@"断开蓝牙" action:@selector(disconnect)];
+    self.scanButton = [self button:[DemoLocalization textForKey:@"console.scan"] action:@selector(scan)];
+    self.stopButton = [self button:[DemoLocalization textForKey:@"console.stop"] action:@selector(stop)];
+    self.disconnectButton = [self button:[DemoLocalization textForKey:@"console.disconnect"] action:@selector(disconnect)];
     self.deviceList = [self column:@[]];
     [self.devicesPage addArrangedSubview:[self row:@[self.scanButton, self.stopButton]]];
     [self.devicesPage addArrangedSubview:self.disconnectButton];
-    [self.devicesPage addArrangedSubview:[self label:@"发现的设备 · 点击连接" style:UIFontTextStyleHeadline]];
+    self.devicesHeading = [self label:[DemoLocalization textForKey:@"console.devicesHeading"] style:UIFontTextStyleHeadline];
+    [self.devicesPage addArrangedSubview:self.devicesHeading];
     [self.devicesPage addArrangedSubview:self.deviceList];
 }
 
 - (void)buildTransferPage {
-    self.discoverButton = [self button:@"发现服务与特征" action:@selector(discover)];
+    self.discoverButton = [self button:[DemoLocalization textForKey:@"console.discover"] action:@selector(discover)];
     self.discoverButton.accessibilityIdentifier = @"discover-services";
     self.channelList = [self column:@[]];
     self.selection = [self label:@"" style:UIFontTextStyleFootnote];
-    self.subscribeButton = [self button:@"订阅通知" action:@selector(subscribe)];
+    self.subscribeButton = [self button:[DemoLocalization textForKey:@"console.subscribe"] action:@selector(subscribe)];
     self.subscribeButton.accessibilityIdentifier = @"subscribe";
-    self.readButton = [self button:@"读取" action:@selector(read)];
+    self.readButton = [self button:[DemoLocalization textForKey:@"console.read"] action:@selector(read)];
     self.encoding = [[UISegmentedControl alloc] initWithItems:@[@"UTF-8", @"Hex", @"UTF-8 + CR"]];
     self.encoding.selectedSegmentIndex = 0;
-    self.writeType = [[UISegmentedControl alloc] initWithItems:@[@"有响应写入", @"无响应写入"]];
+    self.writeType = [[UISegmentedControl alloc] initWithItems:@[
+        [DemoLocalization textForKey:@"console.writeWithResponse"],
+        [DemoLocalization textForKey:@"console.writeWithoutResponse"]
+    ]];
     self.writeType.selectedSegmentIndex = 0;
     [self.writeType addTarget:self action:@selector(updateChannelControls) forControlEvents:UIControlEventValueChanged];
-    self.command = [self textView:@"发送数据" height:94];
+    self.command = [self textView:[DemoLocalization textForKey:@"console.commandLabel"] height:94];
     self.command.autocorrectionType = UITextAutocorrectionTypeNo;
     self.command.autocapitalizationType = UITextAutocapitalizationTypeNone;
     self.command.text = NSProcessInfo.processInfo.environment[@"BLE2WIFI_DEMO_PAYLOAD"] ?: @"BLE2WiFi";
     self.fragment = [[UISwitch alloc] init];
-    self.fragment.accessibilityLabel = @"每片 20 字节";
+    self.fragment.accessibilityLabel = [DemoLocalization textForKey:@"console.fragment"];
+    self.fragmentLabel = [self label:[DemoLocalization textForKey:@"console.fragment"] style:UIFontTextStyleBody];
     UIStackView *fragmentRow = [[UIStackView alloc] initWithArrangedSubviews:@[
-        [self label:@"每片 20 字节" style:UIFontTextStyleBody], self.fragment
+        self.fragmentLabel, self.fragment
     ]];
     fragmentRow.alignment = UIStackViewAlignmentCenter;
-    self.sendButton = [self button:@"发送指令" action:@selector(send)];
+    self.sendButton = [self button:[DemoLocalization textForKey:@"console.send"] action:@selector(send)];
+    self.sendHeading = [self label:[DemoLocalization textForKey:@"console.commandLabel"] style:UIFontTextStyleHeadline];
     self.transferPage = [self column:@[self.discoverButton, self.channelList, self.selection,
-        [self row:@[self.subscribeButton, self.readButton]], [self label:@"发送数据" style:UIFontTextStyleHeadline],
+        [self row:@[self.subscribeButton, self.readButton]], self.sendHeading,
         self.encoding, self.command, self.writeType, fragmentRow, self.sendButton]];
 }
 
 - (void)buildLogPage {
-    self.output = [self textView:@"蓝牙收发日志" height:420];
+    self.output = [self textView:[DemoLocalization textForKey:@"console.logLabel"] height:420];
     self.output.accessibilityIdentifier = @"ble-log";
     self.output.editable = NO;
-    self.logPage = [self column:@[[self row:@[[self button:@"复制日志" action:@selector(copyLog)],
-        [self button:@"清空日志" action:@selector(clearLog)]]], self.output]];
+    self.logCopyButton = [self button:[DemoLocalization textForKey:@"console.copyLog"] action:@selector(copyLog)];
+    self.clearButton = [self button:[DemoLocalization textForKey:@"console.clearLog"] action:@selector(clearLog)];
+    self.logPage = [self column:@[[self row:@[self.logCopyButton, self.clearButton]], self.output]];
 }
 
 - (void)showPage {
@@ -277,29 +306,38 @@ NSString *DemoBLEHex(NSData *data) {
     self.disconnectButton.enabled = self.session.linked || self.session.connecting;
     self.discoverButton.enabled = self.session.linked && !self.session.sending;
     self.endpoint.enabled = self.token.enabled = self.scanButton.enabled;
-    [self replaceItems:self.deviceList labels:self.session.devices empty:@"暂无设备。请先搜索蓝牙。" action:@selector(connect:) enabled:!self.session.linked && !self.session.connecting];
+    [self replaceItems:self.deviceList labels:self.session.devices
+        empty:[DemoLocalization textForKey:@"console.emptyDevices"]
+        action:@selector(connect:) enabled:!self.session.linked && !self.session.connecting];
     NSArray<DemoCharacteristic *> *channels = self.session.channels;
     if (!channels.count) self.selectedChannel = nil;
     NSMutableArray *labels = [NSMutableArray array];
     for (DemoCharacteristic *channel in channels) {
         NSMutableArray *operations = [NSMutableArray array];
-        if (channel.properties & CBCharacteristicPropertyRead) [operations addObject:@"读"];
-        if (channel.properties & CBCharacteristicPropertyWrite) [operations addObject:@"写"];
-        if (channel.properties & CBCharacteristicPropertyWriteWithoutResponse) [operations addObject:@"无响应写"];
-        if (channel.properties & (CBCharacteristicPropertyNotify | CBCharacteristicPropertyIndicate)) [operations addObject:channel.notifying ? @"已订阅" : @"通知"];
+        if (channel.properties & CBCharacteristicPropertyRead) [operations addObject:[DemoLocalization textForKey:@"console.op.read"]];
+        if (channel.properties & CBCharacteristicPropertyWrite) [operations addObject:[DemoLocalization textForKey:@"console.op.write"]];
+        if (channel.properties & CBCharacteristicPropertyWriteWithoutResponse) [operations addObject:[DemoLocalization textForKey:@"console.op.writeWithoutResponse"]];
+        if (channel.properties & (CBCharacteristicPropertyNotify | CBCharacteristicPropertyIndicate)) {
+            [operations addObject:[DemoLocalization textForKey:channel.notifying ? @"console.op.subscribed" : @"console.op.notify"]];
+        }
         [labels addObject:[NSString stringWithFormat:@"%@   %@", channel.label, [operations componentsJoinedByString:@" / "]]];
     }
-    [self replaceItems:self.channelList labels:labels empty:@"连接设备后，发现服务与特征。" action:@selector(selectChannel:) enabled:YES];
+    [self replaceItems:self.channelList labels:labels
+        empty:[DemoLocalization textForKey:@"console.emptyChannels"]
+        action:@selector(selectChannel:) enabled:YES];
     [self updateChannelControls];
 }
 
 - (void)updateChannelControls {
     NSInteger index = [self channelIndex];
     DemoCharacteristic *channel = index != NSNotFound ? self.session.channels[index] : nil;
-    self.selection.text = channel ? [@"已选特征 " stringByAppendingString:channel.label] : @"请选择要操作的特征";
+    self.selection.text = channel
+        ? [DemoLocalization textForKey:@"console.selectedCharacteristic" arguments:@{@"name": channel.label}]
+        : [DemoLocalization textForKey:@"console.noSelection"];
     self.readButton.enabled = (channel.properties & CBCharacteristicPropertyRead) != 0;
     self.subscribeButton.enabled = (channel.properties & (CBCharacteristicPropertyNotify | CBCharacteristicPropertyIndicate)) != 0;
-    [self.subscribeButton setTitle:channel.notifying ? @"取消订阅" : @"订阅通知" forState:UIControlStateNormal];
+    NSString *subscribeKey = channel.notifying ? @"console.unsubscribe" : @"console.subscribe";
+    [self.subscribeButton setTitle:[DemoLocalization textForKey:subscribeKey] forState:UIControlStateNormal];
     NSUInteger writeProperty = self.writeType.selectedSegmentIndex == 0 ? CBCharacteristicPropertyWrite : CBCharacteristicPropertyWriteWithoutResponse;
     self.fragment.enabled = !self.session.sending && self.writeType.selectedSegmentIndex == 1 && (channel.properties & writeProperty) != 0;
     self.sendButton.enabled = !self.session.sending && (channel.properties & writeProperty) != 0;
@@ -340,13 +378,75 @@ NSString *DemoBLEHex(NSData *data) {
     }
     NSData *data = encoding == 1 ? DemoHexData(command) : [command dataUsingEncoding:NSUTF8StringEncoding];
     if (data.length == 0 || data.length > 32774) {
-        [self consoleLog:@"发送失败。请输入有效的 UTF-8 或完整 Hex 字节。"];
+        [self consoleLog:[DemoLocalization textForKey:@"console.invalidSend"]];
         self.tabs.selectedSegmentIndex = 2;
         [self showPage];
         return;
     }
     BOOL acknowledged = self.writeType.selectedSegmentIndex == 0;
     [self.session writeData:data atIndex:index acknowledged:acknowledged fragment:!acknowledged && self.fragment.isOn];
+}
+
+- (void)applyLocalization {
+    self.title = [DemoLocalization textForKey:self.titleKey];
+    self.languageItem.title = [DemoLocalization textForKey:@"language.button"];
+    NSArray<NSString *> *tabKeys = @[@"console.tab.devices", @"console.tab.transfer", @"console.tab.log"];
+    for (NSUInteger index = 0; index < tabKeys.count; index++) {
+        [self.tabs setTitle:[DemoLocalization textForKey:tabKeys[index]] forSegmentAtIndex:index];
+    }
+    self.endpoint.placeholder = [DemoLocalization textForKey:@"console.endpoint"];
+    self.endpoint.accessibilityLabel = [DemoLocalization textForKey:@"console.endpoint"];
+    self.token.placeholder = [DemoLocalization textForKey:@"console.tokenPlaceholder"];
+    self.token.accessibilityLabel = [DemoLocalization textForKey:@"console.tokenAccessibility"];
+    self.electronHeading.text = [DemoLocalization textForKey:@"console.electronHeading"];
+    self.devicesHeading.text = [DemoLocalization textForKey:@"console.devicesHeading"];
+    self.sendHeading.text = [DemoLocalization textForKey:@"console.commandLabel"];
+    self.fragmentLabel.text = [DemoLocalization textForKey:@"console.fragment"];
+    self.fragment.accessibilityLabel = [DemoLocalization textForKey:@"console.fragment"];
+    self.command.accessibilityLabel = [DemoLocalization textForKey:@"console.commandLabel"];
+    self.output.accessibilityLabel = [DemoLocalization textForKey:@"console.logLabel"];
+    [self.resetButton setTitle:[DemoLocalization textForKey:@"console.reset"] forState:UIControlStateNormal];
+    [self.scanButton setTitle:[DemoLocalization textForKey:@"console.scan"] forState:UIControlStateNormal];
+    [self.stopButton setTitle:[DemoLocalization textForKey:@"console.stop"] forState:UIControlStateNormal];
+    [self.disconnectButton setTitle:[DemoLocalization textForKey:@"console.disconnect"] forState:UIControlStateNormal];
+    [self.discoverButton setTitle:[DemoLocalization textForKey:@"console.discover"] forState:UIControlStateNormal];
+    [self.readButton setTitle:[DemoLocalization textForKey:@"console.read"] forState:UIControlStateNormal];
+    [self.sendButton setTitle:[DemoLocalization textForKey:@"console.send"] forState:UIControlStateNormal];
+    [self.logCopyButton setTitle:[DemoLocalization textForKey:@"console.copyLog"] forState:UIControlStateNormal];
+    [self.clearButton setTitle:[DemoLocalization textForKey:@"console.clearLog"] forState:UIControlStateNormal];
+    [self.writeType setTitle:[DemoLocalization textForKey:@"console.writeWithResponse"] forSegmentAtIndex:0];
+    [self.writeType setTitle:[DemoLocalization textForKey:@"console.writeWithoutResponse"] forSegmentAtIndex:1];
+    [self consoleUpdated];
+}
+
+- (void)chooseLanguage {
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:[DemoLocalization textForKey:@"language.title"]
+                                                                   message:nil
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    __weak typeof(self) weakSelf = self;
+    [sheet addAction:[UIAlertAction actionWithTitle:[DemoLocalization displayNameForLanguage:DemoLanguageEnglish]
+                                              style:UIAlertActionStyleDefault
+                                            handler:^(UIAlertAction *action) { [weakSelf selectLanguage:DemoLanguageEnglish]; }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:[DemoLocalization displayNameForLanguage:DemoLanguageSimplifiedChinese]
+                                              style:UIAlertActionStyleDefault
+                                            handler:^(UIAlertAction *action) { [weakSelf selectLanguage:DemoLanguageSimplifiedChinese]; }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:[DemoLocalization textForKey:@"language.followSystem"]
+                                              style:UIAlertActionStyleDefault
+                                            handler:^(UIAlertAction *action) { [weakSelf followSystemLanguage]; }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:[DemoLocalization textForKey:@"language.cancel"]
+                                              style:UIAlertActionStyleCancel
+                                            handler:nil]];
+    [self presentViewController:sheet animated:YES completion:nil];
+}
+
+- (void)selectLanguage:(NSString *)language {
+    [DemoLocalization setLanguage:language];
+    [self applyLocalization];
+}
+
+- (void)followSystemLanguage {
+    [DemoLocalization useSystemLanguage];
+    [self applyLocalization];
 }
 
 - (void)consoleLog:(NSString *)message {

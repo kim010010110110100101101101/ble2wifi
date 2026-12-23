@@ -10,6 +10,7 @@ import { pathToFileURL } from 'node:url';
 import { isLoopbackHost, startSimulator } from './server.mjs';
 import { compileDevice } from './device.mjs';
 import { loadPackFile } from './pack-loader.mjs';
+import { formatMessage, getLanguage, languageFromArgs, plural, resolveLanguage, translate } from './i18n.mjs';
 
 const USAGE = [
   '用法:',
@@ -26,6 +27,7 @@ const USAGE = [
   '  --token <token>     Bearer token；监听非回环地址且未提供时自动生成并打印',
   '  --check             只校验 Profile / Pack（不会启动服务）',
   '  --help, -h          显示本帮助',
+  '  --lang <lang>       输出语言：en 或 zh-CN（默认 en；也可用 BLE2WIFI_LANG）',
   '',
   '示例:',
   '  node simulator/serve-profile.mjs --profile examples/custom-device/device-profile.json',
@@ -36,11 +38,14 @@ const USAGE = [
 ].join('\n');
 
 export function parseArgs(argv) {
+  languageFromArgs(argv);
   const options = { profiles: [], packs: [], host: '127.0.0.1', port: 8765, token: undefined, check: false, help: false };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === '--help' || arg === '-h') { options.help = true; continue; }
     if (arg === '--check') { options.check = true; continue; }
+    if (arg === '--lang') { index += 1; continue; }
+    if (arg.startsWith('--lang=')) continue;
     const eq = arg.indexOf('=');
     const name = eq === -1 ? arg : arg.slice(0, eq);
     const inline = eq === -1 ? undefined : arg.slice(eq + 1);
@@ -117,27 +122,36 @@ function assertUniqueDevices(loaded) {
 }
 
 function describe(loaded) {
-  return `${loaded.id} — ${loaded.name}（${loaded.services} 个服务 / ${loaded.characteristics} 个特征）`;
+  if (getLanguage() === 'zh-CN') {
+    return formatMessage('{id} — {name}（{services} 个服务 / {characteristics} 个特征）', {
+      id: loaded.id, name: loaded.name, services: loaded.services, characteristics: loaded.characteristics,
+    });
+  }
+  const services = plural(loaded.services, 'service');
+  const characteristics = plural(loaded.characteristics, 'characteristic');
+  return `${loaded.id} — ${loaded.name} (${services} / ${characteristics})`;
 }
 
 export async function main(argv = process.argv.slice(2)) {
+  try { resolveLanguage(argv); }
+  catch (error) { console.error(error.message); console.error(''); console.error(translate(USAGE)); process.exitCode = 2; return; }
   let options;
   try { options = parseArgs(argv); }
-  catch (error) { console.error(error.message); console.error(''); console.error(USAGE); process.exitCode = 2; return; }
-  if (options.help) { console.log(USAGE); return; }
+  catch (error) { console.error(translate(error.message)); console.error(''); console.error(translate(USAGE)); process.exitCode = 2; return; }
+  if (options.help) { console.log(translate(USAGE)); return; }
   let loaded;
   try {
     loaded = [];
     for (const file of options.profiles) loaded.push(await loadProfile(file));
     for (const file of options.packs) loaded.push(await loadPack(file));
   }
-  catch (error) { console.error(error.message); process.exitCode = 1; return; }
+  catch (error) { console.error(translate(error.message)); process.exitCode = 1; return; }
   try { assertUniqueDevices(loaded); }
-  catch (error) { console.error(error.message); process.exitCode = 1; return; }
+  catch (error) { console.error(translate(error.message)); process.exitCode = 1; return; }
   const entries = loaded.map((item) => ({ profile: item.profile, hooks: item.hooks ?? null }));
   if (options.check) {
     for (const item of loaded) console.log(`OK ${describe(item)}${hookSuffix(item)}`);
-    console.log(`Profile / Pack 校验通过（${loaded.length} 个）。`);
+    console.log(translate(`Profile / Pack 校验通过（${loaded.length} 个）。`));
     return;
   }
   const localHost = isLoopbackHost(options.host);
@@ -154,7 +168,7 @@ export async function main(argv = process.argv.slice(2)) {
     server = entries.length === 1
       ? startSimulator({ ...common, device: entries[0] })
       : startSimulator({ ...common, devices: entries });
-  } catch (error) { console.error(`启动失败: ${error.message}`); process.exitCode = 1; return; }
+  } catch (error) { console.error(translate(`启动失败: ${error.message}`)); process.exitCode = 1; return; }
   await new Promise((resolveReady, rejectReady) => {
     const onError = (error) => {
       server.off('listening', onListening);
@@ -167,7 +181,7 @@ export async function main(argv = process.argv.slice(2)) {
     server.once('error', onError);
     server.once('listening', onListening);
   }).catch((error) => {
-    console.error(error.code === 'EADDRINUSE' ? `端口 ${options.port} 已被占用` : `启动失败: ${error.message}`);
+    console.error(translate(error.code === 'EADDRINUSE' ? `端口 ${options.port} 已被占用` : `启动失败: ${error.message}`));
     process.exitCode = 1;
   });
   if (process.exitCode) return;
@@ -177,8 +191,8 @@ export async function main(argv = process.argv.slice(2)) {
   console.log('BLE2WiFi JSON DeviceProfile server');
   console.log(`Endpoint: ws://${urlHost}:${port}/ble`);
   for (const item of loaded) console.log(`Device: ${describe(item)}  deviceId=${item.compiled.peripheral.deviceId} address=${item.compiled.peripheral.address}${hookSuffix(item) ? ' ' + hookSuffix(item) : ''}`);
-  if (token) console.log(`Bearer token: ${token}${generatedToken ? ' (自动生成，请复制给客户端)' : ''}`);
-  console.log('按 Ctrl+C 停止。');
+  if (token) console.log(translate(`Bearer token: ${token}${generatedToken ? ' (自动生成，请复制给客户端)' : ''}`));
+  console.log(translate('按 Ctrl+C 停止。'));
   const shutdown = () => {
     server.close(() => process.exit(0));
     setTimeout(() => process.exit(0), 1500).unref();
@@ -191,5 +205,5 @@ export async function main(argv = process.argv.slice(2)) {
 let invoked = null;
 try { invoked = process.argv[1] ? realpathSync(process.argv[1]) : null; } catch { invoked = null; }
 if (invoked && pathToFileURL(invoked).href === import.meta.url) {
-  main().catch((error) => { console.error(error?.stack ?? String(error)); process.exitCode = 1; });
+  main().catch((error) => { console.error(translate(error?.stack ?? String(error))); process.exitCode = 1; });
 }

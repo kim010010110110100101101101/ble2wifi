@@ -1,10 +1,18 @@
 import { writeFile } from 'node:fs/promises';
 import { importMock, exportMock, importToolingGroup } from './mock-text.mjs';
+import { setLanguage, translate } from './i18n.mjs';
 
 export function createActions({ bridge, persistMock = () => {}, persistDevices = () => {}, getMockWarning = () => undefined,
   getHistoryFile = () => undefined, onChange = () => {}, showSaveDialog, copyText, openStandardMockLibrary = () => {} }) {
   return {
     snapshot: () => undefined,
+    // Switch the Electron main-process language state; the UI calls this at startup and on every
+    // switch so later errors, warnings and native dialogs use the same language.
+    setLanguage: (language) => {
+      const next = setLanguage(language);
+      onChange();
+      return next;
+    },
     openStandardMockLibrary,
     start: (host, port, profile = 'project', selection) => bridge.start(host, port, profile, selection),
     stop: () => bridge.stop(), clear: () => bridge.clear(),
@@ -24,8 +32,8 @@ export function createActions({ bridge, persistMock = () => {}, persistDevices =
       const imported = importMock(format, input, undefined, context);
       const text = exportMock(imported.format, imported.source, { bodyOnly: format === 'text' });
       const extension = imported.format === 'json' ? 'json' : 'txt';
-      const { canceled, filePath } = await showSaveDialog({ title: '导出 Mock 规则', defaultPath: `mock-rules.${extension}`,
-        filters: [{ name: 'Mock 规则', extensions: [extension] }] });
+      const { canceled, filePath } = await showSaveDialog({ title: translate('导出 Mock 规则'), defaultPath: `mock-rules.${extension}`,
+        filters: [{ name: translate('Mock 规则'), extensions: [extension] }] });
       if (canceled || !filePath) return false;
       await writeFile(filePath, text, 'utf8');
       return true;

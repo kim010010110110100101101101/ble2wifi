@@ -19,7 +19,7 @@ In the same workspace, select either scheme, build it in Debug configuration, an
 | `BLE2WiFiDemo` | Swift ([VCIRun.swift](demo/BLE2WiFiDemo/VCIRun.swift)) | `dev.ble2wifi.iosdemo` |
 | `BLE2WiFiObjCDemo` | Objective-C ([ObjCVCIRun.m](demo/BLE2WiFiObjCDemo/ObjCVCIRun.m)) | `dev.ble2wifi.iosobjcdemo` |
 
-Both apps can be installed at the same time. Once launched, use the **Devices → Send/Receive → Log** tabs (labeled **设备 → 收发 → 日志** in the app) to scan for the connection, discover characteristics, send and receive data, and view the log. See the [Demo integration guide](demo/README.md).
+Both apps can be installed at the same time. Once launched, use the **Devices → Send/Receive → Log** tabs to scan for the connection, discover characteristics, send and receive data, and view the log. The Demo UI starts in English by default and its navigation-bar **Language** button offers English, Simplified Chinese, and Follow System; see [Interface Language](demo/README.md#interface-language). See the [Demo integration guide](demo/README.md).
 
 The default endpoint is `ws://127.0.0.1:8765/ble`. Automated acceptance can also run from the command line, selecting the user-supplied VCI, ELM327, or VCI ECU scenario through launch arguments.
 

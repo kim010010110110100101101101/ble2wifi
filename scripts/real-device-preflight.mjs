@@ -8,6 +8,7 @@ import { connect } from 'node:net';
 import { arch, homedir, platform, release, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { getLanguage, languageFromArgs, localizeValue, translate } from './i18n.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DEMO_BUNDLE_ID = 'dev.ble2wifi.iosdemo';
@@ -26,6 +27,7 @@ const USAGE = [
   '  --target <all|ios|android> 选择验收平台（默认 all）。未选平台的检查不计入阻断判定',
   '  --port <number>            探测的联调端口（默认 8765）',
   '  --bundle-id <id>           iOS 描述文件匹配的 Bundle ID（默认 ' + DEMO_BUNDLE_ID + '，即仓库 Swift Demo）',
+  '  --lang <en|zh-CN>          输出语言（默认 en；也可用环境变量 BLE2WIFI_LANG）',
   '  --target-app               声明验收对象是外部真实目标 App；必须同时用 --bundle-id 指定非 Demo 的宿主 Bundle ID',
   '  -h, --help                 显示本帮助',
   '',
@@ -64,6 +66,8 @@ function parseArgs(argv) {
     if (arg === '--strict') { options.strict = true; continue; }
     if (arg === '--target-app') { options.targetApp = true; continue; }
     if (arg === '--help' || arg === '-h') { options.help = true; continue; }
+    if (arg === '--lang') { index += 1; continue; }
+    if (arg.startsWith('--lang=')) continue;
     const eq = arg.indexOf('=');
     const name = eq === -1 ? arg : arg.slice(0, eq);
     const inline = eq === -1 ? undefined : arg.slice(eq + 1);
@@ -1005,18 +1009,28 @@ async function collect(options) {
 }
 
 async function main() {
-  let options;
+  const argv = process.argv.slice(2);
+  let language;
   try {
-    options = parseArgs(process.argv.slice(2));
+    language = languageFromArgs(argv) ?? getLanguage();
   } catch (error) {
     console.error(error.message);
+    process.exitCode = 2;
+    return;
+  }
+  const t = (text) => translate(text, language);
+  let options;
+  try {
+    options = parseArgs(argv);
+  } catch (error) {
+    console.error(t(error.message));
     console.error('');
-    console.error(USAGE);
+    console.error(t(USAGE));
     process.exitCode = 2;
     return;
   }
   if (options.help) {
-    console.log(USAGE);
+    console.log(t(USAGE));
     return;
   }
   let report;
@@ -1024,12 +1038,12 @@ async function main() {
     report = await collect(options);
   } catch (error) {
     // Preflight should not crash because a single probe throws; fall back to a diagnosable error output.
-    console.error('预检执行异常: ' + String(error?.stack ?? error));
+    console.error(t('预检执行异常: ') + String(error?.stack ?? error));
     process.exitCode = 1;
     return;
   }
-  if (options.json) console.log(JSON.stringify(report, null, 2));
-  else console.log(renderHuman(report));
+  if (options.json) console.log(JSON.stringify(localizeValue(report, language), null, 2));
+  else console.log(t(renderHuman(report)));
   process.exitCode = options.strict && report.summary.counts.fail > 0 ? 1 : 0;
 }
 

@@ -2,6 +2,8 @@
 
 > [English](hooks-and-packs.md) | **简体中文**
 
+> **输出语言**：`serve-profile` 默认输出英文；中文输出需使用 `--lang zh-CN` 或设置 `BLE2WIFI_LANG=zh-CN`。内置 Pack 名称保持存储的英文数据名。
+
 > **安全警告**：Pack 是受信任的本地 ESM 模块。CLI 会直接 `import` 它，Electron 会把源码写入临时 `.mjs` 后在 **主进程** 中 `import`。它会以你的用户权限执行任意 Node.js 代码，没有沙箱。只加载你自己编写或完全信任的 Pack；不要导入来源不明的 `.mjs`。
 
 ## 什么时候需要 Pack
@@ -54,6 +56,20 @@ npm run serve -- --pack examples/hooks-pack/checksum-pack.mjs
 node examples/hooks-pack/smoke.mjs
 ```
 
+以上示例在默认英文模式下的 `--check` 输出：
+
+```text
+OK custom.checksum-demo — Checksum Demo (hooks Pack) (1 service / 2 characteristics)[hooks: 2]
+Profile / Pack validation passed (1).
+```
+
+中文模式（`--lang zh-CN` 或 `BLE2WIFI_LANG=zh-CN`）下输出中文消息、Pack 名称与数据保持英文：
+
+```text
+OK custom.checksum-demo — Checksum Demo (hooks Pack)（1 个服务 / 2 个特征）[hooks: 2]
+Profile / Pack 校验通过（1 个）。
+```
+
 ## CLI
 
 ```sh
@@ -61,8 +77,9 @@ node simulator/serve-profile.mjs --pack <file.mjs> [--pack ...] [--profile <file
 ```
 
 - `--pack` 可重复；可与 `--profile` 混用；`--check` 同时校验 Profile 和 Pack（含 hooks 名/类型）。
+- `--lang en|zh-CN`（或环境变量 `BLE2WIFI_LANG`）选择 CLI 消息语言；默认英文。
 - 多设备时每个设备保留自己的 hooks；纯 JSON Profile 设备不带 hooks，互不影响。
-- 安装后 bin：`ble2wifi-serve-profile --pack ...`；`--check` 输出在 hooks>0 时追加 `[hooks: K]`。
+- 安装后 bin：`ble2wifi-serve-profile --pack ...`；`--check` 输出在 hooks>0 时追加 `[hooks: K]`（纯 JSON Profile 不追加）。
 - `--pack` 文件支持正常相对 `import`（Node 按模块文件所在目录解析）。
 
 ## Electron 设备库
@@ -94,7 +111,7 @@ const server = startSimulator({ host: '127.0.0.1', port: 0, device: { profile: p
 
 ## 与内置 Pack 的关系
 
-- `simulator/packs.mjs` 的内置 Pack（心率手环、UART Echo）仍是数据型 Profile，不走外部 Pack 列表；Electron 内置设备始终只读。
+- `simulator/packs.mjs` 的内置 Pack（`Heart Rate Band (Standard GATT)`、`UART Echo (Raw Bytes)`）仍是数据型 Profile，不走外部 Pack 列表；Electron 内置设备始终只读。
 - 外部 Pack 不修改 `simulator/packs.mjs`，不写入 `devices.json`；deviceLibrary 中 `source: 'pack'`、`builtin: true`（因此按内置只读处理）。
 - CLI 的 `--pack` 可加载任意路径 Pack（含多文件相对 import）；Electron 的“导入 Pack”只读文件文本，按单文件处理。
 

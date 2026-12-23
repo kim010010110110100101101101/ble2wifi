@@ -54,16 +54,16 @@ function prepareCanSetup(body) {
   switch (inner[4]) {
     case 1:
       if (inner.length < 8 || inner[6] > 4 || inner[2] !== 4 + inner[6] * (mode === 0xff ? 4 : 2)) return null;
-      name = 'CAN 过滤 ID 设置';
+      name = 'CAN Filter ID Settings';
       break;
     case 2:
       if (inner.length !== 8 || inner[6] < 1 || inner[6] > 12) return null;
-      name = 'CAN 波特率设置';
+      name = 'CAN Baud Rate Settings';
       break;
     case 4:
     case 5:
       if (inner.length !== 7) return null;
-      name = inner[4] === 4 ? 'CAN 监听模式设置' : 'CAN 通信线路初始化';
+      name = inner[4] === 4 ? 'CAN Listen Mode Settings' : 'CAN Communication Line Initialization';
       break;
     default: return null;
   }
@@ -82,12 +82,12 @@ export function createThinkcarSession(profile, random = randomBytes) {
       switch (command) {
         case '2103':
           if (body.length !== 2) return null;
-          name = '接头识别';
+          name = 'Connector Identification';
           response = Buffer.concat([Buffer.from('61030009424c45325749464900000d', 'hex'), Buffer.from(profile.serial + '\0')]);
           break;
         case '2105':
           if (body.length !== 2) return null;
-          name = '固件版本';
+          name = 'Firmware Version';
           response = Buffer.from('610500075630312e30300000075631312e39380000075630312e303000', 'hex');
           break;
         case '212a':
@@ -95,19 +95,19 @@ export function createThinkcarSession(profile, random = randomBytes) {
         case '2505':
         case '2407':
           if (body.length !== 2) return null;
-          name = { '212a': '接头空闲', '2111': '进入下载模式', '2505': '复位接头', '2407': '诊断模式确认' }[command];
+          name = { '212a': 'Connector Idle', '2111': 'Enter Download Mode', '2505': 'Reset Connector', '2407': 'Diagnostic Mode Confirmation' }[command];
           response = Buffer.from([body[0] + 0x40, body[1], 0]);
           if (command === '2505' || command === '2111') Object.assign(next, { nonce: null, seed: null, proof: false });
           break;
         case '2405':
           if (body.length !== 2) return null;
-          name = '接头随机数';
+          name = 'Connector Random Number';
           response = Buffer.concat([Buffer.from('64050008', 'hex'), random(8)]);
           break;
         case '2118': {
           if (body[2] !== 2 || body[3] !== 2) return null;
           requireData(body.length > 4, 'License 指令体缺少数据');
-          name = 'License 模拟通过';
+          name = 'License Simulation Passed';
           if (profile.mode === 'df51') {
             // PadIIRsa2 checks byte 9 after CBluetooth rewrites 21 17 to 21 18 02 02.
             response = Buffer.from('611800', 'hex');
@@ -115,7 +115,7 @@ export function createThinkcarSession(profile, random = randomBytes) {
           }
           const digest = createHash('sha256').update(body).digest('hex');
           if (profile.license === 'challenge' && (!state.challengeRequest || state.challengeRequest === digest)) {
-            name = 'License 04 重新申请';
+            name = 'License 04 Re-request';
             next.challengeRequest = digest;
             next.challenge = state.challenge ?? random(5);
             response = Buffer.concat([Buffer.from('61180204', 'hex'), next.challenge]);
@@ -130,21 +130,21 @@ export function createThinkcarSession(profile, random = randomBytes) {
           requireData(contextLength > 0 && body.length >= contextLength + 6, '文件校验上下文长度无效');
           const signatureLength = body.readUInt16BE(contextLength + 4);
           requireData(signatureLength > 0 && body.length === contextLength + signatureLength + 6, '文件校验签名长度无效');
-          name = '诊断文件模拟通过';
+          name = 'Diagnostic File Simulation Passed';
           response = Buffer.from('611700', 'hex');
           break;
         }
         case '2701': {
           const operation = body.subarray(2, 4).toString('hex');
           if (operation === '6020' && body.length === 4) {
-            name = '接头信息';
+            name = 'Connector Information';
             response = Buffer.concat([Buffer.from('67010001005208', 'hex'), Buffer.from(profile.serial), Buffer.from('0206000502061100', 'hex')]);
           } else if (operation === '6021' && body.length === 4) {
-            name = '下位机软件类型';
+            name = 'Lower-Level Software Type';
             response = Buffer.from('67010007', 'hex');
           } else if (operation === '6027' && body.length === 4) {
             // GetDBSCarType reads the first data byte after the 00 data marker.
-            name = '接头类型';
+            name = 'Connector Type';
             response = Buffer.from('6701000a', 'hex');
           } else if (operation === '6001') {
             // SetIoParameter can combine IO, baud rate and timing records.
@@ -154,7 +154,7 @@ export function createThinkcarSession(profile, random = randomBytes) {
               if (!length || offset + length > body.length) return null;
               offset += length;
             }
-            name = '通信线路与参数设置';
+            name = 'Communication Line and Parameter Settings';
             response = Buffer.from('6701ff00', 'hex');
           } else if (operation === '6105') {
             const setup = prepareCanSetup(body);
@@ -171,7 +171,7 @@ export function createThinkcarSession(profile, random = randomBytes) {
               next.seed = Buffer.alloc(16);
               random(8).copy(next.seed);
               next.proof = false;
-              name = '功能校验随机数';
+              name = 'Functional Check Random Number';
               response = Buffer.concat([Buffer.from('670100', 'hex'), next.seed.subarray(0, 8)]);
             } else if (body[4] === 0) {
               requireData(body[5] === 18 && body.length === 24, '功能校验需要 16 字节密文和 2 字节校验码');
@@ -189,14 +189,14 @@ export function createThinkcarSession(profile, random = randomBytes) {
               for (let index = 0; index < 4; index++) responseKey.splice(state.nonce[4 + index], 0, selected[index]);
               response = Buffer.concat([Buffer.from('670100', 'hex'), transformThinkcarBlocks(plaintext, Buffer.from(responseKey))]);
               next.proof = true;
-              name = 'Audi 功能模拟通过';
+              name = 'Audi Function Simulation Passed';
             } else if (body[4] === 2) {
               requireData(body.length >= 8, 'DLicense 指令体缺少长度字段');
               const length = body.readUInt16BE(6);
               // DBSCarSecurCertf stores the low byte of iReqLen even for long DLicense data.
               requireData(length > 0 && body.length === length + 8 && body[5] === ((length + 2) & 0xff), 'DLicense 数据长度无效');
               requireData(state.proof, '请先完成 60 28 00 功能校验');
-              name = '车型 DLicense 模拟通过';
+              name = 'Model DLicense Simulation Passed';
               response = Buffer.from('6701ff00', 'hex');
             } else return null;
           } else return null;

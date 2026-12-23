@@ -4,6 +4,8 @@
 
 > [English](refactor-plan.md) | **简体中文**
 
+> **语言说明（当前运行时）**：CLI 工具默认输出英文（`--lang zh-CN` 或 `BLE2WIFI_LANG=zh-CN` 可切换简体中文），内置设备数据名保持英文（如 `Heart Rate Band (Standard GATT)`、`UART Echo (Raw Bytes)`）。Electron 与 iOS Demo 默认英文界面，可在界面内切换简体中文。本文第一轮计数与状态均为 2026-12-19 历史记录。
+
 > **第二轮状态说明（2026-12-19）**：本文件是第一轮计划与第一轮执行记录（simulator 80 / Electron 71 / UI 28 / Swift 6，合计 185）。第二轮已补齐原生 iOS/Android SDK 可选能力映射、跨端通用 fixture 验收、stream once/set、相对算术、onRead effects、应用层长写（≤8192）与 MTU 请求/可见协商；最新计数 **simulator 91 / Electron 71 / UI 28 / Swift 7 = 197**，另有 Android API 35 模拟器通用 smoke 21 checks + 旧 Echo PASS。最新范围/实现以 [generic-completion-plan.md](generic-completion-plan.zh-CN.md)、[device-profile-v3.md](device-profile-v3.zh-CN.md)、[protocol/ACCEPTANCE.md](../protocol/ACCEPTANCE.zh-CN.md) 为准；本文件中“SDK 不发可选 op / maxWriteLength 1–512 / 长写不在范围 / 185 项”等均为第一轮历史状态。
 >
 > 制定日期：2026-12-19。状态：**第一轮已完成（历史记录）**。
@@ -26,7 +28,7 @@
 把项目从“VCI/诊断专用的 WS 模拟器 + 桌面工装管理”改造成**以通用 GATT 外设为核心、旧 VCI/ECU/Thinkcar 作为兼容 Pack 并行保留**的通用蓝牙 Mock：
 
 1. **通用 GATT 运行时**：一个 Profile 可描述任意多个 GATT 服务/特征；支持逐特征的值、读/写/无响应写、通知/指示、订阅/退订、主动定时推送、行为规则、状态与手动注入。
-2. **通用设备库**：内置“心率手环（标准 GATT）”和“UART Echo”两个无代码模板；用户可复制为自定义设备、编辑受校验的 DeviceProfile JSON、保存/删除/导入导出式的复制编辑，并在运行台以“通用设备模拟”模式启动。
+2. **通用设备库**：内置“Heart Rate Band (Standard GATT)”和“UART Echo (Raw Bytes)”两个无代码模板；用户可复制为自定义设备、编辑受校验的 DeviceProfile JSON、保存/删除/导入导出式的复制编辑，并在运行台以“通用设备模拟”模式启动。
 3. **干净的内核边界**：新核心（Profile/Value/Behavior/Runtime/Server）不出现 Thinkcar/ECU/ELM327/VCI 业务代码；旧 VCI/ECU/Thinkcar/Echo 迁为 **Legacy Pack**，由统一 driver 接口接入 WS 服务端。旧项目模式、旧 JSON/TXT、旧 UI 的全部既有行为保持不变。
 4. **可选 GATT 能力**：Profile 提供带默认值的可选配置与开关（MTU/写入上限、indication 确认、descriptor、广播扩展数据、配对门禁）；默认关闭时与当前 WS v1 + 现有 SDK 完全兼容。新增能力以**可选 WS 操作**提供并由服务端完整测试；本轮不修改 iOS/Android 原生 SDK（需要扩展客户端支持的能力会明确标注）。
 5. **可验证交付**：原有 48+57+25 项测试全部继续通过，新增通用运行时、设备库、设备模拟与可选能力的单元/集成/UI 测试；文档与验收记录同步更新。
@@ -192,7 +194,7 @@ driver.setState(nextState)       // 手动更新设备状态（合并/替换按�
 - [x] `simulator/scheduler.mjs`：延迟/周期/取消、关闭清理；可注入时钟便于测试。
 - [x] `simulator/behavior.mjs`：streams/rules 编译、匹配（Hex 通配/Text/JSON/any）、状态、effects 计算；首条命中、状态迁移、无部分提交。
 - [x] `simulator/device.mjs`：`compileDevice`、`createDeviceRuntime`（或等价命名）实现第 3.1/3.2 契约：多服务、属性/权限、动态读、写入、订阅、通知分片队列、周期流、规则、手动状态更新、link 清理、原子性；可选能力（mtu/写上限、indication/ack、descriptor、pairing、广播扩展）；hooks。
-- [x] `simulator/packs.mjs` + `packs/demo-heart-rate-band.mjs` + `packs/demo-uart-echo.mjs`：声明式心率手环、UART Echo；稳定 ID 与身份。
+- [x] `simulator/packs.mjs` + `packs/demo-heart-rate-band.mjs` + `packs/demo-uart-echo.mjs`：声明式 Heart Rate Band (Standard GATT)、UART Echo (Raw Bytes)；稳定 ID 与身份。
 - [x] 单测：`device.test.mjs` / `device-stream.test.mjs`（多服务、属性、读/写/无响应写、逐特征订阅、分片、流、退订/断链清理、规则状态、原子失败、定时、可选能力、hooks、验证错误）。
 - 验收：上述单测通过；无 Legacy 依赖；`simulator/architecture.test.mjs` 通过。
 

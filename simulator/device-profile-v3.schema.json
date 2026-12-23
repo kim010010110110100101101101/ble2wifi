@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://ble2wifi.local/schemas/device-profile-v3.schema.json",
   "title": "BLE2WiFi generic DeviceProfile v3",
-  "description": "通用蓝牙设备 Profile v3 的 JSON Schema（含 Round 3 P1 声明式 DSL）。结构与主要约束以此为准；GATT 引用存在性、跨字段一致性、payload 上下文等由 simulator/profile.mjs 编译期校验。",
+  "description": "JSON Schema for the generic Bluetooth DeviceProfile v3 (including the Round 3 P1 declarative DSL). Structure and primary constraints are defined here; GATT reference existence, cross-field consistency, payload context and similar checks are enforced at compile time by simulator/profile.mjs.",
   "type": "object",
   "required": [
     "schemaVersion",
@@ -48,7 +48,7 @@
     },
     "linkState": {
       "$ref": "#/$defs/jsonObject",
-      "description": "P1 每连接状态初值（每个 link 独立 clone；与 device state 隔离）"
+      "description": "P1 per-connection state initial values (each link is cloned independently; isolated from device state)"
     },
     "behavior": {
       "$ref": "#/$defs/behavior"
@@ -59,16 +59,16 @@
       "type": "integer",
       "minimum": -9007199254740991,
       "maximum": 9007199254740991,
-      "description": "JS 安全整数（Number.isSafeInteger）"
+      "description": "JS safe integer (Number.isSafeInteger)"
     },
     "offset": {
       "type": "integer",
       "minimum": 0,
       "maximum": 1048576,
-      "description": "字节偏移，0–1048576"
+      "description": "Byte offset, 0–1048576"
     },
     "jsonValue": {
-      "description": "任意 JSON 值（递归）",
+      "description": "Any JSON value (recursive)",
       "anyOf": [
         {
           "type": [
@@ -94,26 +94,26 @@
     },
     "jsonObject": {
       "type": "object",
-      "description": "任意 JSON 对象（值类型任意）"
+      "description": "Any JSON object (values of any type)"
     },
     "uuid": {
       "type": "string",
-      "description": "16/32/128 位 UUID 表示：4 位 Hex、8 位 Hex 或标准 36 字符 UUID（可带首尾空白）",
+      "description": "16/32/128-bit UUID representation: 4-digit hex, 8-digit hex or a standard 36-character UUID (leading/trailing whitespace allowed)",
       "pattern": "^\\s*(?:[0-9a-fA-F]{4}|[0-9a-fA-F]{8}|[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12})\\s*$"
     },
     "hexString": {
       "type": "string",
-      "description": "非空 Hex 字节串；允许字节间空白，编译后规范化为大写无空白 Hex",
+      "description": "Non-empty hex byte string; whitespace between bytes is allowed and is normalized to uppercase hex without whitespace after compilation",
       "pattern": "^\\s*(?:[0-9a-fA-F]{2}\\s*)+$"
     },
     "valueSource": {
       "type": "string",
-      "description": "ValueSpec/ScalarSpec 数据源：payload、state.<a.b> 或 link.<a.b>（P1 linkState）；路径段不可为空或 __proto__/constructor/prototype",
+      "description": "ValueSpec/ScalarSpec data source: payload, state.<a.b> or link.<a.b> (P1 linkState); path segments cannot be empty or __proto__/constructor/prototype",
       "pattern": "^(?:payload|(?:state|link)\\.(?!(?:__proto__|constructor|prototype)(?:\\.|$))[^.]+(?:\\.(?!(?:__proto__|constructor|prototype)(?:\\.|$))[^.]+)*)$"
     },
     "u8Item": {
       "type": "object",
-      "description": "数值提取 u8（payload 源必须带 offset）",
+      "description": "Numeric extraction u8 (payload sources must include offset)",
       "required": [
         "u8"
       ],
@@ -151,7 +151,7 @@
     },
     "u16leItem": {
       "type": "object",
-      "description": "数值提取 u16le（payload 源必须带 offset）",
+      "description": "Numeric extraction u16le (payload sources must include offset)",
       "required": [
         "u16le"
       ],
@@ -189,7 +189,7 @@
     },
     "u16beItem": {
       "type": "object",
-      "description": "数值提取 u16be（payload 源必须带 offset）",
+      "description": "Numeric extraction u16be (payload sources must include offset)",
       "required": [
         "u16be"
       ],
@@ -227,7 +227,7 @@
     },
     "u32leItem": {
       "type": "object",
-      "description": "数值提取 u32le（payload 源必须带 offset）",
+      "description": "Numeric extraction u32le (payload sources must include offset)",
       "required": [
         "u32le"
       ],
@@ -265,7 +265,7 @@
     },
     "u32beItem": {
       "type": "object",
-      "description": "数值提取 u32be（payload 源必须带 offset）",
+      "description": "Numeric extraction u32be (payload sources must include offset)",
       "required": [
         "u32be"
       ],
@@ -303,7 +303,7 @@
     },
     "i8Item": {
       "type": "object",
-      "description": "数值提取 i8（payload 源必须带 offset）",
+      "description": "Numeric extraction i8 (payload sources must include offset)",
       "required": [
         "i8"
       ],
@@ -341,7 +341,7 @@
     },
     "i16leItem": {
       "type": "object",
-      "description": "数值提取 i16le（payload 源必须带 offset）",
+      "description": "Numeric extraction i16le (payload sources must include offset)",
       "required": [
         "i16le"
       ],
@@ -379,7 +379,7 @@
     },
     "i16beItem": {
       "type": "object",
-      "description": "数值提取 i16be（payload 源必须带 offset）",
+      "description": "Numeric extraction i16be (payload sources must include offset)",
       "required": [
         "i16be"
       ],
@@ -417,7 +417,7 @@
     },
     "i32leItem": {
       "type": "object",
-      "description": "数值提取 i32le（payload 源必须带 offset）",
+      "description": "Numeric extraction i32le (payload sources must include offset)",
       "required": [
         "i32le"
       ],
@@ -455,7 +455,7 @@
     },
     "i32beItem": {
       "type": "object",
-      "description": "数值提取 i32be（payload 源必须带 offset）",
+      "description": "Numeric extraction i32be (payload sources must include offset)",
       "required": [
         "i32be"
       ],
@@ -493,7 +493,7 @@
     },
     "f32leItem": {
       "type": "object",
-      "description": "数值提取 f32le（payload 源必须带 offset）",
+      "description": "Numeric extraction f32le (payload sources must include offset)",
       "required": [
         "f32le"
       ],
@@ -531,7 +531,7 @@
     },
     "f32beItem": {
       "type": "object",
-      "description": "数值提取 f32be（payload 源必须带 offset）",
+      "description": "Numeric extraction f32be (payload sources must include offset)",
       "required": [
         "f32be"
       ],
@@ -569,7 +569,7 @@
     },
     "f64leItem": {
       "type": "object",
-      "description": "数值提取 f64le（payload 源必须带 offset）",
+      "description": "Numeric extraction f64le (payload sources must include offset)",
       "required": [
         "f64le"
       ],
@@ -607,7 +607,7 @@
     },
     "f64beItem": {
       "type": "object",
-      "description": "数值提取 f64be（payload 源必须带 offset）",
+      "description": "Numeric extraction f64be (payload sources must include offset)",
       "required": [
         "f64be"
       ],
@@ -645,7 +645,7 @@
     },
     "asciiItem": {
       "type": "object",
-      "description": "ASCII 提取: { ascii: src, offset?, length? }（payload 源必须有 offset）",
+      "description": "ASCII extraction: { ascii: src, offset?, length? } (payload sources must include offset)",
       "required": [
         "ascii"
       ],
@@ -681,7 +681,7 @@
     },
     "nestedBytes": {
       "type": "object",
-      "description": "字节构造中嵌套 { bytes: [...] }",
+      "description": "Nested { bytes: [...] } inside byte construction",
       "required": [
         "bytes"
       ],
@@ -693,7 +693,7 @@
       }
     },
     "byteItem": {
-      "description": "字节项：0–255 整数、{ bytes }、数值提取（含 P1 有符号/浮点）或 ascii 提取",
+      "description": "Byte item: integer 0–255, { bytes }, numeric extraction (including P1 signed/float) or ascii extraction",
       "anyOf": [
         {
           "type": "integer",
@@ -758,12 +758,12 @@
       }
     },
     "valueSpec": {
-      "description": "ValueSpec：Hex 字符串、{ text }、{ payload: true }（仅 write 上下文）或 { bytes: [...] }",
+      "description": "ValueSpec: hex string, { text }, { payload: true } (write context only) or { bytes: [...] }",
       "anyOf": [
         {
           "type": "string",
           "pattern": "^[0-9a-fA-F\\s]*$",
-          "description": "Hex 字节串（允许空白与空串；编译期检查偶数位）"
+          "description": "Hex byte string (whitespace and empty string allowed; even length is checked at compile time)"
         },
         {
           "type": "object",
@@ -805,7 +805,7 @@
     },
     "relativeMath": {
       "type": "object",
-      "description": "相对算术参数 { add, mod?, min?, max? }；mod 与 min/max 互斥；min ≤ max 由编译器校验",
+      "description": "Relative arithmetic parameters { add, mod?, min?, max? }; mod is mutually exclusive with min/max; min ≤ max is checked by the compiler",
       "required": [
         "add"
       ],
@@ -846,7 +846,7 @@
     },
     "relativeScalarSpec": {
       "type": "object",
-      "description": "P1 显式相对算术：{ $relative: { add, mod?, min?, max? } }",
+      "description": "P1 explicit relative arithmetic: { $relative: { add, mod?, min?, max? } }",
       "required": [
         "$relative"
       ],
@@ -859,12 +859,12 @@
     },
     "legacyRelativeScalarSpec": {
       "type": "object",
-      "description": "旧式相对算术（兼容）：{ add, mod?, min?, max? }",
+      "description": "Legacy relative arithmetic (compatibility): { add, mod?, min?, max? }",
       "$ref": "#/$defs/relativeMath"
     },
     "condition": {
       "type": "object",
-      "description": "P1 条件：{ state|link: 路径, equals|notEquals|gt|gte|lt|lte: 值 }，恰好一个比较操作",
+      "description": "P1 condition: { state|link: path, equals|notEquals|gt|gte|lt|lte: value }, exactly one comparison operator",
       "additionalProperties": false,
       "properties": {
         "state": {
@@ -943,7 +943,7 @@
     },
     "ifScalarSpec": {
       "type": "object",
-      "description": "P1 条件分支：{ if: { state|link, 比较 }, then: ScalarSpec, else: ScalarSpec }（then/else 必填）",
+      "description": "P1 conditional branch: { if: { state|link, comparison }, then: ScalarSpec, else: ScalarSpec } (then/else are required)",
       "required": [
         "if",
         "then",
@@ -964,7 +964,7 @@
     },
     "nowScalarSpec": {
       "type": "object",
-      "description": "P1 时间：{ now: true, offset?: int, mod?: positive int }（先加 offset 再 mod）",
+      "description": "P1 time: { now: true, offset?: int, mod?: positive int } (add offset first, then mod)",
       "required": [
         "now"
       ],
@@ -985,7 +985,7 @@
     },
     "randomScalarSpec": {
       "type": "object",
-      "description": "P1 随机整数：{ random: { min, max } }（闭区间，安全整数；min ≤ max 由编译器校验）",
+      "description": "P1 random integer: { random: { min, max } } (inclusive range, safe integers; min ≤ max is checked by the compiler)",
       "required": [
         "random"
       ],
@@ -1011,7 +1011,7 @@
     },
     "stateScalarSpec": {
       "type": "object",
-      "description": "复制 state 路径当前值：{ state: \"a.b\" }",
+      "description": "Copy the current value at a state path: { state: \"a.b\" }",
       "required": [
         "state"
       ],
@@ -1026,7 +1026,7 @@
     },
     "linkScalarSpec": {
       "type": "object",
-      "description": "P1 复制 linkState 路径当前值：{ link: \"a.b\" }",
+      "description": "P1 copy the current value at a linkState path: { link: \"a.b\" }",
       "required": [
         "link"
       ],
@@ -1041,7 +1041,7 @@
     },
     "bitScalarSpec": {
       "type": "object",
-      "description": "P1 位域提取：{ bits: state|link 路径或 payload, offset?, bitOffset?: 0..7, width: 1..32 }（payload 必须有 offset）",
+      "description": "P1 bitfield extraction: { bits: state|link path or payload, offset?, bitOffset?: 0..7, width: 1..32 } (payload requires offset)",
       "required": [
         "bits",
         "width"
@@ -1090,7 +1090,7 @@
     },
     "literalObjectScalar": {
       "type": "object",
-      "description": "普通 JSON 对象字面量（不含 $relative/add/数值提取/ascii/state/link/bits/if/now/random 等表达式键）",
+      "description": "Plain JSON object literal (without expression keys such as $relative/add/numeric extraction/ascii/state/link/bits/if/now/random)",
       "not": {
         "anyOf": [
           {
@@ -1212,7 +1212,7 @@
       }
     },
     "scalarSpec": {
-      "description": "ScalarSpec：JSON 字面量、数值/ascii 提取、state/link 复制、bits、if/then/else、now、random、$relative（及旧 add）",
+      "description": "ScalarSpec: JSON literal, numeric/ascii extraction, state/link copy, bits, if/then/else, now, random, $relative (and legacy add)",
       "anyOf": [
         {
           "type": [
@@ -1304,7 +1304,7 @@
     },
     "scalarSet": {
       "type": "object",
-      "description": "set 映射：key → ScalarSpec；key 可为嵌套点路径（如 state.a.b），link. 前缀写入 linkState",
+      "description": "set mapping: key → ScalarSpec; the key may be a nested dotted path (e.g. state.a.b); a link. prefix writes to linkState",
       "propertyNames": {
         "type": "string",
         "minLength": 1,
@@ -1316,12 +1316,12 @@
     },
     "charRefString": {
       "type": "string",
-      "description": "特征简写 \"serviceUuid/characteristicUuid\"（4/8/32/128 位 UUID）",
+      "description": "Characteristic shorthand \"serviceUuid/characteristicUuid\" (4/8/32/128-bit UUID)",
       "pattern": "^\\s*(?:[0-9a-fA-F]{4}|[0-9a-fA-F]{8}|[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12})\\s*/\\s*(?:[0-9a-fA-F]{4}|[0-9a-fA-F]{8}|[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12})\\s*$"
     },
     "serviceCharacteristicPair": {
       "type": "object",
-      "description": "serviceUuid + characteristicUuid 形式引用",
+      "description": "Reference in serviceUuid + characteristicUuid form",
       "required": [
         "serviceUuid",
         "characteristicUuid"
@@ -1337,7 +1337,7 @@
       }
     },
     "characteristicRef": {
-      "description": "特征引用：字符串 \"service/char\" 或 { serviceUuid, characteristicUuid }",
+      "description": "Characteristic reference: string \"service/char\" or { serviceUuid, characteristicUuid }",
       "anyOf": [
         {
           "$ref": "#/$defs/charRefString"
@@ -1348,7 +1348,7 @@
       ]
     },
     "matchSpec": {
-      "description": "rules[].match：{type:\"any\"}（默认）、hex（支持 ?? 通配与末尾 **）、text（UTF-8 完整匹配）或 json（非空对象，顶层字段深比较）",
+      "description": "rules[].match: {type:\"any\"} (default), hex (supports ?? wildcards and trailing **), text (full UTF-8 match) or json (non-empty object, deep comparison of top-level fields)",
       "anyOf": [
         {
           "type": "null"
@@ -1420,7 +1420,7 @@
     },
     "notification": {
       "type": "object",
-      "description": "rules[].notify 项：{ characteristic, value: ValueSpec, delayMs? }",
+      "description": "rules[].notify item: { characteristic, value: ValueSpec, delayMs? }",
       "required": [
         "value"
       ],
@@ -1460,7 +1460,7 @@
     },
     "stream": {
       "type": "object",
-      "description": "behavior.streams[]：周期流（P1 支持 once、set 里的 $relative/bits/if/now/random 与 linkState 目标）",
+      "description": "behavior.streams[]: periodic stream (P1 supports once, $relative/bits/if/now/random in set, and linkState targets)",
       "required": [
         "id",
         "everyMs",
@@ -1525,7 +1525,7 @@
     },
     "ruleFail": {
       "type": "object",
-      "description": "写规则错误注入：{ status: 1..255, message? }；仅 write 规则且与其他效果互斥（由编译器校验）",
+      "description": "Write-rule fault injection: { status: 1..255, message? }; write rules only and mutually exclusive with other effects (checked by the compiler)",
       "required": [
         "status"
       ],
@@ -1562,7 +1562,7 @@
     },
     "rule": {
       "type": "object",
-      "description": "behavior.rules[]：on=write|read|subscribe|connect|disconnect；write 可含 match/fail；connect/disconnect 不要求 characteristic（由编译器校验）",
+      "description": "behavior.rules[]: on=write|read|subscribe|connect|disconnect; write rules may include match/fail; connect/disconnect do not require characteristic (checked by the compiler)",
       "additionalProperties": false,
       "properties": {
         "name": {
@@ -1601,7 +1601,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 64,
-          "description": "whenState 的旧别名"
+          "description": "Legacy alias for whenState"
         },
         "nextState": {
           "type": "string",
@@ -1703,7 +1703,7 @@
     },
     "faults": {
       "type": "object",
-      "description": "特征级 GATT 故障注入：read/write/subscribe/descriptorRead/descriptorWrite，每项为 1..255 状态码或 { status, times?, message? }",
+      "description": "Characteristic-level GATT fault injection: read/write/subscribe/descriptorRead/descriptorWrite, each value a 1..255 status code or { status, times?, message? }",
       "additionalProperties": false,
       "properties": {
         "read": {
@@ -1725,7 +1725,7 @@
     },
     "descriptor": {
       "type": "object",
-      "description": "自定义 descriptor：{ uuid, value?, read?(P1), readable?, writable? }；不可声明 CCCD 0x2902（编译器校验）",
+      "description": "Custom descriptor: { uuid, value?, read?(P1), readable?, writable? }; CCCD 0x2902 cannot be declared (checked by the compiler)",
       "required": [
         "uuid"
       ],
@@ -1772,7 +1772,7 @@
               "indicate"
             ]
           },
-          "description": "至少一个属性；编译后按 read/writeWithoutResponse/write/notify/indicate 顺序规范化"
+          "description": "At least one property; normalized after compilation in the order read/writeWithoutResponse/write/notify/indicate"
         },
         "value": {
           "$ref": "#/$defs/valueSpec"
@@ -1863,7 +1863,7 @@
             "string",
             "null"
           ],
-          "description": "P1 可选确定性随机种子（random ScalarSpec 使用；number|string|null）"
+          "description": "P1 optional deterministic random seed (used by random ScalarSpec; number|string|null)"
         }
       }
     },
@@ -1952,7 +1952,7 @@
     },
     "stateObject": {
       "type": "object",
-      "description": "设备级状态对象（跨 link 共享）。顶层 key 不能以 link. 开头（保留给 linkState）",
+      "description": "Device-level state object (shared across links). Top-level keys cannot start with link. (reserved for linkState)",
       "propertyNames": {
         "not": {
           "pattern": "^link\\."

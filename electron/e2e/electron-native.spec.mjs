@@ -90,7 +90,7 @@ test('native window loads the sandboxed preload bridge and isolated state', asyn
   }));
   expect(surface.bridge).toBe('object');
   expect(surface.types.every((type) => type === 'function')).toBe(true);
-  for (const key of ['snapshot', 'deviceLibrary', 'validateDevice', 'importPackSource', 'captureToProfile', 'start', 'stop', 'notify', 'disconnect',
+  for (const key of ['snapshot', 'setLanguage', 'deviceLibrary', 'validateDevice', 'importPackSource', 'captureToProfile', 'start', 'stop', 'notify', 'disconnect',
     'saveDevice', 'deleteDevice', 'setDeviceState', 'subscribe', 'saveMockFile']) {
     expect(surface.keys).toContain(key);
   }
@@ -252,4 +252,29 @@ test('native language switch persists across an Electron restart', async () => {
   await expect(page.locator('#status')).toHaveText('未监听');
   await expect(page.locator('#language-chinese')).toHaveAttribute('aria-pressed', 'true');
   expect(await page.evaluate((key) => localStorage.getItem(key), LANGUAGE_STORAGE_KEY)).toBe('zh-CN');
+});
+
+test('native language switch changes subsequent backend error messages through preload setLanguage', async () => {
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
+  const chinese = await page.evaluate(async () => await window.bleBridge.deleteDevice('custom.missing'));
+  expect(chinese.error).toBe('设备不存在或已被删除');
+
+  // Direct bridge call: the new IPC answers with the resolved language and updates the main process.
+  const switched = await page.evaluate(async () => await window.bleBridge.setLanguage('en'));
+  expect(switched.error).toBeUndefined();
+  expect(switched.value).toBe('en');
+  const english = await page.evaluate(async () => await window.bleBridge.deleteDevice('custom.missing'));
+  expect(english.error).toBe('The device does not exist or has already been deleted');
+
+  // Clicking the masthead switch must also update the backend for later operations.
+  await page.locator('#language-english').click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(page.locator('#status')).toHaveText('Not listening');
+  const stateError = await page.evaluate(async () => await window.bleBridge.setDeviceState({ battery: 91 }));
+  expect(stateError.error).toBe('Device state can only be updated while generic device simulation is running');
+
+  await page.locator('#language-chinese').click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
+  await expect.poll(async () => (await page.evaluate(async () => await window.bleBridge.setDeviceState({ battery: 91 }))).error)
+    .toBe('仅通用设备模拟运行时可更新设备状态');
 });

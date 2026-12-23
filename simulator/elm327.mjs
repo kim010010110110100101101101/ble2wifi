@@ -90,5 +90,5 @@ export function elm327Reply(body, state, query, voltage) {
   if (command && lines[0] !== '?') state.lastCommand = command;
   const newline = state.linefeeds ? '\r\n' : '\r';
   const output = [...(echo && /^[\x20-\x7e\t]+$/.test(echo) && !echo.includes('>') ? [echo] : []), ...lines, '', ''].join(newline);
-  return { name: 'ELM327 ' + (command.slice(0, 16) || '空命令'), values: [Buffer.from(output, 'ascii')] };
+  return { name: 'ELM327 ' + (command.slice(0, 16) || 'empty command'), values: [Buffer.from(output, 'ascii')] };
 }

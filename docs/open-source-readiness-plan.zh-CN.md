@@ -2,6 +2,8 @@
 
 > [English](open-source-readiness-plan.md) | **简体中文**
 
+> **语言说明（当前运行时）**：CLI/工具（`serve-profile`、`capture-cli`、`sdk-selfcheck`、`real-device-preflight` 等）默认输出英文；`--lang zh-CN` 或 `BLE2WIFI_LANG=zh-CN` 可切换简体中文（内置数据名保持英文）。Electron 与 iOS Demo 默认英文界面，可在界面内切换简体中文。下文计数与状态均为 2026-12-23 历史记录。
+
 依据上一轮 review 的结论，按以下顺序逐项实现：
 
 1. **hooks/Pack 加载入口（Electron + CLI）**
@@ -68,7 +70,7 @@
 ## 独立审查修复（round4-reviewer）
 
 - P1：修正 `docs/capture-format.md` 两处“未提供 Electron UI 导入抓包”旧表述；Pack 导入前加 `window.confirm`（提示主进程执行任意 Node 代码）；补仓库根 `BLE2WiFi.podspec` 符号链接并在临时 git tag 仓库实测 `pod install` 成功（`scripts/release-check.mjs` 增加 root podspec 断言）。
-- P2：`serve-profile --check` 现在校验重复 deviceId/address（+1 测试，simulator 191）；复制 Pack 时提示“仅复制 profile、不含 hooks”；文档明确 hooks 必须同步；新增 `simulator/README.md`（npm 包内）；`--check` 摘要改为 `Profile / Pack 校验通过`。
+- P2：`serve-profile --check` 现在校验重复 deviceId/address（+1 测试，simulator 191）；复制 Pack 时提示“仅复制 profile、不含 hooks”；文档明确 hooks 必须同步；新增 `simulator/README.md`（npm 包内）；`--check` 摘要改为 `Profile / Pack 校验通过`（当时为中文输出；现默认英文为 `Profile / Pack validation passed (N)`，中文模式 `--lang zh-CN` / `BLE2WIFI_LANG=zh-CN` 仍输出 `Profile / Pack 校验通过（N 个）。`）。
 - 未处理/保留：`pelican-bicycle.html` 为无关未跟踪文件，未提交；真实目标 App/Android 真机仍 BLOCKED；无 remote/凭据，未实际发布。
 
 ## 按开源 review 的 Round 5 修复（2026-12-23 后续）

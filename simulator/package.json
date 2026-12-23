@@ -36,6 +36,7 @@
     "*.mjs",
     "!*.test.mjs",
     "!eslint.config.mjs",
+    "!test-locale.mjs",
     "!verify-ios.mjs",
     "packs/",
     "fixtures/",
@@ -47,7 +48,7 @@
   "scripts": {
     "start": "node server.mjs",
     "lint": "eslint . --max-warnings 0",
-    "test": "node --test",
+    "test": "node --import ./test-locale.mjs --test",
     "test:ios": "node verify-ios.mjs",
     "test:ios:simulator": "node verify-ios.mjs --simulator",
     "serve:profile": "node serve-profile.mjs"

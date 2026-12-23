@@ -194,3 +194,20 @@ test('language switch re-renders dynamic Mock and Device content without reload'
   await expect(page.locator('.workspace')).toHaveText('Devices');
   expect(await page.evaluate(() => window.__dynamicSwitchMarker)).toBe('kept');
 });
+
+test('masthead switch syncs backend error messages through the browser bridge harness', async ({ page }) => {
+  await page.goto('/ui/index.html');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect.poll(async () => (await page.evaluate(async () => (await window.bleBridge.deleteDevice('custom.missing')).error)))
+    .toBe('The device does not exist or has already been deleted');
+
+  await page.locator('#language-chinese').click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
+  await expect.poll(async () => (await page.evaluate(async () => (await window.bleBridge.deleteDevice('custom.missing')).error)))
+    .toBe('设备不存在或已被删除');
+
+  await page.locator('#language-english').click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect.poll(async () => (await page.evaluate(async () => (await window.bleBridge.setDeviceState({ battery: 91 })).error)))
+    .toBe('Device state can only be updated while generic device simulation is running');
+});

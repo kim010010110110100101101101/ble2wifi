@@ -4,7 +4,7 @@
 
 > Applies to: this round of generic Bluetooth Mock refactoring (2026-12-19). Schema version: `schemaVersion: 3`.
 >
-> Generic devices are used through the "Device Library / Universal device simulation"; legacy VCI / Thinkcar / ECU / ELM327 projects still use v2 project configuration and the "Project command-body simulation" mode, supported natively by Legacy Packs, and are outside the Profile format described in this document.
+> Generic devices are used through the "Device library / Generic device simulation"; legacy VCI / Thinkcar / ECU / ELM327 projects still use v2 project configuration and the "Project protocol simulation" mode, supported natively by Legacy Packs, and are outside the Profile format described in this document.
 >
 > **New users are advised to start with** [Integrating Your Own BLE Protocol with JSON DeviceProfile](custom-protocol-guide.md) (the Path A 5-minute tutorial) and the runnable example [examples/custom-device](../examples/custom-device/README.md); headless run: `npm run serve -- --profile examples/custom-device/device-profile.json`.
 
@@ -14,8 +14,8 @@
 {
   "schemaVersion": 3,
   "id": "demo.heart-rate-band",
-  "name": "心率手环（标准 GATT）",
-  "description": "180D 心率 / 180F 电量 / 180A 设备信息；订阅后周期通知，写入控制点修改心率。",
+  "name": "Heart Rate Band (Standard GATT)",
+  "description": "180D Heart Rate / 180F Battery / 180A Device Information; periodic notifications after subscribing; write to the control point to change the heart rate.",
   "category": "wearable",
   "peripheral": {
     "deviceId": "2f7a4c2e-8f13-4b3e-9a57-0b6e5c7d8e01",
@@ -75,7 +75,7 @@
     ],
     "rules": [
       {
-        "name": "设置心率",
+        "name": "Set heart rate",
         "characteristic": "180D/2A39",
         "match": { "type": "hex", "value": "01 ?? **" },
         "set": { "heartRate": { "u8": "payload", "offset": 1 } },
@@ -93,6 +93,8 @@
 
 Notes: the `2A37` notification value = standard heart rate measurement Flags (`0x00`, 8-bit BPM) + BPM; `2A19` computes battery level in real time when read; writing `01 <bpm> ...` to `2A39` updates device state and immediately notifies the new heart rate. `everyMs` uses 1000 for demonstration; automated tests can use custom Profiles with 10–40ms.
 
+The example's `name`, `description`, and rule names match the built-in Heart Rate Band pack and are stored English data; neither the UI dictionary nor Chinese CLI mode translates data names.
+
 ## 2. Field Definitions
 
 ### 2.1 Top Level
@@ -101,7 +103,7 @@ Notes: the `2A37` notification value = standard heart rate measurement Flags (`0
 | --- | --- | --- |
 | `schemaVersion` | yes | Must be `3` |
 | `id` | yes | Stable identifier, 1–64 chars, `[a-z0-9][a-z0-9._-]*`; built-in IDs cannot be overridden by custom ones |
-| `name` | yes | Display name in Device Library, 1–64 chars |
+| `name` | yes | Display name in Device library, 1–64 chars |
 | `description` | no | Description, ≤256 chars |
 | `category` | no | Category tag, ≤32 chars (e.g. `wearable`, `sensor`, `uart`, `custom`) |
 | `peripheral` | yes | Peripheral identity, advertising, and notification chunking configuration, see 2.2 |
@@ -115,7 +117,7 @@ Notes: the `2A37` notification value = standard heart rate measurement Flags (`0
 | Field | Default | Description |
 | --- | --- | --- |
 | `deviceId` | Stable UUID derived from `id` | iOS SDK's `CBPeripheral.identifier`; custom devices are advised to set it explicitly |
-| `address` | None (required) | MAC address (`02:00:00:00:00:42`); input may contain mixed case/whitespace and is normalized to uppercase after compilation; used by the Android SDK. The Device Library must keep the identity stable within a run |
+| `address` | None (required) | MAC address (`02:00:00:00:00:42`); input may contain mixed case/whitespace and is normalized to uppercase after compilation; used by the Android SDK. The Device library must keep the identity stable within a run |
 | `name` | Same as Profile.name | Advertising name (1–64 chars) |
 | `rssi` | `-46` | Scan result RSSI, integer -127..20 |
 | `chunkSize` | `20` | Maximum bytes per `notification` WebSocket message (1–512) |
@@ -223,7 +225,7 @@ Evaluation order of rule `set`: first evaluate all values in JSON key order (rea
 
 ```json
 {
-  "name": "设置心率",
+  "name": "Set heart rate",
   "whenState": "ready",
   "nextState": "ready",
   "on": "write",
@@ -255,7 +257,7 @@ Evaluation order of rule `set`: first evaluate all values in JSON key order (rea
 
 ### 3.5 JS hooks (Trusted Pack Extension Point)
 
-Pack modules can provide hooks at compile time or runtime creation; in addition to code registration, local trusted Packs can now be loaded via CLI `--pack` or Electron Device Library "Import Pack" (see [hooks / Pack loading entry points](hooks-and-packs.md)). The Device Library does not provide online code editing/script upload; Packs execute arbitrary Node code in the main process/CLI, so only import trusted files:
+Pack modules can provide hooks at compile time or runtime creation; in addition to code registration, local trusted Packs can now be loaded via CLI `--pack` or Electron Device library "Import Pack" (see [hooks / Pack loading entry points](hooks-and-packs.md)). The Device library does not provide online code editing/script upload; Packs execute arbitrary Node code in the main process/CLI, so only import trusted files:
 
 ```js
 createDeviceRuntime(compiled, {
@@ -263,13 +265,13 @@ createDeviceRuntime(compiled, {
     onConnect({ connectionId, state }) {},
     onSubscribe({ connectionId, characteristic, enabled, state }) {},
     onWrite({ connectionId, characteristic, characteristicKey, bytes, state }) {
-      // characteristic 为显示简写（标准 16-bit 如 '180D/2A37'，自定义 128-bit 为完整 uuid/uuid）；
-      // characteristicKey 始终是规范化 128 位 key。可返回 effects；value 可为 Buffer/Uint8Array/字符串。
+      // characteristic is the display shorthand (standard 16-bit such as '180D/2A37', custom 128-bit as full uuid/uuid);
+      // characteristicKey is always the canonical 128-bit key. May return effects; value may be a Buffer/Uint8Array/string.
       return { set: { heartRate: bytes[1] }, notify: [{ characteristic: '180D/2A37', value: Buffer.from([0, bytes[1]]) }] };
     },
     onRead({ connectionId, characteristic, state }) {
-      // 可返回字节值（Buffer/Uint8Array/数组/字符串），或 { value?, set?, notify?, startStreams?, stopStreams?, disconnect? }；
-      // value 缺省时回退声明式 read/当前值；effects 与 onWrite 使用同一原子应用路径，可读触发通知。
+      // May return bytes (Buffer/Uint8Array/array/string), or { value?, set?, notify?, startStreams?, stopStreams?, disconnect? };
+      // when value is omitted, falls back to the declarative read/current value; effects use the same atomic application path as onWrite and may trigger notifications.
       return {
         value: Buffer.from([7]),
         notify: [{ characteristic: '180D/2A37', value: Buffer.from([0, 7]) }],
@@ -286,7 +288,7 @@ hooks run before declarative rules; after hooks return effects, matched declarat
 - `onConnect`/`onSubscribe` effects and connect streams execute in the next event loop after the `connect` / `subscribe` result is emitted (never before the result); `onDisconnect` is called during link cleanup.
 - Hook `notify` supports `Buffer/Uint8Array/string/integer array`; targets support `characteristic: "service/char"` or `serviceUuid + characteristicUuid`; `delayMs` 0–60000.
 - When `onRead` returns an object: `value` is optional; other fields are handled as effects. When effects validation/application fails, no partial state/notification is produced, `behavior.error` is recorded, and the read value falls back to the declarative `read`/current value (same as when a hook throws). If the value returned successfully by `onRead` exists, it is updated and used as this read's result. If `value` is not given and `set` is present, the declarative read value for this read is computed from the current state before the effects commit; `set` then takes effect and is visible to the next read.
-- Trusted Packs are registered via `compileDevice({ profile, hooks })` / `startSimulator({ device: { profile, hooks } })`, `simulator/pack-loader.mjs`'s `loadPackFile`/`loadPackSource`, or CLI `--pack` / Electron Device Library "Import Pack"; built-in demo Packs are all declarative and do not use hooks. External Pack imports in Electron are session-scoped and read-only; they do not write `devices.json`.
+- Trusted Packs are registered via `compileDevice({ profile, hooks })` / `startSimulator({ device: { profile, hooks } })`, `simulator/pack-loader.mjs`'s `loadPackFile`/`loadPackSource`, or CLI `--pack` / Electron Device library "Import Pack"; built-in demo Packs are all declarative and do not use hooks. External Pack imports in Electron are session-scoped and read-only; they do not write `devices.json`.
 
 ## 4. Optional GATT Capabilities (Defaults = Current Behavior)
 
@@ -333,7 +335,7 @@ When disabled by default, `notificationId`/`ackRequired` do not appear, and noti
 ## 6. Persistence and Loading
 
 - Custom Profiles are saved to `devices.json` in the same directory as `mock-rules.json`: `{ "version": 1, "profiles": [ ... ] }`.
-- Each is validated on load; if any custom Profile is invalid or the file is corrupted: **no custom devices are enabled**, built-in devices remain available, and the Live workbench/Device Library shows a warning. Saving uses atomic replacement after validation; failure does not change in-memory state.
+- Each is validated on load; if any custom Profile is invalid or the file is corrupted: **no custom devices are enabled**, built-in devices remain available, and the Live workbench/Device library shows a warning. Saving uses atomic replacement after validation; failure does not change in-memory state.
 - The independent Mock library specified by `--user-data-dir` isolates both `devices.json` and `mock-rules.json`.
 - Built-in devices are read-only; copying as custom generates a new `custom.*` id and new `deviceId` to avoid identity conflicts with built-ins. Saving/deleting the currently running device is forbidden during a run (returns an error), while other devices can be edited; after stopping, it can be saved/deleted.
 
@@ -344,7 +346,7 @@ When disabled by default, `notificationId`/`ackRequired` do not appear, and noti
 - Optional capabilities are compatible with old WS v1/SDK when disabled by default; iOS/Android SDKs already map pair auto-retry, indication auto-ack, descriptor read/write, manufacturerData/serviceData/txPower, and write limit; appearance is exposed via WS only; system bond advertising is not simulated.
 - `pairing:"required"` is only a business gate state; SDK automatic pair retry is a Mock handshake, not real SMP; real link encryption/system dialogs cannot be simulated by WS v1.
 - Optional WS extended operations (pair/descriptor.*/indication.ack/mtu.request) are implemented only in the device-mode driver; Legacy/ECHO drivers return unsupported errors and keep old behavior.
-- Round 3 adds GATT status codes/faults, multi-device concurrency, declarative triggers/expressions, UI template insertion; still out of scope: real radio/SMP, real ATT segmentation, graphical behavior editor, Device Library UI executing uploaded arbitrary JS. For complex encryption/dynamic protocols use Legacy Packs or trusted Pack hooks.
+- Round 3 adds GATT status codes/faults, multi-device concurrency, declarative triggers/expressions, UI template insertion; still out of scope: real radio/SMP, real ATT segmentation, graphical behavior editor, Device library UI executing uploaded arbitrary JS. For complex encryption/dynamic protocols use Legacy Packs or trusted Pack hooks.
 
 ## 8. Round 3 Extensions (P0–P2, 2026-12-22)
 
@@ -408,11 +410,11 @@ When disabled by default, `notificationId`/`ackRequired` do not appear, and noti
 ### 8.9 JSON DeviceProfile Onboarding (Path A)
 
 - **Tutorial**: [custom-protocol-guide.md](custom-protocol-guide.md); **importable example**: [examples/custom-device/device-profile.json](../examples/custom-device/device-profile.json) + [README](../examples/custom-device/README.md) + `smoke.mjs` (14 checks).
-- **CLI**: `simulator/serve-profile.mjs` supports `--profile` (repeatable = multiple devices), `--host`, `--port` (0 = random port), `--token`, `--check`, `--help`; root `npm run serve -- ...`, `npm run example:custom-device`. `--check` only parses/compiles for validation; a non-loopback host without a token auto-generates and prints one.
-- **Device Library validation**: "Validate JSON" now calls backend `bridge.validateDevice(profile)` (`compileDeviceProfile`), returning service/characteristic counts or full compile errors; it does not save or modify the draft.
+- **CLI**: `simulator/serve-profile.mjs` supports `--profile` (repeatable = multiple devices), `--host`, `--port` (0 = random port), `--token`, `--check`, `--lang`, `--help`; root `npm run serve -- ...`, `npm run example:custom-device`. `--check` only parses/compiles for validation; a non-loopback host without a token auto-generates and prints one. Output is English by default; `--lang zh-CN` or `BLE2WIFI_LANG=zh-CN` selects Chinese messages while Profile names and data stay English.
+- **Device library validation**: "Validate JSON" now calls backend `bridge.validateDevice(profile)` (`compileDeviceProfile`), returning service/characteristic counts or full compile errors; it does not save or modify the draft.
 
 ### 8.10 Remaining Boundaries (After Round 3)
 
 - Real RF/HCI, SMP/link encryption, system pairing dialogs/Android system bond advertising (Mock approximates with BONDING/BONDED advertising and a proxy receiver), real ATT MTU exchange, GATT prepare/execute segmentation, background BLE/HID/ANCS/audio are still not simulated.
-- Multi-device UI manual notifications are disabled; the Device Library page run lock only visually locks the first device (the backend intercepts all running devices); Windows/Linux Electron native e2e unverified.
+- Multi-device UI manual notifications are disabled; the Device library page run lock only visually locks the first device (the backend intercepts all running devices); Windows/Linux Electron native e2e unverified.
 - Large files (BridgeBle.java, device.mjs, bridge.mjs) are not split; no TypeScript/JSDoc typecheck; lint only JS/ESM.

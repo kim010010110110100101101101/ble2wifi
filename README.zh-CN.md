@@ -4,7 +4,7 @@
 
 Electron 调试台通过 WebSocket 模拟 BLE 外设。iOS / Android App 接入 BLE2WiFi SDK/Hook 后，可以在没有真实蓝牙硬件的情况下联调扫描、连接、服务/特征发现、读写、订阅通知、主动通知与断开；同一桌面端支持多种设备定义。
 
-> **语言**：桌面端界面默认英文，可在顶栏切换简体中文并记入本地设置；英文文档为默认版本，每篇中文翻译以 `.zh-CN.md` 同级保留，文首提供语言切换。
+> **语言**：桌面端界面、CLI 输出与 Electron 后端诊断默认英文；顶栏可切换简体中文并记入本地设置，切换会同步后端诊断与原生对话框。CLI 可加 `--lang zh-CN`（或 `--lang=zh-CN`），或设置 `BLE2WIFI_LANG=zh-CN`。内置设备/Profile/规则名是英文专有数据名，不参与机器翻译。iOS Demo 默认英文、系统首选中文时显示中文，导航栏 **Language / 语言** 按钮可选 English / 简体中文 / 跟随系统（持久化 `BLE2WiFi.demo.language`）。英文文档为默认版本，每篇中文翻译以 `.zh-CN.md` 同级保留，文首提供语言切换。
 
 当前有两类模拟能力并行：
 
@@ -122,17 +122,17 @@ npm run test:tools                             # 自检工具测试（11 项）
 
 ```sh
 npm --prefix simulator ci
-npm --prefix simulator test                  # 192 项：协议/核心/DSL/分片/多设备/Schema/Pack/抓包/CLI/兼容
+npm --prefix simulator test                  # 207 项：原 192 + locale 引导 1 + 运行时 i18n 14（协议/核心/DSL/分片/多设备/Schema/Pack/抓包/CLI/兼容）
 
 npm --prefix electron ci
-npm --prefix electron test                   # 79 项：业务存储/设备库/多设备/校验/Pack/抓包/真实 WS/兼容
-npm --prefix electron run test:ui             # 46 项：原 41 + i18n 浏览器 4 + native 语言切换/重启持久化 1
+npm --prefix electron test                   # 89 项：原 79 + 后端/IPC i18n 9 + locale 引导 1
+npm --prefix electron run test:ui             # 50 项：原 41 + i18n 浏览器 5 + 语言切换/重启/原生对话框 4
 
 npm --prefix simulator run test:ios          # macOS/Xcode：Swift SDK 13 项
 
 npm run check                                # node --check（electron + simulator + root scripts）+ 两包 ESLint
-npm run check:tests                          # 上面 + 两包 node --test（192 + 79）
-npm run test:tools                           # SDK 自检等工具测试（11 项）
+npm run check:tests                          # 上面 + 两包 node --test（207 + 89）
+npm run test:tools                           # 工具/i18n 测试（19 项）
 npm run test:pack                            # 打包 tarball → 干净目录安装 → 两个 bin + JS API 冒烟（6 checks）
 npm run example:custom-device                # Path A 示例 WS 冒烟（14 checks）
 npm run example:hooks-pack                   # hooks Pack 示例冒烟（6 checks）

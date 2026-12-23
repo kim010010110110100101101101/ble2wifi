@@ -28,16 +28,16 @@ export function protocolPresets() {
     { name: 'checksum', type: 'checksum', algorithm: 'xor8', from: 2 },
   ];
   const presets = {
-    raw: { name: '原始字节', maxFrameLength: 512, receiveTimeoutMs: 5000,
+    raw: { name: 'Raw Bytes', maxFrameLength: 512, receiveTimeoutMs: 5000,
       request: [{ name: 'body', type: 'body' }], response: [{ name: 'body', type: 'body' }] },
-    elm327: { name: 'ELM327 · 文本命令', maxFrameLength: 16384, receiveTimeoutMs: 5000,
+    elm327: { name: 'ELM327 · Text Commands', maxFrameLength: 16384, receiveTimeoutMs: 5000,
       request: [{ name: 'body', type: 'body' }, { name: 'carriageReturn', type: 'literal', hex: '0D' }],
       response: [{ name: 'body', type: 'body' }, { name: 'prompt', type: 'literal', hex: '3E' }] },
     vci: { name: 'VCI · 55AA / XOR', maxFrameLength: 32774, receiveTimeoutMs: 5000,
       request: fields('55 AA F0 F8', false), response: fields('55 AA F8 F0', true) },
   };
   presets.vciBody = structuredClone(presets.vci);
-  presets.vciBody.name = 'VCI · 独立消息类型 / XOR';
+  presets.vciBody.name = 'VCI · Separate Message Types / XOR';
   for (const direction of ['request', 'response']) {
     presets.vciBody[direction][1].adjustment = 3;
     presets.vciBody[direction].splice(3, 0,

@@ -1,5 +1,9 @@
 // Tests for scripts/sdk-selfcheck.mjs: fixture hits, exit codes, --json, integration hints.
 // Run: node --test scripts/sdk-selfcheck.test.mjs
+// The legacy assertions below expect the original Chinese messages; test-locale defaults
+// BLE2WIFI_LANG to zh-CN when it is unset so standalone and `npm run test:tools` runs agree.
+
+import './test-locale.mjs';
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

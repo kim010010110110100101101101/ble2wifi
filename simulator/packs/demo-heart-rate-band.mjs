@@ -1,14 +1,14 @@
 // Built-in general device template: standard GATT heart-rate band (declarative only).
 export default {
   id: 'demo.heart-rate-band',
-  name: '心率手环（标准 GATT）',
-  description: '180D 心率 / 180F 电量 / 180A 设备信息；订阅后周期通知，写入控制点修改心率。',
+  name: 'Heart Rate Band (Standard GATT)',
+  description: '180D Heart Rate / 180F Battery / 180A Device Information; periodic notifications after subscribing; write to the control point to change the heart rate.',
   category: 'wearable',
   profile: {
     schemaVersion: 3,
     id: 'demo.heart-rate-band',
-    name: '心率手环（标准 GATT）',
-    description: '180D 心率 / 180F 电量 / 180A 设备信息；订阅后周期通知，写入控制点修改心率。',
+    name: 'Heart Rate Band (Standard GATT)',
+    description: '180D Heart Rate / 180F Battery / 180A Device Information; periodic notifications after subscribing; write to the control point to change the heart rate.',
     category: 'wearable',
     peripheral: {
       deviceId: '2f7a4c2e-8f13-4b3e-9a57-0b6e5c7d8e01',
@@ -42,7 +42,7 @@ export default {
           value: { bytes: [0, { u8: 'state.heartRate' }] } },
       ],
       rules: [
-        { name: '设置心率', characteristic: '180D/2A39', match: { type: 'hex', value: '01 ?? **' },
+        { name: 'Set heart rate', characteristic: '180D/2A39', match: { type: 'hex', value: '01 ?? **' },
           set: { heartRate: { u8: 'payload', offset: 1 } },
           notify: [{ characteristic: '180D/2A37', value: { bytes: [0, { u8: 'state.heartRate' }] } }] },
       ],

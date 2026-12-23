@@ -2,16 +2,18 @@
 
 > **English** | [简体中文](sdk-coverage.zh-CN.md)
 
+> **CLI language**: `sdk-selfcheck` outputs English by default; pass `--lang zh-CN` or set `BLE2WIFI_LANG=zh-CN` for Simplified Chinese. Human-readable `advice`/message text is localized at output; rules, statuses, paths, and counts stay unchanged.
+
 > Machine-readable inventory: [sdk-coverage.json](../sdk-coverage.json) · Self-check CLI: [scripts/sdk-selfcheck.mjs](../scripts/sdk-selfcheck.mjs) · Tests: [scripts/sdk-selfcheck.test.mjs](../scripts/sdk-selfcheck.test.mjs) · Fixtures: [scripts/fixtures/sdk-selfcheck/](../scripts/fixtures/sdk-selfcheck/)
 
 This document is the **real support matrix** of the BLE2WiFi iOS / Android SDKs (verified item by item against the source code, 2026-12-23) and explains how to use the host-app compatibility self-check tool `sdk-selfcheck`, how to read its reports, and the known limits of static analysis.
 
 ```text
-状态（与 sdk-coverage.json / 自检报告共用）:
-  supported   已映射到 WS 协议并能在 mock 下工作
-  unsupported 明确不支持或不会生效（默认 --fail-on 命中即 exit 2）
-  localOnly   只在 SDK 本地产生行为/回调，没有 WS 事件源（不失败，但不要期待真实链路效果）
-  unknown     静态扫描无法确定（未收录 BLE 类型 token 或需人工确认的 API）；默认 exit 0
+Statuses (shared by sdk-coverage.json and the self-check report):
+  supported   mapped to the WS protocol and works under the mock
+  unsupported explicitly unsupported or will not take effect (default --fail-on target => exit 2)
+  localOnly   only produces SDK-local behavior/callbacks; no WS event source (not a failure, but do not expect real-link effects)
+  unknown     cannot be determined by static scan (unlisted BLE type token or API needing manual confirmation); default exit 0
 ```
 Verification basis:
 
@@ -28,24 +30,24 @@ iOS uses an **explicit compatibility layer**: the SDK exports Swift types named 
 ### 1.1 Integration
 
 ```ruby
-# Podfile（仅 Debug 链接；路径按宿主 Podfile 位置调整）
+# Podfile (Debug-only linking; adjust the path for the host Podfile location)
 pod 'BLE2WiFi', :path => '../ble2wifi/ios/sdk', :configurations => ['Debug']
 ```
 ```swift
-// Swift：SWIFT_ACTIVE_COMPILATION_CONDITIONS 增加 BLE2WIFI
+// Swift: add BLE2WIFI to SWIFT_ACTIVE_COMPILATION_CONDITIONS
 #if BLE2WIFI
 import BLE2WiFi
 #else
 import CoreBluetooth
 #endif
 
-// 创建 CBCentralManager 之前（主线程/任意线程均可，configure 是线程安全的）
+// Before creating CBCentralManager (main or any thread; configure is thread-safe)
 try BLE2WiFiConfiguration.configure(url: url, bearerToken: token, allowInsecure: true)
 ```
 ```objc
-// Objective-C：GCC_PREPROCESSOR_DEFINITIONS 增加 BLE2WIFI=1
-// 在需要切换的 .m 文件导入兼容头（Demo 的 BLEMode.h）
-#import "BLEMode.h"   // 把 CBCentralManager/CBPeripheral/CBService/CBCharacteristic 与 delegate 宏映射到 BLE2WiFi* 类
+// Objective-C: add BLE2WIFI=1 to GCC_PREPROCESSOR_DEFINITIONS
+// Import the compatibility header in .m files that need switching (the Demo's BLEMode.h)
+#import "BLEMode.h"   // maps CBCentralManager/CBPeripheral/CBService/CBCharacteristic and delegate macros to BLE2WiFi* classes
 
 NSError *error = nil;
 BOOL ok = [BLE2WiFiBridge configureWithEndpoint:endpoint bearerToken:token allowInsecure:YES error:&error];
@@ -183,7 +185,7 @@ Android uses a **Gradle bytecode Hook**: only in Debug builds does it remap type
 ### 2.1 Integration
 
 ```gradle
-// App 模块 build.gradle
+// App module build.gradle
 plugins {
     id 'com.android.application'
     id 'dev.ble2wifi.hook' version '0.1.1'
@@ -191,19 +193,19 @@ plugins {
 dependencies { debugImplementation 'dev.ble2wifi:runtime:0.1.1' }
 ```
 ```properties
-# gradle.properties：覆盖使用 BLE 类型与回调的源码包（逗号分隔）
+# gradle.properties: package prefixes whose source uses BLE types/callbacks (comma-separated)
 ble2wifi.packages=com.example.app.ble
 ```
 ```java
-// Debug 启动代码、主线程、开始扫描之前
+// Debug startup code, main thread, before scanning
 BridgeBle.configure("ws://127.0.0.1:8765/ble", null, true);
-BluetoothManager manager = getSystemService(BluetoothManager.class); // 必须是 Class 重载
+BluetoothManager manager = getSystemService(BluetoothManager.class); // must use the Class overload
 ```
 Required steps:
 
 1. Add the SDK Maven repository to `pluginManagement.repositories` / `dependencyResolutionManagement.repositories` in `settings.gradle` (see [android/demo/settings.gradle](../android/demo/settings.gradle)).
 2. Apply the `dev.ble2wifi.hook` plugin in the app module and add `debugImplementation 'dev.ble2wifi:runtime:0.1.1'`.
-3. Set `ble2wifi.packages=<包前缀>` (comma-separated package prefixes) in `gradle.properties`; an empty value instruments nothing.
+3. Set `ble2wifi.packages=<package prefixes>` (comma-separated package prefixes) in `gradle.properties`; an empty value instruments nothing.
 4. Call `BridgeBle.configure(url, bearerToken, allowInsecure)` on the main thread in Debug startup code.
 5. Plaintext `ws://` requires Debug manifest `android:usesCleartextTraffic="true"` or a network security config (`BridgeBle.configure` detects this and throws with an explanation); `wss://` does not.
 6. On Android 17 (API 37), targetSdk ≥ 37 requires the `ACCESS_LOCAL_NETWORK` runtime permission before accessing the LAN (declared in the runtime's merged manifest).
@@ -399,21 +401,24 @@ In addition, the Hook rewrites `Context.getSystemService(Class)` and `Context.re
 ### 4.1 Quick Start
 
 ```sh
-# 在仓库根执行：扫描 iOS + Android Demo（默认路径就是这两个 Demo）
+# Run from the repository root: scans the iOS + Android Demos (the default paths are these two Demos)
 node scripts/sdk-selfcheck.mjs
 
-# 指定平台与路径（--path 可重复；目录递归）
+# Platform and paths (--path repeatable; directories are scanned recursively)
 node scripts/sdk-selfcheck.mjs --platform all --path ios/demo --path android/demo
 
-# 只扫 Android 宿主源码，输出 JSON 给 CI
+# Scan only the Android host source and emit JSON for CI
 node scripts/sdk-selfcheck.mjs --platform android --path android/demo/src --json
 
-# 让 unknown 也失败；或完全关闭失败判定
+# Make unknown fail too, or disable failure checking completely
 node scripts/sdk-selfcheck.mjs --path app/src --fail-on unsupported,unknown
 node scripts/sdk-selfcheck.mjs --path app/src --fail-on none
 
-# 测试（11 项）
+# Tests (11 items)
 node --test scripts/sdk-selfcheck.test.mjs
+
+# Chinese output: English is the default; add --lang zh-CN or set BLE2WIFI_LANG=zh-CN
+node scripts/sdk-selfcheck.mjs --lang zh-CN
 ```
 Root scripts (added to the root `package.json` by the lead):
 
@@ -432,6 +437,7 @@ npm run test:tools
 | `--json` | Writes only a JSON report to stdout (safe for `JSON.parse`); exit-code semantics are unchanged. |
 | `--fail-on <statuses>` | Comma-separated, repeatable: `unsupported`, `unknown`, `localOnly`, `supported`, `none`. Default `unsupported` (from manifest `selfcheck.defaultFailOn`). |
 | `--manifest <file>` | Overrides the manifest path; defaults to `sdk-coverage.json` at the repository root. |
+| `--lang <en\|zh-CN>` | Output language, default `en` (also `BLE2WIFI_LANG`). Localizes human-readable messages/advice; labels, statuses, paths, and counts stay unchanged. |
 | `-h` / `--help` | Help. |
 
 ### 4.3 Exit Codes
@@ -462,7 +468,7 @@ version: 1
 schema: "ble2wifi-sdk-coverage/v1"
 platforms.ios   = { displayName, languages, fileExtensions, supported{classes,methods,callbacks,constants},
                     unsupported[], localOnly[], integration{}, notes[] }
-platforms.android = 同上
+platforms.android = same as above
 selfcheck = {
   schema, defaultFailOn, exitCodes, ignoreDirectories,
   configFileNames[], configFileSuffixes[],
@@ -487,21 +493,21 @@ Example rule (iOS scan):
   "kind": "method",
   "label": "CBCentralManager.scanForPeripherals(withServices:options:)",
   "patterns": ["\\bscanForPeripherals\\s*\\(", "\\bscanForPeripheralsWithServices\\s*:"],
-  "advice": "已映射 scan.start；options 只识别 CBCentralManagerScanOptionAllowDuplicatesKey。",
+  "advice": "Mapped to scan.start; options only recognizes CBCentralManagerScanOptionAllowDuplicatesKey.",
   "source": "Central.swift:132"
 }
 ```
-The `advice` text in the example is reproduced verbatim from the original manifest (human-readable guidance, not a machine token).
+The `advice` shown above is the English-rendered text (the default output language); `sdk-coverage.json` stores the Chinese source guidance and the CLI localizes it at output, while `--lang zh-CN` returns the source text. `advice` is human-readable guidance, not a machine token.
 
 ### 4.6 How to Read the Report
 
-**Text report** (default): it first prints a summary (files scanned / finding counts / PASS|FAIL), then lists each finding grouped as `UNSUPPORTED → UNKNOWN → LOCALONLY → SUPPORTED`. For `UNSUPPORTED` / `UNKNOWN` / `LOCALONLY`, it prints the match, rule, advice, and source line individually; frequent `SUPPORTED` hits are shown on a single line as `file:line:col + 匹配项 + 建议` (that is, file:line:col + match + advice; use `--json` for the full fields):
+**Text report** (default): it first prints a summary (files scanned / finding counts / PASS|FAIL), then lists each finding grouped as `UNSUPPORTED → UNKNOWN → LOCALONLY → SUPPORTED`. For `UNSUPPORTED` / `UNKNOWN` / `LOCALONLY`, it prints the match, rule, advice, and source line individually; frequent `SUPPORTED` hits are shown on a single line as `file:line:col + label + advice` (use `--json` for the full fields):
 
 ```text
-[android] android/demo/src/.../GenericSmokeActivity.java:342:26  BluetoothAdapter.cancelDiscovery() / isDiscovering()
-    匹配: cancelDiscovery(  · 规则: android-local-cancel-discovery
-    建议: localOnly：cancelDiscovery 恒 true（no-op）、isDiscovering 恒 false；经典 discovery 不模拟。
-    源码: !adapter.cancelDiscovery() || !adapter.getBondedDevices().isEmpty()) {
+[android] android/demo/src/debug/java/dev/ble2wifi/demo/GenericSmokeActivity.java:360:26  BluetoothAdapter.cancelDiscovery() / isDiscovering()
+    Match: cancelDiscovery(  · rule: android-local-cancel-discovery
+    Advice: localOnly: cancelDiscovery always returns true (no-op), isDiscovering always false; classic discovery is not simulated.
+    Source: !adapter.cancelDiscovery() || !adapter.getBondedDevices().isEmpty()) {
 ```
 Finally comes `INTEGRATION HINTS` (informational only; does not affect the exit code) and optional `WARNINGS`. Focus on `UNSUPPORTED`: it means the call definitively will not take effect, so either change the code or accept the limitation; `UNKNOWN` needs manual confirmation; `LOCALONLY` is not an error, but you should know it has no WS effect.
 
@@ -530,16 +536,26 @@ Finally comes `INTEGRATION HINTS` (informational only; does not affect the exit 
 
 Command: `node scripts/sdk-selfcheck.mjs --platform all --path ios/demo --path android/demo`
 
-The block below is the actual recorded stdout, reproduced verbatim (the CLI prints Chinese; the numbers and statuses are unchanged):
+Current default (English) output:
+
+```text
+BLE2WiFi SDK selfcheck  ·  manifest v1  ·  platform=all  ·  fail-on=unsupported
+Paths: ios/demo, android/demo
+Scanned: 16 source files (ios 13, android 3), 8 config files
+Results: supported 210 · unsupported 0 · localOnly 21 · unknown 0  =>  PASS (exit 0)
+```
+
+Historical note: an earlier trial run on 2026-12-23, before English became the CLI default, printed the same summary in Chinese (14 source files at that time, before the two localization source files were added). That Chinese stdout is a historical record only; the current CLI defaults to English, and `--lang zh-CN` or `BLE2WIFI_LANG=zh-CN` reproduces Chinese messages while data names stay English:
 
 ```text
 扫描: 14 个源码文件 (ios 11, android 3), 8 个配置文件
 结果: supported 210 · unsupported 0 · localOnly 21 · unknown 0  =>  PASS (exit 0)
 integration hints: 13 found (0 missing / 0 warning / 0 info)
 ```
-- iOS: 11 source files (Swift 3 + ObjC .m 3 + headers 3 + Shared 2), 3 config files (Podfile / Info.plist / project.pbxproj); supported 81 / localOnly 2 / unsupported 0 / unknown 0; hints 7 found.
-- Android: 3 source files (`android/demo/src/debug/java/dev/ble2wifi/demo/*.java`) + 5 config files (build.gradle / settings.gradle / gradle.properties / two AndroidManifest files); supported 129 / localOnly 19 / unsupported 0 / unknown 0; hints 3 found + 1 info (when scanning only `android/demo/src`).
-- Overall: supported 210, localOnly 21, unsupported 0, unknown 0, integration found 13.
+
+- iOS: 13 source files (Swift 3 + ObjC .m 5 + headers 5 including the shared localization helper), 3 config files (Podfile / Info.plist / project.pbxproj); supported 81 / localOnly 2 / unsupported 0 / unknown 0; hints 7 found.
+- Android: 3 source files (`android/demo/src/debug/java/dev/ble2wifi/demo/*.java`) + 5 config files (build.gradle / settings.gradle / gradle.properties / two AndroidManifest files); supported 129 / localOnly 19 / unsupported 0 / unknown 0; hints 6 found in the full scan (when scanning only `android/demo/src`: 3 found + 1 info for missing Gradle files).
+- Overall: supported 210, localOnly 21, unsupported 0, unknown 0, integration found 13 (iOS 7 + Android 6).
 - localOnly hits mainly come from API surfaces the Demo actively exercises: `requestConnectionPriority`, `readRemoteRssi`, reliable write, `readPhy` / `setPreferredPhy`, `onConnectionPriorityChanged`, `onReadRemoteRssi`, `onReliableWriteCompleted`, `onPhyUpdate` / `onPhyRead`, `onServiceChanged`, `flushPendingScanResults`, `cancelDiscovery`, `getAlias`, `getBluetoothClass`, `BluetoothAdapter.getAddress/getName`, etc.; on iOS: `readRSSI` / `discoverIncludedServices` / `canSendWriteWithoutResponse` / `synchronizeCallbacks` / `didReadRSSI` / `didDiscoverIncludedServicesFor`.
 - 0 unknown: all BLE types used by the Demo are in the manifest's knownSymbols; 0 unsupported: the Demo only uses supported APIs (and unsupported names in comments/strings are correctly ignored).
 - Scanning only `--platform android --path android/demo/src`: 3 source files, supported 129 / localOnly 19 / unsupported 0 / unknown 0, exit 0; integration 3 found + 1 info (no Gradle files scanned).

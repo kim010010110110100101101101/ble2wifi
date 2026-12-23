@@ -390,7 +390,7 @@ export function captureToProfile(capture, options = {}) {
     schemaVersion: 3,
     id: profileId,
     name: profileName,
-    description: '由 ble2wifi-capture 抓包「' + normalized.name + '」导入生成',
+    description: 'Generated from ble2wifi-capture capture "' + normalized.name + '"',
     peripheral,
     ...(Object.keys(profileOptions).length ? { options: profileOptions } : {}),
     gatt: { services: gattServices },

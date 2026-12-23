@@ -2,6 +2,8 @@
 
 > **English** | [简体中文](ble-mock-generalization.zh-CN.md)
 
+> **Language note (current runtime)**: CLI tools output English by default (`--lang zh-CN` or `BLE2WIFI_LANG=zh-CN` selects Simplified Chinese), and built-in device/example names are stored in English. Electron and the iOS Demo default to English with in-app Chinese switching. All counts, status and conclusions below remain the 2026-12-19 historical record.
+
 > Analysis date: 2026-12-19. Scope: the current repository's iOS / Android bridge SDKs, WS protocol, simulator and Electron integration workbench; this round only produces analysis and a proposal, without modifying business code.
 >
 > Baseline verification: this round re-ran `simulator`'s `node --test` locally (48/48 passed) and `electron`'s `npm test` (57/57 passed). Swift SDK and Playwright UI tests were not re-run this time; for historical results see `protocol/ACCEPTANCE.md`.
@@ -15,7 +17,7 @@
 1. **The current project is not a "generic Bluetooth Mock" but a "BLE GATT passthrough bridge + VCI/diagnostic protocol simulator".** The truly generic assets are the WS v1 protocol, the mobile GATT proxy SDKs, the configurable frame codec engine, the rule/scenario matcher and desktop history; the peripheral topology is fixed as "single peripheral, single service, write characteristic + notify characteristic", and device behavior is fixed in `project.mjs`, `thinkcar.mjs`, `ecu.mjs`.
 2. **Generalization is not just adding a few UUID fields, but separating three layers: GATT peripheral model, optional frame protocol codec, pluggable device behavior.** Currently all three are mixed into `project` / `compileProject`; the recommendation is to center on a generic GATT runtime and demote VCI, Thinkcar, OBD/ELM327 to built-in `Pack`s instead of `if`s left in the core.
 3. **The core chain stays unchanged: App ↔ mobile SDK ↔ WS v1 ↔ Mock Core.** For common band/watch basic GATT interactions (multiple services, independent read values, periodic notifications after subscription, control-point writes), this can be done **without changing the iOS/Android SDKs or WS v1**; indication acknowledgement, descriptors, MTU/long writes, pairing/encryption and advertising manufacturer data are **optional capabilities** whose defaults follow current behavior; only extend WS/SDK when the target App really uses them and the defaults are insufficient (see 2.6).
-4. **Recommended: a "strangler" staged refactor rather than a rewrite or direct replacement.** First freeze existing behavior as a regression baseline → extract the generic core and driver interface (keeping the old `compileProject` facade) → demonstrate generic GATT and behavior with a "heart-rate band" example → migrate VCI/ECU/Thinkcar/Echo to Legacy Packs (old config/old UI kept as-is) → add the device library and generic device run mode, and add optional GATT capabilities on demand. One run serves only one device; no multi-device concurrency.
+4. **Recommended: a "strangler" staged refactor rather than a rewrite or direct replacement.** First freeze existing behavior as a regression baseline → extract the generic core and driver interface (keeping the old `compileProject` facade) → demonstrate generic GATT and behavior with the Heart Rate Band (Standard GATT) example → migrate VCI/ECU/Thinkcar/Echo to Legacy Packs (old config/old UI kept as-is) → add the device library and generic device run mode, and add optional GATT capabilities on demand. One run serves only one device; no multi-device concurrency.
 5. **There is no mature open-source project on GitHub that can directly replace this project, but there are several categories of high-value references.** The closest are application-layer BLE Mocks (CoreBluetoothMock, BLEmulator, ble-faker) and full protocol stacks (Bumble); Mockoon/WireMock are worth borrowing from for configuration, stateful scenarios and fault-injection product design. See Section 4.
 
 ---
@@ -354,7 +356,7 @@ Device behavior is configured in the Profile JSON's `behavior.streams / rules`; 
 - WS v1 end-to-end: at least one multi-service device + band template; `scan.result` always returns only the current device (no multi-device/multiple-result tests); multi-GATT-link connection isolation/reconnect on one device is regressed per existing capability.
 - Optional capabilities: default off matches existing v1 behavior/bytes; each enabled capability is accepted separately in Phase 4 per 2.6 semantics; capabilities not enabled do not block the base template.
 - Compatibility: existing 48 simulator tests, 57 Electron tests and 25 UI tests continue to be all green; old sample JSON and TXT tooling are regressed via Legacy Pack original paths.
-- New template acceptance: device library + generic device mode use real WS to run the heart-rate band end-to-end (scan→connect→discover 3 services→read 180A/180F→subscribe 2A37 to receive periodic notifications→write 2A39 to change heart rate→manually change state/inject notification→disconnect stops); `demo-uart` runs UART Echo. If a native Demo's Swift/Android physical-device acceptance environment is unavailable, state it clearly in the acceptance doc.
+- New template acceptance: device library + generic device mode use real WS to run Heart Rate Band (Standard GATT) end-to-end (scan→connect→discover 3 services→read 180A/180F→subscribe 2A37 to receive periodic notifications→write 2A39 to change heart rate→manually change state/inject notification→disconnect stops); `demo-uart` runs UART Echo (Raw Bytes). If a native Demo's Swift/Android physical-device acceptance environment is unavailable, state it clearly in the acceptance doc.
 - Explicitly record what is still not covered: real RF/SMP pairing/system pairing/cloud services, third-party App hijacking, Apps not integrated with the SDK, SDK mapping of optional indication ack/custom descriptor/pairing (this round only server-side optional WS extensions), business beyond Thinkcar vehicle-specific keys, etc.
 
 ---
@@ -425,7 +427,7 @@ Also checked [google/rootcanal](https://github.com/google/rootcanal) (Android vi
 **Not separately confirmed yet; this plan proceeds on these assumptions:**
 
 4. Device logic authors cover both testing and development: rule tables/forms first for testers, JS behavior modules for developers; build the rule table + module skeleton first without betting on a single author form.
-5. VCI / Thinkcar / ECU remain compatibility regression gates: migrate them to built-in Packs and accept with byte-for-byte golden cases; generic acceptance starts with the "heart-rate band" template.
+5. VCI / Thinkcar / ECU remain compatibility regression gates: migrate them to built-in Packs and accept with byte-for-byte golden cases; generic acceptance starts with the Heart Rate Band (Standard GATT) template.
 
 ### Recommended first step
 
@@ -433,7 +435,7 @@ If the refactor is to start now, first do a **demonstrable vertical slice** (no 
 
 1. Freeze old cases + add Core/Pack boundary checks;
 2. Implement the minimal generic GATT Core: single-device run (keeping multiple GATT links to the same device), multiple services/characteristics, per-characteristic read/write/subscribe, stable deviceId/address, periodic/delay Scheduler;
-3. Build a "heart-rate band" Profile + behavior module (180D/180F/180A), and run the iOS/Android bridge Demo over existing WS v1;
+3. Build a Heart Rate Band (Standard GATT) Profile + behavior module (180D/180F/180A), and run the iOS/Android bridge Demo over existing WS v1;
 4. Add a "Select generic device (single select)" entry in the run console; old project mode stays as-is;
 5. After verification, migrate VCI/Thinkcar/ECU into Packs per Phase 3, and finally do the information architecture and Phase 4 optional capabilities.
 

@@ -1,14 +1,14 @@
 // Built-in general device template: raw UART-style echo service.
 export default {
   id: 'demo.uart-echo',
-  name: 'UART Echo（原始字节）',
-  description: 'FFF0 / FFF1 原始字节回显：写入任意字节后以通知返回相同字节，适用于透传模块联调。',
+  name: 'UART Echo (Raw Bytes)',
+  description: 'FFF0 / FFF1 raw byte echo: any written bytes are returned unchanged as a notification; useful for passthrough module integration.',
   category: 'uart',
   profile: {
     schemaVersion: 3,
     id: 'demo.uart-echo',
-    name: 'UART Echo（原始字节）',
-    description: 'FFF0 / FFF1 原始字节回显：写入任意字节后以通知返回相同字节，适用于透传模块联调。',
+    name: 'UART Echo (Raw Bytes)',
+    description: 'FFF0 / FFF1 raw byte echo: any written bytes are returned unchanged as a notification; useful for passthrough module integration.',
     category: 'uart',
     peripheral: {
       deviceId: '8a6c4e2f-3b1d-4f7a-9c5e-0d2b1a6f7e43',
@@ -30,7 +30,7 @@ export default {
     behavior: {
       streams: [],
       rules: [
-        { name: '原始字节回显', characteristic: 'FFF0/FFF1', match: { type: 'any' },
+        { name: 'Raw byte echo', characteristic: 'FFF0/FFF1', match: { type: 'any' },
           notify: [{ characteristic: 'FFF0/FFF1', value: { payload: true } }] },
       ],
     },

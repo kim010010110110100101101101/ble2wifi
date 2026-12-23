@@ -2,6 +2,8 @@
 
 > **English** | [简体中文](custom-protocol-guide.zh-CN.md)
 
+> **CLI language**: `serve-profile` and `capture-cli` output English by default; pass `--lang zh-CN` or set `BLE2WIFI_LANG=zh-CN` for Simplified Chinese. Built-in example and Profile names stay as stored English data.
+
 > Goal: with no code changes and no JavaScript, describe your BLE peripheral in a single `DeviceProfile v3` JSON document, run it in BLE2WiFi, and let your app integrate through the SDK/Hook or a native WebSocket client.
 > If you need CRC/encryption/arbitrary script logic, go straight to [JS hooks / Pack](#when-you-need-to-write-code); Path A in this guide does not cover those.
 
@@ -22,27 +24,36 @@
 ### 0. Prepare
 
 ```sh
-npm --prefix simulator ci          # 只跑 CLI/示例需要
-npm --prefix electron ci           # 使用桌面联调台/设备库时需要
+npm --prefix simulator ci          # needed for the CLI/examples only
+npm --prefix electron ci           # needed when using the desktop workbench / device library
 ```
 
 ### 1. Start from the Example Profile
 
 Example file: [examples/custom-device/device-profile.json](../examples/custom-device/device-profile.json) (a temperature/humidity sensor: FFE0 service, 3 characteristics, periodic telemetry, write commands, descriptor).
 
-- **Desktop**: `npm start` → Device Library → **Import JSON** → select `device-profile.json` → click **Validate JSON** (full backend compile validation) → **Save Device**.
+- **Desktop**: `npm start` → **Device library** → **Import JSON** → select `device-profile.json` → click **Validate JSON** (full backend compile validation) → **Save device**.
 - **Command line**: validate and launch directly, see below.
 
 ```sh
-# 只校验（不启动）
+# Validate only (does not start)
 npm run serve -- --check --profile examples/custom-device/device-profile.json
 
-# 启动一台设备（默认 ws://127.0.0.1:8765/ble）
+# Start one device (default ws://127.0.0.1:8765/ble)
 npm run serve -- --profile examples/custom-device/device-profile.json
 
-# 运行示例自带的 WS 冒烟（自动启动临时 server + 14 checks）
+# Run the example's WS smoke test (starts a temporary server automatically + 14 checks)
 npm run example:custom-device
 ```
+
+With the default English output, `--check` prints:
+
+```text
+OK custom.sensor-demo — Custom Sensor (JSON Example) (1 service / 3 characteristics)
+Profile / Pack validation passed (1).
+```
+
+Pass `--lang zh-CN` or set `BLE2WIFI_LANG=zh-CN` for Simplified Chinese messages; data names stay in English.
 
 The CLI supports repeating `--profile` to start multiple devices at once:
 
@@ -87,7 +98,7 @@ Start from your real device's GATT service/characteristic UUIDs and properties (
 {
   "schemaVersion": 3,
   "id": "custom.my-device",
-  "name": "我的设备",
+  "name": "My Device",
   "peripheral": {
     "deviceId": "11111111-2222-4333-8444-555555555555",
     "address": "02:00:00:00:00:B1",
@@ -157,14 +168,15 @@ node simulator/serve-profile.mjs --check --profile <file.json>
 | `--token <token>` | Bearer token; generated and printed automatically for non-loopback addresses when omitted |
 | `--check` | Only parse JSON and run full `compileProfile` validation; do not start |
 | `--help`, `-h` | Help |
+| `--lang <lang>` | Output language: `en` or `zh-CN` (default `en`; also `BLE2WIFI_LANG`) |
 
-On startup it prints: `Endpoint: ws://.../ble`, `Device: <id> — <name>（N 个服务 / M 个特征）`; in LAN mode it prints `Bearer token: ...`.
+On startup it prints: `Endpoint: ws://.../ble`, `Device: <id> — <name> (N services / M characteristics)  deviceId=... address=...`; in LAN mode it also prints `Bearer token: ...` (auto-generated when omitted; copy it to the client).
 
 ## When You Need to Write Code
 
 If your protocol includes CRC/checksums, encryption, arbitrary script state machines, or complex binary frame parsing, Path A's JSON DSL is not enough; switch to **hooks / Pack (Path B)**:
 
-- Write a trusted ESM Pack (`export default { profile, hooks }`) and start it with `npm run serve -- --pack my-pack.mjs`; Electron Device Library **Import Pack** can select a single `.mjs` file directly (session-scoped, read-only, hooks take effect).
+- Write a trusted ESM Pack (`export default { profile, hooks }`) and start it with `npm run serve -- --pack my-pack.mjs`; Electron Device library **Import Pack** can select a single `.mjs` file directly (session-scoped, read-only, hooks take effect).
 - Runnable example: [examples/hooks-pack/checksum-pack.mjs](../examples/hooks-pack/checksum-pack.mjs) (checksum hooks, 6-check smoke test); full contract in [hooks / Pack loading entry points](hooks-and-packs.md).
 - Alternatively call `compileDevice({profile,hooks})` / `startSimulator({device:{profile,hooks}})` at code level; or keep using Legacy Packs (Thinkcar/ECU/ELM327, see [protocol/PROJECTS.md](../protocol/PROJECTS.md)).
 - **Security**: Packs execute arbitrary code in the Node main process/CLI with no sandbox; only load files you trust.

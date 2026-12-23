@@ -7,6 +7,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { getLanguage, languageFromArgs, localizeValue, translate } from './i18n.mjs';
 
 process.stdout.on('error', (error) => { if (error.code === 'EPIPE') process.exit(0); });
 
@@ -33,6 +34,7 @@ const HELP = [
   '  --fail-on <statuses>           逗号分隔的状态，命中即 exit 2；默认 unsupported',
   '                                 可选: unsupported,unknown,localOnly,supported,none（可重复）',
   '  --manifest <file>              覆盖清单路径，默认仓库根 sdk-coverage.json',
+  '  --lang <en|zh-CN>              输出语言，默认 en（也可用 BLE2WIFI_LANG）',
   '  -h, --help                     显示本帮助',
   '',
   '退出码: 0 = 扫描完成且未命中 fail-on；1 = 用法/IO 错误；2 = 命中 fail-on 状态',
@@ -43,8 +45,17 @@ const HELP = [
   '  node scripts/sdk-selfcheck.mjs --path app/src --fail-on unsupported,unknown'
 ].join('\n');
 
+let language;
+try {
+  language = languageFromArgs(process.argv.slice(2)) ?? getLanguage();
+} catch (error) {
+  console.error('sdk-selfcheck: ' + error.message);
+  process.exit(1);
+}
+const t = (text) => translate(text, language);
+
 function die(message) {
-  console.error('sdk-selfcheck: ' + message);
+  console.error('sdk-selfcheck: ' + t(message));
   process.exit(1);
 }
 
@@ -77,6 +88,7 @@ function parseArgs(argv) {
     };
     if (name === '-h' || name === '--help') { opts.help = true; continue; }
     if (name === '--json') { opts.json = true; continue; }
+    if (name === '--lang') { if (inline === null) i += 1; continue; }
     if (name === '--platform') { opts.platform = String(need()).toLowerCase(); continue; }
     if (name === '--path') { opts.paths.push(String(need())); continue; }
     if (name === '--manifest') { opts.manifest = String(need()); continue; }
@@ -103,7 +115,7 @@ function parseArgs(argv) {
 }
 
 const opts = parseArgs(process.argv.slice(2));
-if (opts.help) { console.log(HELP); process.exit(0); }
+if (opts.help) { console.log(t(HELP)); process.exit(0); }
 
 // ---------------------------------------------------------------------------
 // Manifest
@@ -662,7 +674,7 @@ const report = {
 };
 
 if (opts.json) {
-  process.stdout.write(JSON.stringify(report, null, 2) + '\n');
+  process.stdout.write(JSON.stringify(localizeValue(report, language), null, 2) + '\n');
   process.exitCode = exitCode;
 } else {
 
@@ -711,6 +723,6 @@ out.push(failed
   ? 'FAIL: 命中 --fail-on 状态 ' + [...new Set(failing.map((f) => f.status))].join(',') + '（' + failing.length + ' 项）'
   : 'PASS: 未命中 --fail-on 状态 ' + (failOn.length ? failOn.join(',') : 'none'));
 
-  process.stdout.write(out.join('\n') + '\n');
+  process.stdout.write(t(out.join('\n')) + '\n');
   process.exitCode = exitCode;
 }

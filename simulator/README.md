@@ -36,6 +36,12 @@ Detailed guides live in the repository:
 [DeviceProfile v3 reference](https://github.com/ble2wifi/ble2wifi/blob/main/docs/device-profile-v3.md)
 and the [WS protocol](https://github.com/ble2wifi/ble2wifi/blob/main/protocol/README.md).
 
+## Language
+
+Runtime CLI and WebSocket diagnostics default to English. Set `BLE2WIFI_LANG=zh-CN` (or pass `--lang zh-CN`; `--lang` wins over the environment) to get the original Chinese messages; `--lang en` forces English. Help, validation/compile errors, `--check` results, capture import/replay output and WebSocket `result.error` values follow the selected language.
+
+Built-in data names and descriptions (pack/profile names, the example JSON files, generated capture draft descriptions and the schema `description` fields) are English in both languages and are not translated. User-provided profile, capture and GATT payload data is never translated.
+
 ## Library entry points
 
 - `server.mjs` — `startSimulator({ host, port, device | devices, bearerToken, ... })`

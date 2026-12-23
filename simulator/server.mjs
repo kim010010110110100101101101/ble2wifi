@@ -6,11 +6,26 @@ import { compileDevice, createDeviceRuntime } from './device.mjs';
 import { createLegacyDriver, device } from './packs/legacy-vci.mjs';
 import { isGattStatus } from './gatt-error.mjs';
 import { wireUuid } from './uuid.mjs';
+import { translate } from './i18n.mjs';
 
 export { device };
 
 const path = '/ble';
 const limit = 64 * 1024;
+
+// Activity frames mix protocol data with diagnostic text. Translate only the known
+// diagnostic fields (never payloads, values or user data) when emitting to callers.
+function localizeDiagnosticFrame(frame) {
+  if (!frame || typeof frame !== 'object') return frame;
+  let localized = null;
+  for (const key of ['reason', 'fallback']) {
+    if (typeof frame[key] === 'string') {
+      const translated = translate(frame[key]);
+      if (translated !== frame[key]) { localized ??= { ...frame }; localized[key] = translated; }
+    }
+  }
+  return localized ?? frame;
+}
 
 // Hosts that are loopback-only and therefore safe to listen on without a Bearer
 // token: IPv4 127.0.0.0/8, IPv6 ::1 and the conventional localhost name.
@@ -68,7 +83,7 @@ export function startSimulator({ host = '127.0.0.1', port = 8765, bearerToken, o
 
   function reportActivity(driverIndex, event = {}) {
     const context = contextFor(driverIndex, event);
-    const frame = event.frame ?? {};
+    const frame = localizeDiagnosticFrame(event.frame ?? {});
     if (!context) { onActivity({ direction: 'system', action: event.action, frame, requestId: event.requestId }); return; }
     const connectionId = event.connectionId ?? context.connectionId;
     onActivity({ sessionId: context.peer.id, direction: 'system', action: event.action,
@@ -276,7 +291,7 @@ export function startSimulator({ host = '127.0.0.1', port = 8765, bearerToken, o
       // plain (non-GATT) errors therefore keep their exact previous shape.
       const fail = (error, gattStatus) => {
         const status = normalizeGattStatus(gattStatus ?? error?.gattStatus);
-        return send({ kind: 'result', id, ok: false, error: error?.message ?? String(error),
+        return send({ kind: 'result', id, ok: false, error: translate(error?.message ?? String(error)),
           ...(status === undefined ? {} : { gattStatus: status }) }, `${op}.result`);
       };
       const event = (event, fields) => send({ kind: 'event', event, ...fields }, undefined, id);
@@ -345,7 +360,7 @@ export function startSimulator({ host = '127.0.0.1', port = 8765, bearerToken, o
             characteristicUuid: request.characteristicUuid, enabled: request.enabled });
           reply();
           try { linkDriver.commitSubscribe(transaction); } catch (error) {
-            record('system', 'behavior.error', { connectionId, reason: error?.message ?? String(error), phase: 'subscribe' });
+            record('system', 'behavior.error', { connectionId, reason: translate(error?.message ?? String(error)), phase: 'subscribe' });
           }
           return;
         }
@@ -363,7 +378,7 @@ export function startSimulator({ host = '127.0.0.1', port = 8765, bearerToken, o
             offset: request.offset ?? 0, final: request.final ?? true });
           reply();
           try { linkDriver.commitWrite(transaction); } catch (error) {
-            record('system', 'behavior.error', { connectionId, reason: error?.message ?? String(error), phase: 'write' });
+            record('system', 'behavior.error', { connectionId, reason: translate(error?.message ?? String(error)), phase: 'write' });
           }
           return;
         }

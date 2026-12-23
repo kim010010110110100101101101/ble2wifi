@@ -1302,6 +1302,19 @@
     }
   }
 
+  // The Electron main process keeps its own language state so IPC errors, snapshot diagnostics
+  // and native dialogs follow the renderer. The optional chain keeps browser test harnesses
+  // (where the bridge is installed later) working; the initial sync is retried on DOMContentLoaded.
+  function syncBackendLanguage() {
+    try {
+      const request = window.bleBridge?.setLanguage?.(language);
+      if (request && typeof request.catch === 'function') request.catch(() => {});
+      return request;
+    } catch {
+      return undefined;
+    }
+  }
+
   function setLanguage(next) {
     const normalized = normalizeLanguage(next);
     if (normalized === language) return;
@@ -1309,6 +1322,7 @@
     try { localStorage.setItem(LANGUAGE_STORAGE_KEY, language); } catch {}
     updateDocument();
     applyStatic();
+    syncBackendLanguage();
     for (const listener of [...listeners]) listener(language);
   }
 
@@ -1324,9 +1338,13 @@
 
   window.i18n = {
     LANGUAGE_STORAGE_KEY, DEFAULT_LANGUAGE, SUPPORTED_LANGUAGES,
-    getLanguage, locale, t, tn, text, message, applyStatic, onChange, setLanguage, updateDocument,
+    getLanguage, locale, t, tn, text, message, applyStatic, onChange, setLanguage, updateDocument, syncBackendLanguage,
   };
 
   updateDocument();
   applyStatic();
+  syncBackendLanguage();
+  if (document.readyState !== 'complete') {
+    document.addEventListener('DOMContentLoaded', syncBackendLanguage, { once: true });
+  }
 })();

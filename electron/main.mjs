@@ -9,6 +9,8 @@ import { createActions } from './actions.mjs';
 import { persistDeviceFile, resolveDeviceStorage, restoreDeviceFile } from './device-storage.mjs';
 import { persistMockFile, resolveMockStorage, restoreMockFile } from './mock-storage.mjs';
 import { saveXcodeListener } from './xcode-listener.mjs';
+import { localizeError, localizeSnapshot, translate, unsavedChangesDialog } from './i18n.mjs';
+import { createIpcHandlers } from './ipc.mjs';
 
 const page = new URL('./ui/index.html', import.meta.url);
 const mockStorage = resolveMockStorage(app.getPath('appData'), app.commandLine.getSwitchValue('user-data-dir'));
@@ -37,8 +39,8 @@ function persistDevices(profiles) {
 
 function snapshot() {
   const state = bridge.snapshot();
-  return { ...state, isolatedMockLibrary: mockStorage.isolated,
-    history: { ...state.history, warning: historyWarning } };
+  return localizeSnapshot({ ...state, isolatedMockLibrary: mockStorage.isolated,
+    history: { ...state.history, warning: historyWarning } });
 }
 
 function publish() {
@@ -54,7 +56,7 @@ function updateXcodeListener(listener) {
   try {
     saveXcodeListener(xcodeListenerFile, listener);
   } catch (error) {
-    console.error('Could not update the local Xcode listener file:', error.code);
+    console.error(translate('无法更新本机 Xcode 监听器文件：'), error.code);
   }
 }
 
@@ -79,10 +81,7 @@ function createWindow() {
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event) => event.preventDefault());
   window.webContents.on('will-prevent-unload', (event) => {
-    const choice = dialog.showMessageBoxSync(window, {
-      type: 'warning', buttons: ['继续编辑', '放弃更改'], defaultId: 0, cancelId: 0,
-      message: '有未保存的更改', detail: '关闭窗口会丢弃尚未保存的 Mock 或设备草稿更改。',
-    });
+    const choice = dialog.showMessageBoxSync(window, unsavedChangesDialog());
     if (choice === 1) event.preventDefault();
   });
   window.on('closed', () => { window = undefined; });
@@ -103,17 +102,9 @@ const actions = createActions({ bridge, persistMock, persistDevices, getMockWarn
   getHistoryFile: () => historyFile, onChange: publish, openStandardMockLibrary,
   showSaveDialog: (options) => dialog.showSaveDialog(window, options), copyText: (value) => clipboard.writeText(value) });
 
-for (const [name, handler] of Object.entries(actions)) {
-  ipcMain.handle(`bridge:${name}`, async (event, ...parameters) => {
-    if (event.sender !== window?.webContents || event.senderFrame !== window.webContents.mainFrame ||
-        event.senderFrame.url !== page.href) throw new Error('Invalid IPC source');
-    try {
-      const value = await handler(...parameters);
-      return { state: snapshot(), value };
-    } catch (error) {
-      return { state: snapshot(), error: error.message };
-    }
-  });
+const handlers = createIpcHandlers({ actions, snapshot, getWindow: () => window, pageHref: page.href });
+for (const [name, handler] of Object.entries(handlers)) {
+  ipcMain.handle(`bridge:${name}`, handler);
 }
 
 app.whenReady().then(() => {
@@ -139,6 +130,6 @@ app.on('will-quit', (event) => {
   if (draining) return;
   draining = true;
   setImmediate(() => {
-    bridge.stop().then(() => historyFile?.flush()).catch((error) => console.error(error)).finally(() => app.exit(0));
+    bridge.stop().then(() => historyFile?.flush()).catch((error) => console.error(localizeError(error))).finally(() => app.exit(0));
   });
 });

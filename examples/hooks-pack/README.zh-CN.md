@@ -2,6 +2,8 @@
 
 > [English](README.md) | **简体中文**
 
+> **输出语言**：`serve-profile` 默认输出英文；中文输出需使用 `--lang zh-CN` 或设置 `BLE2WIFI_LANG=zh-CN`。Pack 存储名称 `Checksum Demo (hooks Pack)` 保持英文。
+
 演示 **Path B 高级入口**：当 JSON DeviceProfile 的声明式 DSL 无法表达 CRC/校验和/任意脚本时，用受信任的本地 Pack 模块加载 hooks。
 
 - [`checksum-pack.mjs`](checksum-pack.mjs) — 单文件 Pack：`FFE0/FFE2` 写任意字节 → `onWrite` 计算 `sum(bytes)` 并通知 `FFE0/FFE1` `[首字节, 累加和]`；`onRead` 从 state 返回最近结果。
@@ -13,7 +15,16 @@ npm run serve -- --pack examples/hooks-pack/checksum-pack.mjs
 node examples/hooks-pack/smoke.mjs
 ```
 
-Electron：`npm start` → 设备库 → **导入 Pack** → 选择 `checksum-pack.mjs`（单文件，勿使用相对 import）→ 只读出现 `Pack` / `hooks 1` 徽标 → 通用设备模拟启动。导入仅在本次会话有效。
+默认英文模式下 `--check` 输出：`OK custom.checksum-demo — Checksum Demo (hooks Pack) (1 service / 2 characteristics)[hooks: 2]`，随后是 `Profile / Pack validation passed (1).`；中文模式（`--lang zh-CN`、`--lang=zh-CN` 或 `BLE2WIFI_LANG=zh-CN`）下输出中文消息、Pack 名称保持英文：`OK custom.checksum-demo — Checksum Demo (hooks Pack)（1 个服务 / 2 个特征）[hooks: 2]` / `Profile / Pack 校验通过（1 个）。` 可复现命令：
+
+```sh
+npm run serve -- --check --pack examples/hooks-pack/checksum-pack.mjs --lang zh-CN
+BLE2WIFI_LANG=zh-CN npm run serve -- --check --pack examples/hooks-pack/checksum-pack.mjs
+```
+
+非法语言值以退出码 2 失败，例如 `Unsupported language: fr (expected en or zh-CN)` 或 `Invalid BLE2WIFI_LANG value: de (expected en or zh-CN)`。
+
+Electron：`npm start` → **设备库** → **导入 Pack** → 选择 `checksum-pack.mjs`（单文件，勿使用相对 import）→ 只读出现 `Pack` / `hooks N` 徽标 → **通用设备模拟** 启动。导入仅在本次会话有效。
 
 > **安全**：Pack 会在 Node 主进程/CLI 中以你的权限执行任意代码，没有沙箱；只导入可信文件。
 

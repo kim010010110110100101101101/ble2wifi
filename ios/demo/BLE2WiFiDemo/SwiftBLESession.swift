@@ -7,7 +7,13 @@ import CoreBluetooth
 
 final class SwiftBLESession: NSObject, DemoBLESession, CBCentralManagerDelegate, CBPeripheralDelegate {
     weak var events: BLEConsoleEvents?
-    private(set) var status = "就绪"
+    private var statusKey = "status.ready"
+    private var statusArguments: [String: String] = [:]
+    private var statusMessage: String?
+    var status: String {
+        if let statusMessage = statusMessage { return statusMessage }
+        return DemoLocalization.text(forKey: statusKey, arguments: statusArguments)
+    }
     private(set) var devices: [String] = []
     private(set) var scanning = false
     private(set) var linked = false
@@ -37,12 +43,12 @@ final class SwiftBLESession: NSObject, DemoBLESession, CBCentralManagerDelegate,
             try BLE2WiFiConfiguration.configure(endpoint: endpoint, bearerToken: bearer?.isEmpty == false ? bearer : nil,
                                                 allowInsecure: true)
         } catch {
-            update(error.localizedDescription); return
+            update(message: error.localizedDescription); return
         }
         #endif
         scanning = true
         central = CBCentralManager(delegate: self, queue: .main)
-        update("正在启动搜索…")
+        update(key: "status.startingScan")
         let timeout = DispatchWorkItem { [weak self] in self?.stopScan() }
         scanTimeout = timeout
         DispatchQueue.main.asyncAfter(deadline: .now() + 12, execute: timeout)
@@ -53,7 +59,11 @@ final class SwiftBLESession: NSObject, DemoBLESession, CBCentralManagerDelegate,
         scanTimeout?.cancel()
         scanning = false
         central?.stopScan()
-        update(found.isEmpty ? "搜索已停止，未发现设备" : "搜索已停止，发现 \(found.count) 台设备")
+        if found.isEmpty {
+            update(key: "status.scanStoppedNone")
+        } else {
+            update(key: "status.scanStoppedFound", arguments: ["count": "\(found.count)"])
+        }
     }
 
     func connect(index: Int) {
@@ -64,11 +74,11 @@ final class SwiftBLESession: NSObject, DemoBLESession, CBCentralManagerDelegate,
         device.delegate = self
         connecting = true
         central.connect(device, options: nil)
-        update("正在连接 \(device.name ?? device.identifier.uuidString)…")
+        update(key: "status.connecting", arguments: ["name": device.name ?? device.identifier.uuidString])
         let timeout = DispatchWorkItem { [weak self] in
             guard let self = self, self.connecting else { return }
             self.resetSession()
-            self.update("连接超时，请重新搜索")
+            self.update(key: "status.connectTimeout")
         }
         connectTimeout = timeout
         DispatchQueue.main.asyncAfter(deadline: .now() + 12, execute: timeout)
@@ -81,11 +91,11 @@ final class SwiftBLESession: NSObject, DemoBLESession, CBCentralManagerDelegate,
         linked = false
         connecting = true
         clearChannels()
-        update("正在断开…")
+        update(key: "status.disconnecting")
         let timeout = DispatchWorkItem { [weak self] in
             guard let self = self, self.connecting else { return }
             self.resetSession()
-            self.update("断开超时，会话已重置")
+            self.update(key: "status.disconnectTimeout")
         }
         connectTimeout = timeout
         DispatchQueue.main.asyncAfter(deadline: .now() + 12, execute: timeout)
@@ -96,7 +106,7 @@ final class SwiftBLESession: NSObject, DemoBLESession, CBCentralManagerDelegate,
         characteristics.removeAll()
         pendingServices.removeAll()
         peripheral?.discoverServices(nil)
-        log("正在发现服务")
+        log(DemoLocalization.text(forKey: "status.discoveringServices"))
         events?.consoleUpdated()
     }
 
@@ -120,7 +130,8 @@ final class SwiftBLESession: NSObject, DemoBLESession, CBCentralManagerDelegate,
         guard characteristic.properties.contains(acknowledged ? .write : .writeWithoutResponse) else { return }
         let limit = peripheral.maximumWriteValueLength(for: type)
         guard fragment ? (!acknowledged && limit >= 20) : (data.count <= limit) else {
-            log(fragment ? "20 字节分片需要无响应写入" : "写入超出 \(limit) 字节上限")
+            let key = fragment ? "error.fragmentRequiresNoResponse" : "error.writeExceedsLimit"
+            log(DemoLocalization.text(forKey: key, arguments: ["limit": "\(limit)"]))
             return
         }
         sending = true
@@ -130,7 +141,7 @@ final class SwiftBLESession: NSObject, DemoBLESession, CBCentralManagerDelegate,
             transmit(data, peripheral, characteristic, type)
             let timeout = DispatchWorkItem { [weak self] in
                 guard let self = self, self.sending else { return }
-                self.finishWrite("写入确认超时")
+                self.finishWrite(DemoLocalization.text(forKey: "error.writeAckTimeout"))
             }
             writeTimeout = timeout
             DispatchQueue.main.asyncAfter(deadline: .now() + 10, execute: timeout)
@@ -142,13 +153,13 @@ final class SwiftBLESession: NSObject, DemoBLESession, CBCentralManagerDelegate,
 
     private func writeNext(_ data: Data, offset: Int, step: Int, peripheral: CBPeripheral, characteristic: CBCharacteristic, deadline: Date) {
         guard linked, sending, self.peripheral === peripheral else { return }
-        guard Date() < deadline else { finishWrite("发送超时"); return }
+        guard Date() < deadline else { finishWrite(DemoLocalization.text(forKey: "error.sendTimeout")); return }
         var next = offset
         if peripheral.canSendWriteWithoutResponse {
             next = min(offset + step, data.count)
             transmit(data.subdata(in: offset..<next), peripheral, characteristic, .withoutResponse)
         }
-        if next == data.count { finishWrite("发送完成（无响应写入）"); return }
+        if next == data.count { finishWrite(DemoLocalization.text(forKey: "log.sendCompleteWithoutResponse")); return }
         let nextOffset = next
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { [weak self, weak peripheral, weak characteristic] in
             guard let peripheral = peripheral, let characteristic = characteristic else { return }
@@ -162,7 +173,7 @@ final class SwiftBLESession: NSObject, DemoBLESession, CBCentralManagerDelegate,
 
     func reset() {
         resetSession()
-        update("会话已重置")
+        update(key: "status.sessionReset")
     }
 
     private func resetSession() {
@@ -201,8 +212,17 @@ final class SwiftBLESession: NSObject, DemoBLESession, CBCentralManagerDelegate,
 
     private func log(_ message: String) { events?.consoleLog(message) }
 
-    private func update(_ message: String) {
-        status = message
+    private func update(key: String, arguments: [String: String] = [:]) {
+        let message = DemoLocalization.text(forKey: key, arguments: arguments)
+        statusKey = key
+        statusArguments = arguments
+        statusMessage = nil
+        log(message)
+        events?.consoleUpdated()
+    }
+
+    private func update(message: String) {
+        statusMessage = message
         log(message)
         events?.consoleUpdated()
     }
@@ -213,25 +233,28 @@ final class SwiftBLESession: NSObject, DemoBLESession, CBCentralManagerDelegate,
         case .poweredOn:
             if scanning {
                 central.scanForPeripherals(withServices: nil, options: nil)
-                update("正在搜索蓝牙…")
+                update(key: "status.scanning")
             }
         case .unknown, .resetting: break
         default:
             let state = central.state.rawValue
             resetSession()
-            update("蓝牙或 WebSocket 未就绪（\(state)）")
+            update(key: "status.notReady", arguments: ["state": "\(state)"])
         }
     }
 
     func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral, advertisementData: [String: Any], rssi RSSI: NSNumber) {
         guard scanning, central === self.central, !found.contains(where: { $0.identifier == peripheral.identifier }) else { return }
         found.append(peripheral)
-        var label = "\(peripheral.name ?? "未命名设备") · \(RSSI) dBm"
+        var label = DemoLocalization.text(forKey: "device.cell", arguments: [
+            "name": peripheral.name ?? DemoLocalization.text(forKey: "device.unnamed"),
+            "rssi": "\(RSSI)"
+        ])
         #if BLE2WIFI
         if let address = peripheral.bridgeAddress { label += "\n\(address)" }
         #endif
         devices.append(label)
-        log("发现 \(label) · \(peripheral.identifier.uuidString)")
+        log(DemoLocalization.text(forKey: "log.foundDevice", arguments: ["label": label, "id": peripheral.identifier.uuidString]))
         events?.consoleUpdated()
     }
 
@@ -240,11 +263,11 @@ final class SwiftBLESession: NSObject, DemoBLESession, CBCentralManagerDelegate,
         connectTimeout?.cancel()
         connecting = false
         linked = true
-        update("已连接 \(peripheral.name ?? peripheral.identifier.uuidString)")
+        update(key: "status.connected", arguments: ["name": peripheral.name ?? peripheral.identifier.uuidString])
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
-        centralManager(central, didDisconnectPeripheral: peripheral, error: error ?? DemoError("蓝牙连接失败"))
+        centralManager(central, didDisconnectPeripheral: peripheral, error: error ?? DemoError(DemoLocalization.text(forKey: "error.connectionFailed")))
     }
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
@@ -254,13 +277,17 @@ final class SwiftBLESession: NSObject, DemoBLESession, CBCentralManagerDelegate,
         linked = false
         connecting = false
         clearChannels()
-        update(error?.localizedDescription ?? "蓝牙已断开")
+        if let error = error {
+            update(message: error.localizedDescription)
+        } else {
+            update(key: "status.disconnected")
+        }
     }
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
         guard linked, peripheral === self.peripheral else { return }
         let services = peripheral.services ?? []
-        guard error == nil, !services.isEmpty else { log(error?.localizedDescription ?? "未发现服务"); return }
+        guard error == nil, !services.isEmpty else { log(error?.localizedDescription ?? DemoLocalization.text(forKey: "error.noServices")); return }
         pendingServices = Set(services.map(\.uuid))
         for service in services { peripheral.discoverCharacteristics(nil, for: service) }
     }
@@ -271,14 +298,15 @@ final class SwiftBLESession: NSObject, DemoBLESession, CBCentralManagerDelegate,
         pendingServices.remove(service.uuid)
         if pendingServices.isEmpty {
             characteristics = (peripheral.services ?? []).flatMap { $0.characteristics ?? [] }
-            log("已发现 \(characteristics.count) 个特征")
+            log(DemoLocalization.text(forKey: "status.discoveredCharacteristics", arguments: ["count": "\(characteristics.count)"]))
             events?.consoleUpdated()
         }
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?) {
         guard linked, peripheral === self.peripheral else { return }
-        log(error?.localizedDescription ?? "\(characteristic.isNotifying ? "已订阅" : "已取消订阅") \(channelLabel(characteristic))")
+        let stateKey = characteristic.isNotifying ? "log.subscribed" : "log.unsubscribed"
+        log(error?.localizedDescription ?? DemoLocalization.text(forKey: stateKey, arguments: ["characteristic": channelLabel(characteristic)]))
         events?.consoleUpdated()
     }
 
@@ -291,6 +319,6 @@ final class SwiftBLESession: NSObject, DemoBLESession, CBCentralManagerDelegate,
 
     func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
         guard linked, peripheral === self.peripheral, sending else { return }
-        finishWrite(error?.localizedDescription ?? "写入已确认 \(channelLabel(characteristic))")
+        finishWrite(error?.localizedDescription ?? DemoLocalization.text(forKey: "log.writeAcknowledged", arguments: ["characteristic": channelLabel(characteristic)]))
     }
 }

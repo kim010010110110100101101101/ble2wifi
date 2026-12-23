@@ -6,7 +6,7 @@ export const mockRuleLimit = 512;
 export const mockResponseLimit = 16;
 const decoder = new TextDecoder('utf-8', { fatal: true });
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
-const typeLabels = { text: '文本', hex: 'Hex', json: 'JSON' };
+const typeLabels = { text: 'Text', hex: 'Hex', json: 'JSON' };
 
 export function responseTypeAt(types, index) {
   return types[Math.min(index, types.length - 1)];

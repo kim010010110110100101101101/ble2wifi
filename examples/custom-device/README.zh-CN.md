@@ -2,6 +2,8 @@
 
 > [English](README.md) | **简体中文**
 
+> **输出语言**：`npm run serve` / `node simulator/serve-profile.mjs` 默认输出英文；中文输出需使用 `--lang zh-CN` 或设置 `BLE2WIFI_LANG=zh-CN`。示例存储的数据名（如 `Custom Sensor (JSON Example)`）在两种语言下都保持英文。
+
 这是 [用 JSON DeviceProfile 对接自己的 BLE 协议](../../docs/custom-protocol-guide.zh-CN.md) 的配套示例。
 它只用 JSON 声明，不需要写 JS/hooks，演示：
 
@@ -32,7 +34,30 @@ npm run serve -- --profile examples/custom-device/device-profile.json
 npm run example:custom-device
 ```
 
-也可以在 Electron：`npm --prefix electron ci && npm start` → 设备库 → **导入 JSON** → 选择 `device-profile.json` → **校验 JSON** → **保存设备** → 联调台 → 通用设备模拟 → 启动。
+默认英文模式下 `--check` 输出：
+
+```text
+OK custom.sensor-demo — Custom Sensor (JSON Example) (1 service / 3 characteristics)
+Profile / Pack validation passed (1).
+```
+
+中文模式（`--lang zh-CN`、`--lang=zh-CN` 或 `BLE2WIFI_LANG=zh-CN`）下输出中文消息、Profile 名称保持英文：
+
+```text
+OK custom.sensor-demo — Custom Sensor (JSON Example)（1 个服务 / 3 个特征）
+Profile / Pack 校验通过（1 个）。
+```
+
+可复现命令：
+
+```sh
+npm run serve -- --check --profile examples/custom-device/device-profile.json --lang zh-CN
+BLE2WIFI_LANG=zh-CN npm run serve -- --check --profile examples/custom-device/device-profile.json
+```
+
+非法语言值以退出码 2 失败，例如 `--lang fr` 报 `Unsupported language: fr (expected en or zh-CN)`，`BLE2WIFI_LANG=de` 报 `Invalid BLE2WIFI_LANG value: de (expected en or zh-CN)`。
+
+也可以在 Electron：`npm --prefix electron ci && npm start` → **设备库** → **导入 JSON** → 选择 `device-profile.json` → **校验 JSON** → **保存设备** → 联调台 → **通用设备模拟** → 启动。
 
 ## 协议速查
 

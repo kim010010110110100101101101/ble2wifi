@@ -108,7 +108,7 @@ async function tempDir(t) {
 // validateCapture
 // ---------------------------------------------------------------------------
 
-test('validateCapture：示例抓包通过并返回不改入参的规范化副本', () => {
+test('validateCapture: example capture passes and returns a normalized copy without mutating the input', () => {
   assert.equal(CAPTURE_FORMAT, 'ble2wifi-capture');
   assert.equal(CAPTURE_VERSION, 1);
   assert.ok(CAPTURE_OPS.includes('scan.start'));
@@ -122,7 +122,7 @@ test('validateCapture：示例抓包通过并返回不改入参的规范化副�
   assert.equal(normalized.steps[0].events[0].name, 'Custom-Sensor');
 });
 
-test('validateCapture：拒绝非法顶层字段与 peripheral', () => {
+test('validateCapture: rejects invalid top-level fields and peripheral', () => {
   expectInvalid('null', null, '必须为 JSON 对象');
   expectInvalid('数组', [], '必须为 JSON 对象');
   const noFormat = clone(exampleCapture); delete noFormat.format;
@@ -145,7 +145,7 @@ test('validateCapture：拒绝非法顶层字段与 peripheral', () => {
   expectInvalid('peripheral 未知字段', { ...clone(exampleCapture), peripheral: { rssi: -1 } }, '不支持的字段');
 });
 
-test('validateCapture：拒绝非法 step / fields / result / events', () => {
+test('validateCapture: rejects invalid step / fields / result / events', () => {
   expectInvalid('step 非对象', { ...clone(exampleCapture), steps: [null] }, 'capture.steps[0]');
   expectInvalid('step 未知字段', { ...clone(exampleCapture), steps: [{ op: 'discover', what: 1 }] }, '不支持的字段');
   expectInvalid('缺少 op', { ...clone(exampleCapture), steps: [{ result: { ok: true } }] }, 'capture.steps[0].op');
@@ -170,7 +170,7 @@ test('validateCapture：拒绝非法 step / fields / result / events', () => {
 // captureToProfile
 // ---------------------------------------------------------------------------
 
-test('captureToProfile：示例抓包生成可编译的 DeviceProfile v3 草稿（3 个 FFE 特征）', () => {
+test('captureToProfile: example capture produces a compilable DeviceProfile v3 draft (3 FFE characteristics)', () => {
   const before = JSON.stringify(exampleCapture);
   const draft = captureToProfile(exampleCapture);
   assert.equal(JSON.stringify(exampleCapture), before, '不得修改入参');
@@ -209,7 +209,7 @@ test('captureToProfile：示例抓包生成可编译的 DeviceProfile v3 草稿�
   assert.ok(compiled.characteristics.has(WIRE('FFE0') + '/' + WIRE('FFE3')));
 });
 
-test('captureToProfile：properties 位掩码与属性名数组统一映射为规范属性名', () => {
+test('captureToProfile: properties bitmask and property-name arrays map to canonical property names', () => {
   const services = [{
     uuid: 'FFF0',
     characteristics: [
@@ -228,7 +228,7 @@ test('captureToProfile：properties 位掩码与属性名数组统一映射为�
   compileProfile(draft);
 });
 
-test('captureToProfile：跳过 2902 CCCD，其它 descriptor 保留 readable/writable 与空 value', () => {
+test('captureToProfile: skips 2902 CCCD and keeps readable/writable and empty value for other descriptors', () => {
   const services = [{
     uuid: 'FFF0',
     characteristics: [{
@@ -252,7 +252,7 @@ test('captureToProfile：跳过 2902 CCCD，其它 descriptor 保留 readable/wr
   compileProfile(draft);
 });
 
-test('captureToProfile：特征 value 取最后一次 read 或 notification 事件 value', () => {
+test('captureToProfile: characteristic value comes from the last read or notification event value', () => {
   const services = [{
     uuid: WIRE('FFF0'),
     characteristics: [
@@ -285,7 +285,7 @@ test('captureToProfile：特征 value 取最后一次 read 或 notification 事�
   compileProfile(draft);
 });
 
-test('captureToProfile：discover 数据异常时抛出友好错误', () => {
+test('captureToProfile: throws friendly errors for malformed discover data', () => {
   const withoutDiscover = clone(exampleCapture);
   withoutDiscover.steps = withoutDiscover.steps.filter((step) => step.op !== 'discover');
   expectProfileFailure('无 discover', () => captureToProfile(withoutDiscover), '需要带 result.services 的 discover 步骤');
@@ -305,7 +305,7 @@ test('captureToProfile：discover 数据异常时抛出友好错误', () => {
   expectProfileFailure('重复 service', () => captureToProfile(duplicateService), '未通过 compileProfile 校验');
 });
 
-test('captureToProfile：peripheral 从 capture.peripheral 或 scan.result 取，options 可覆盖', () => {
+test('captureToProfile: peripheral comes from capture.peripheral or scan.result, options can override', () => {
   const noPeripheral = clone(exampleCapture); delete noPeripheral.peripheral;
   const fromScan = captureToProfile(noPeripheral);
   assert.equal(fromScan.peripheral.name, 'Custom-Sensor');
@@ -336,7 +336,7 @@ test('captureToProfile：peripheral 从 capture.peripheral 或 scan.result 取�
   compileProfile(p2);
 });
 
-test('captureToProfile：缺失 peripheral 时 deviceIdForId(id) 与合法 MAC 缺省', () => {
+test('captureToProfile: derives deviceIdForId(id) and a valid MAC when peripheral is missing', () => {
   const bare = clone(exampleCapture);
   delete bare.peripheral;
   delete bare.steps[0].events;
@@ -358,7 +358,7 @@ test('captureToProfile：缺失 peripheral 时 deviceIdForId(id) 与合法 MAC �
   compileProfile(cjk);
 });
 
-test('captureToProfile：connect 的 mtu/maxWriteLength 可选写入 options，越界值忽略', () => {
+test('captureToProfile: copies connect mtu/maxWriteLength into options and ignores out-of-range values', () => {
   assert.deepEqual(captureToProfile(exampleCapture).options, { mtu: 64, maxWriteLength: 64 });
   const none = clone(exampleCapture); none.steps[1].result = { ok: true };
   const noOptions = captureToProfile(none);
@@ -370,7 +370,7 @@ test('captureToProfile：connect 的 mtu/maxWriteLength 可选写入 options，�
   assert.deepEqual(captureToProfile(mixed).options, { mtu: 23 });
 });
 
-test('captureToProfile：options 校验与错误', () => {
+test('captureToProfile: options validation and errors', () => {
   expectProfileFailure('未知 options 字段', () => captureToProfile(exampleCapture, { foo: 1 }), '不支持的字段');
   expectProfileFailure('非法 id', () => captureToProfile(exampleCapture, { id: 'Bad ID' }), '未通过 compileProfile 校验');
   expectProfileFailure('非法 address', () => captureToProfile(exampleCapture, { address: 'nope' }), '合法 MAC 地址');
@@ -382,7 +382,7 @@ test('captureToProfile：options 校验与错误', () => {
 // replayCapture
 // ---------------------------------------------------------------------------
 
-test('replayCapture：示例抓包针对示例 DeviceProfile 回放通过', async () => {
+test('replayCapture: example capture replays against the example DeviceProfile', async () => {
   await withExampleServer(async ({ server, url }) => {
     const summary = await replayCapture({ capture: exampleCapture, url });
     assert.equal(summary.ok, true);
@@ -402,7 +402,7 @@ test('replayCapture：示例抓包针对示例 DeviceProfile 回放通过', asyn
   });
 });
 
-test('replayCapture：endpoint 支持 URL 与 startSimulator server 对象', async () => {
+test('replayCapture: endpoint accepts a URL or a startSimulator server object', async () => {
   await withExampleServer(async ({ url }) => {
     const summary = await replayCapture({ capture: exampleCapture, endpoint: url });
     assert.equal(summary.ok, true);
@@ -414,7 +414,7 @@ test('replayCapture：endpoint 支持 URL 与 startSimulator server 对象', asy
   });
 });
 
-test('replayCapture：Bearer token 正确时通过，缺失/错误时清晰失败', async () => {
+test('replayCapture: passes with a correct Bearer token and fails clearly when missing or wrong', async () => {
   await withExampleServer(async ({ url }) => {
     const summary = await replayCapture({ capture: exampleCapture, endpoint: url, token: 'top-secret' });
     assert.equal(summary.ok, true);
@@ -433,7 +433,7 @@ test('replayCapture：Bearer token 正确时通过，缺失/错误时清晰失�
   }, { bearerToken: 'top-secret' });
 });
 
-test('replayCapture：result 子集不匹配抛带步骤信息的 CaptureError', async () => {
+test('replayCapture: result subset mismatch throws a CaptureError with step info', async () => {
   await withExampleServer(async ({ url }) => {
     const bad = clone(exampleCapture);
     bad.steps[4].result.value = 'AAA=';
@@ -452,7 +452,7 @@ test('replayCapture：result 子集不匹配抛带步骤信息的 CaptureError',
   });
 });
 
-test('replayCapture：事件子集不匹配时等待超时并报告同名差异', async () => {
+test('replayCapture: event subset mismatch times out and reports same-name differences', async () => {
   await withExampleServer(async ({ url }) => {
     const bad = clone(exampleCapture);
     bad.steps[0].events[0].name = 'Other-Sensor';
@@ -471,7 +471,7 @@ test('replayCapture：事件子集不匹配时等待超时并报告同名差异'
   });
 });
 
-test('replayCapture：等待未声明的 notification 超时会清晰报错', async () => {
+test('replayCapture: waiting for an undeclared notification times out with a clear error', async () => {
   await withExampleServer(async ({ url }) => {
     const waitNotification = clone(exampleCapture);
     waitNotification.steps[3].events = [{ event: 'notification', characteristicUuid: WIRE('FFE1') }];
@@ -487,7 +487,7 @@ test('replayCapture：等待未声明的 notification 超时会清晰报错', as
   });
 });
 
-test('replayCapture：缓冲提前到达的事件，未声明事件不阻塞', async (t) => {
+test('replayCapture: buffers events that arrive early and undeclared events do not block', async (t) => {
   const wss = new WebSocketServer({ host: '127.0.0.1', port: 0 });
   await once(wss, 'listening');
   const received = [];
@@ -535,7 +535,7 @@ test('replayCapture：缓冲提前到达的事件，未声明事件不阻塞', a
   assert.equal(received[1].op, 'scan.stop');
 });
 
-test('replayCapture：无 result 的步骤等成功结果；意外失败会报错', async () => {
+test('replayCapture: steps without result wait for a successful result; unexpected failures report an error', async () => {
   await withExampleServer(async ({ url }) => {
     const bare = clone(exampleCapture);
     for (const step of bare.steps) delete step.result;
@@ -564,7 +564,7 @@ test('replayCapture：无 result 的步骤等成功结果；意外失败会报�
   });
 });
 
-test('replayCapture：支持预期失败 result: { ok:false } 的子集比较', async () => {
+test('replayCapture: supports subset comparison for expected failures result: { ok:false }', async () => {
   const withFailure = clone(exampleCapture);
   withFailure.steps.splice(7, 0, {
     op: 'read',
@@ -590,7 +590,7 @@ test('replayCapture：支持预期失败 result: { ok:false } 的子集比较', 
   });
 });
 
-test('replayCapture：options 与抓包校验错误清晰', async () => {
+test('replayCapture: options and capture validation errors are clear', async () => {
   await assert.rejects(replayCapture({ capture: { format: 'x' } }), (error) => error.code === 'CAPTURE_INVALID' && error.message.includes('capture.format'));
   await assert.rejects(replayCapture({ capture: exampleCapture }), (error) => error.code === 'REPLAY_OPTIONS' && error.message.includes('options.url'));
   await assert.rejects(replayCapture({ capture: exampleCapture, url: 'http://127.0.0.1:1/ble' }), (error) => error.code === 'REPLAY_OPTIONS' && error.message.includes('ws:// 或 wss://'));
@@ -607,7 +607,7 @@ test('replayCapture：options 与抓包校验错误清晰', async () => {
   }
 });
 
-test('replayCapture：连接被拒绝时给出清晰的连接错误', async () => {
+test('replayCapture: gives a clear connection error when the connection is refused', async () => {
   const probe = createServer();
   await new Promise((resolveListen) => probe.listen(0, '127.0.0.1', resolveListen));
   const port = probe.address().port;
@@ -625,7 +625,7 @@ test('replayCapture：连接被拒绝时给出清晰的连接错误', async () =
 // capture-cli.mjs (subprocess)
 // ---------------------------------------------------------------------------
 
-test('CLI import：--id/--name 覆盖并写出可编译的 profile JSON', async (t) => {
+test('CLI import: --id/--name override and write a compilable profile JSON', async (t) => {
   const dir = await tempDir(t);
   const out = join(dir, 'capture-profile.json');
   const result = await runCli(['import', '--capture', exampleCapturePath, '--out', out, '--id', 'custom.sensor-demo', '--name', '抓包导入示例']);
@@ -644,7 +644,7 @@ test('CLI import：--id/--name 覆盖并写出可编译的 profile JSON', async 
   assert.equal(compiled.characteristics.size, 3);
 });
 
-test('CLI import：默认 id/name；非法抓包退出 1；参数错误退出 2', async (t) => {
+test('CLI import: default id/name; invalid capture exits 1; argument error exits 2', async (t) => {
   const dir = await tempDir(t);
   const out = join(dir, 'default-profile.json');
   const ok = await runCli(['import', '--capture', exampleCapturePath, '--out', out]);
@@ -677,7 +677,7 @@ test('CLI import：默认 id/name；非法抓包退出 1；参数错误退出 2'
   assert.ok(unknown.stderr.includes('未知选项'));
 });
 
-test('CLI replay --profile：进程内启动模拟器回放并打印 PASS / --verbose', async () => {
+test('CLI replay --profile: starts an in-process simulator, replays, and prints PASS / --verbose', async () => {
   const result = await runCli(['replay', '--capture', exampleCapturePath, '--profile', exampleProfilePath, '--verbose'], { timeout: 20000 });
   assert.equal(result.code, 0, result.stderr);
   assert.ok(result.stdout.includes('PASS: 回放通过'));
@@ -687,7 +687,7 @@ test('CLI replay --profile：进程内启动模拟器回放并打印 PASS / --ve
   assert.equal(result.stderr, '');
 });
 
-test('CLI replay：错误预期退出 1 并输出步骤信息', async (t) => {
+test('CLI replay: expected failure exits 1 and prints step info', async (t) => {
   const dir = await tempDir(t);
   const bad = clone(exampleCapture);
   bad.steps[4].result.value = 'AAA=';
@@ -700,7 +700,7 @@ test('CLI replay：错误预期退出 1 并输出步骤信息', async (t) => {
   assert.ok(!result.stdout.includes('PASS'));
 });
 
-test('CLI replay --url：支持 --token 对已运行模拟器回放', async () => {
+test('CLI replay --url: supports --token for replaying against a running simulator', async () => {
   await withExampleServer(async ({ url }) => {
     // Omitting the ws:// prefix also works (the CLI adds ws://, and replay appends /ble to a root path).
     const plain = await runCli(['replay', '--capture', exampleCapturePath, '--url', url.replace('ws://', '')], { timeout: 20000 });
@@ -719,7 +719,7 @@ test('CLI replay --url：支持 --token 对已运行模拟器回放', async () =
   }, { bearerToken: 'cli-secret' });
 });
 
-test('CLI：参数错误退出 2，--help 退出 0', async () => {
+test('CLI: argument errors exit 2 and --help exits 0', async () => {
   const none = await runCli([]);
   assert.equal(none.code, 2);
   assert.ok(none.stderr.includes('缺少子命令'));
@@ -737,7 +737,7 @@ test('CLI：参数错误退出 2，--help 退出 0', async () => {
   assert.ok(help.stdout.includes('--capture'));
 });
 
-test('CLI：通过符号链接（npm bin 布局）调用仍进入入口', async (t) => {
+test('CLI: invoking through a symlink (npm bin layout) still enters the entry point', async (t) => {
   const dir = await tempDir(t);
   const link = join(dir, 'ble2wifi-capture');
   await symlink(cliPath, link);

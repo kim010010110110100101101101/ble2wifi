@@ -2,6 +2,8 @@
 
 > [English](path-a-json-deviceprofile-plan.md) | **简体中文**
 
+> **输出语言**：`serve-profile` 默认输出英文；中文输出需使用 `--lang zh-CN` 或设置 `BLE2WIFI_LANG=zh-CN`。内置示例与 Profile 名称保持存储的英文数据名（如 `Custom Sensor (JSON Example)`）。
+
 日期：2026-12-22。依据：上一轮 review 选定 **路径 A：JSON DeviceProfile** 作为用户对接自己 BLE 协议的主路径。目标是把“写一个 JSON → 校验 → 启动 → App/WS 联调”的链路补成可自助完成的开箱体验；hooks/Pack 仍作为高级路径保留。
 
 ## 范围
@@ -21,7 +23,7 @@ node simulator/serve-profile.mjs --profile a.json [--profile b.json ...] [--host
 - 未传 `--port` 默认 8765；`--port 0` 随机端口，输出实际 `Endpoint: ws://<host>:<port>/ble`。
 - 未传 `--host` 默认 127.0.0.1；非回环且未传 token → 自动生成并输出 `Bearer token: ...`。
 - 1 个 profile 用 `startSimulator({device})`，多个用 `startSimulator({devices})`。
-- 校验失败/无法读取/非法 JSON → stderr 明确信息、exit 1；参数错误 → usage、exit 2；`--check` 成功打印 `OK <id> — <name>（N 个服务 / M 个特征）`。
+- 校验失败/无法读取/非法 JSON → stderr 明确信息、exit 1；参数错误 → usage、exit 2；`--check` 成功时默认（英文）打印 `OK <id> — <name> (N services / M characteristics)` 与 `Profile / Pack validation passed (N).`；中文模式（`--lang zh-CN` 或 `BLE2WIFI_LANG=zh-CN`）打印 `OK <id> — <name>（N 个服务 / M 个特征）` 与 `Profile / Pack 校验通过（N 个）。`（`<name>` 仍为英文数据名，如 `Custom Sensor (JSON Example)`）。
 
 ## 示例 Profile 契约
 

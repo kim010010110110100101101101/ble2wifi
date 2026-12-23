@@ -4,27 +4,28 @@
 
 ## 后续修复验证：2026-12-23 Round 5（按开源 review 逐条修复）
 
-本轮针对模块缺口完成：模拟器 3 个确认缺陷、iOS/Android 单请求超时隔离、Android 28 项 JVM/Robolectric 测试与 API 表面审计、Android 模拟器 smoke 自动化、许可证/PII/tag 发布门禁、iOS 两个 Demo 的 Simulator CI 构建、社区与发布文档。同日后续补齐英文为主的界面国际化（可切换并持久化简体中文）、英文主文档 + 中文副本以及英文代码注释。可复现命令见 [README.md](../README.zh-CN.md#运行测试) 与 [RELEASING.md](../RELEASING.md)。
+本轮针对模块缺口完成：模拟器 3 个确认缺陷、iOS/Android 单请求超时隔离、Android 28 项 JVM/Robolectric 测试与 API 表面审计、Android 模拟器 smoke 自动化、许可证/PII/tag 发布门禁、iOS 两个 Demo 的 Simulator CI 构建、社区与发布文档。同日后续补齐英文为主的界面国际化（可切换并持久化简体中文）、英文主文档 + 中文副本以及英文代码注释，随后完成 simulator/Electron/scripts CLI 与 iOS Demo 的运行时国际化（默认英文、可切中文）。可复现命令见 [README.md](../README.zh-CN.md#运行测试) 与 [RELEASING.md](../RELEASING.md)。
 
 | 验证 | 结果 | 命令 / 证据 |
 | --- | --- | --- |
-| 模拟器 / CLI / 协议 / Pack / 抓包 | **192 / 192 通过**（新增分片累计上限、localhost/::1、域名抓包 URL 回归） | `npm --prefix simulator test` |
-| Electron 后端 | **79 / 79 通过** | `npm --prefix electron test` |
-| Playwright UI + native Electron | **46 / 46 通过**（原 41 + 4 项浏览器 i18n 测试 + 1 项原生语言切换/重启持久化测试） | `npm --prefix electron run test:ui` |
-| UI i18n + 双语文档 | 首次启动默认英文；切到简体中文立即生效并在刷新/重启后保持；23 对英/中文档含切换器；555 条相对 Markdown 链接可解析；JS/Swift/ObjC/Java/Shell 源码无中文注释残留 | `npm --prefix electron run test:ui`；`node scripts/release-check.mjs` |
+| 模拟器 / CLI / 协议 / Pack / 抓包 | **207 / 207 通过**（原 192 + locale 引导 + 14 项运行时 i18n 测试；旧断言在 `BLE2WIFI_LANG=zh-CN` 下运行） | `npm --prefix simulator test` |
+| Electron 后端 | **89 / 89 通过**（原 79 + 9 项运行时 i18n/IPC 测试 + locale 引导项） | `npm --prefix electron test` |
+| Playwright UI + native Electron | **50 / 50 通过**（原 41 + 5 项浏览器 i18n 测试 + 4 项原生语言切换/对话框/持久化测试） | `npm --prefix electron run test:ui` |
+| UI i18n + 双语文档 | 首次启动默认英文；切到简体中文立即生效并在刷新/重启后保持；23 对英/中文档含切换器；568 条相对 Markdown 链接可解析；JS/Swift/ObjC/Java/Shell 源码无中文注释残留 | `npm --prefix electron run test:ui`；`node scripts/release-check.mjs` |
 | Swift SDK 集成 | **13 / 13 通过**；Swift Demo 与 ObjC Demo 均 `xcodebuild ... -sdk iphonesimulator` 成功（ObjC 头已映射 `CBDescriptor`） | `npm --prefix simulator run test:ios`；xcodebuild 两 scheme |
-| 静态检查 | **91 个 JS 文件** `node --check` + 两包 ESLint 通过（新增 root scripts 检查；含 i18n 模块与语言测试） | `npm run check` |
-| 工具测试 / 示例 | tools **11 / 11**；custom-device 14 checks；hooks Pack 6 checks | `npm run test:tools`、`npm run example:*` |
-| 打包安装烟测 | npm tarball **32 files**（含 3 份法律文件）；干净目录安装后两 bin + JS API **6 checks PASS** | `npm run test:pack` |
+| 静态检查 | **105 个 JS 文件** `node --check` + 两包 ESLint 通过（新增 root scripts 检查；含 i18n 模块与语言测试） | `npm run check` |
+| 工具测试 / 示例 | tools **19 / 19**；custom-device 14 checks；hooks Pack 6 checks；默认英文下示例均通过 | `npm run test:tools`、`npm run example:*` |
+| 运行时国际化 | CLI/后端默认英文；`--lang zh-CN` / `BLE2WIFI_LANG=zh-CN` 切中文；Electron 后端诊断与原生对话框通过 `setLanguage` IPC 跟随 UI 语言；目录含 simulator 622 条源短语 + 69 模板、Electron 110 条 + 18 模板、scripts 528 条；内置数据名/schema 说明英文；iOS Demo 英文默认，109 key en/zh-Hans 词典，支持系统语言与界面选择；所有测试标题英文 | `npm run test:tools`；`npm --prefix simulator test`；`npm --prefix electron test`；`npm --prefix electron run test:ui`；`node ios/demo/verify-localization.mjs`；`node scripts/release-check.mjs` |
+| 打包安装烟测 | npm tarball **34 files**（含 3 份法律文件、i18n 目录，排除测试与 `test-locale.mjs`）；干净目录安装后两 bin + JS API **6 checks PASS** | `npm run test:pack` |
 | Android JVM 测试 | **28 / 28 通过**（JUnit 4 + Robolectric 4.14.1 + OkHttp MockWebServer；`--rerun-tasks` 复核） | `npm run android:test` |
 | Android API 审计 | **308 / 308 成员覆盖，0 missing / 0 conflicts**（9 个被 Hook 重映射类型 vs android-35） | `npm run android:api-diff` |
 | Android 模拟器 smoke | 临时 API 35 arm64 AVD：Generic **41 checks**、GattStatus **9 checks**、Echo **PASS**；`--create-avd` 与 CI 用 `--serial --skip-build` 两路径均通过 | `npm run android:smoke -- --avd <新AVD> --create-avd`；日志 `/tmp/android-smoke-final.log`、`/tmp/android-smoke-serial2.log` |
 | iOS Swift 测试 | **13 / 13 通过**（8s 超时仅失败当前请求；非传输断开不关会话） | `npm --prefix simulator run test:ios` |
-| 发布就绪检查 | 无 tag：**31 passed / 0 failed**；带 `--tag v0.1.1`：**32 passed / 0 failed** | `npm run release:check` / `node scripts/release-check.mjs --tag v0.1.1` |
+| 发布就绪检查 | 无 tag：**35 passed / 0 failed**；带 `--tag v0.1.1`：**36 passed / 0 failed** | `npm run release:check` / `node scripts/release-check.mjs --tag v0.1.1` |
 | CocoaPods git-tag 安装 | 干净临时工程使用 `:git => 'file://<repo>', :tag => 'v0.1.1'`，`pod install` 解析 `BLE2WiFi (0.1.1)` 成功（CocoaPods 1.16.2 / Ruby 3.4 需 UTF-8 locale） | 临时 Podfile 实测 |
 | Android 产物法律文件 | AAR `assets/licenses/{LICENSE,NOTICE,THIRD_PARTY_NOTICES.md}`；Hook JAR `META-INF/{LICENSE,NOTICE,THIRD_PARTY_NOTICES.md}`（`unzip`/`jar tf` 实查） | 构建后检查见 CI |
 
-**未因此改变的边界**：外部真实目标 App、Android 实体真机、iOS 真机通用可选能力、Windows 原生 e2e、CI 在真实 GitHub 运行、npm/Maven/CocoaPods 远端发布仍为 BLOCKED / NOT RUN；Android smoke 为模拟器证据，不能替代真机。抓包仍无自动录制器、行为仍无图形编辑器、Electron 仍无签名安装包。界面外壳、文档与源码注释现为英文默认并带中文切换/副本；CLI/后端诊断消息、Mock 数据、测试名称以及未本地化的真实命令输出示例仍保留原中文。
+**未因此改变的边界**：外部真实目标 App、Android 实体真机、iOS 真机通用可选能力、Windows 原生 e2e、CI 在真实 GitHub 运行、npm/Maven/CocoaPods 远端发布仍为 BLOCKED / NOT RUN；Android smoke 为模拟器证据，不能替代真机。抓包仍无自动录制器、行为仍无图形编辑器、Electron 仍无签名安装包。界面外壳、CLI/后端诊断、文档、测试标题与源码注释现为英文默认并带中文切换/翻译；内置设备/Profile/规则名与 schema 说明为英文专有数据名，不做机器翻译。验收证据中作为历史实测记录保留的原始中文 stdout 不伪译；示例源码注释与用户数据不会被改写。原本已是英文的后端消息在中文模式下仍为英文；iOS Demo 使用内嵌词典而非 `.lproj` 资源，因此 `ios/demo/Info.plist` 权限说明保持英文。
 
 **历史与 tag 处理**：原先 15 个本地提交已重写，作者/committer 统一为 `BLE2WiFi contributors <contributors@ble2wifi.invalid>`，旧版未脱敏记录已从历史树替换，旧 refs/original 与对象已清理；过期的 `v0.1.0` tag 已删除，本次修复提交使用 `v0.1.1` tag（仅本地，未 push）。**公开仓库前仍需人工**：确认真实 GitHub 仓库/命名空间并替换假设 URL/CODEOWNERS；实际 push、registry 凭据与签名/公证；真实目标 App/真机验收。
 

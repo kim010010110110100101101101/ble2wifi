@@ -102,13 +102,18 @@ Before executing cases, the acceptance record (using the §8 template) must firs
 Run in the repository root (Node >= 22.12, no extra dependencies):
 
 ```sh
-node scripts/real-device-preflight.mjs                              # 人读诊断，退出码恒 0
-node scripts/real-device-preflight.mjs --json                       # 机器可读 JSON，仅输出一份 JSON
-node scripts/real-device-preflight.mjs --strict                     # 有阻断项时退出码 1
-node scripts/real-device-preflight.mjs --target ios --strict         # 仅按 iOS gate（其他平台不参与判定）
+node scripts/real-device-preflight.mjs                              # human-readable diagnostics; always exits 0
+node scripts/real-device-preflight.mjs --json                       # machine-readable JSON; outputs only one JSON document
+node scripts/real-device-preflight.mjs --strict                     # exit 1 when blockers exist
+node scripts/real-device-preflight.mjs --target ios --strict         # evaluate only the iOS gate (other platforms do not participate)
 node scripts/real-device-preflight.mjs --target android --strict
 node scripts/real-device-preflight.mjs --target-app --bundle-id com.example.host --target ios --strict
+
+# Chinese report: English is the default; add --lang zh-CN or set BLE2WIFI_LANG=zh-CN
+node scripts/real-device-preflight.mjs --lang zh-CN
 ```
+
+> **Output language**: the preflight report (plain text and human-readable JSON text fields) is English by default; pass `--lang zh-CN` or set `BLE2WIFI_LANG=zh-CN` for Simplified Chinese. Statuses, check ids, paths, and counts stay unchanged. Earlier 2026-12-23 measured runs predate this default and are summarized in English in the [measurement record](real-device-acceptance-results.md); the Chinese CLI messages are historical, not a new measurement.
 
 **Parameters and exit codes**
 
@@ -120,6 +125,7 @@ node scripts/real-device-preflight.mjs --target-app --bundle-id com.example.host
 | `--port <n>` | Debugging port to probe (default 8765) |
 | `--bundle-id <id>` | Bundle ID matched against iOS profiles (default `dev.ble2wifi.iosdemo`, i.e. the Swift Demo) |
 | `--target-app` | Declares the subject is an external real target app, which requires a non-Demo `--bundle-id`; without this declaration, preflight emits a `target-app` warning reminding that a Demo must not be treated as the target app |
+| `--lang <en\|zh-CN>` | Output language, default `en` (also `BLE2WIFI_LANG`); localizes report text and human-readable JSON messages |
 | `-h, --help` | Help |
 
 - Exit code `2` indicates invalid arguments; missing tools, no connected device, etc. do not crash the script — they are recorded as `available: false`, `fail/skip`, and it continues.
@@ -194,7 +200,7 @@ node scripts/real-device-preflight.mjs --target-app --bundle-id com.example.host
 
   ```sh
   xcodebuild -workspace ios/demo/BLE2WiFiDemo.xcworkspace -scheme BLE2WiFiDemo \
-    -configuration Debug -destination 'platform=iOS,id=<设备UDID>' \
+    -configuration Debug -destination 'platform=iOS,id=<device UDID>' \
     -derivedDataPath /tmp/ble2wifi-dd \
     DEVELOPMENT_TEAM=<TeamID> CODE_SIGN_STYLE=Automatic -allowProvisioningUpdates build
   ```
@@ -225,7 +231,7 @@ Notes:
 
 1. `cd ios/demo && pod install && open BLE2WiFiDemo.xcworkspace`.
 2. Choose a scheme (Swift: `BLE2WiFiDemo`, Bundle ID `dev.ble2wifi.iosdemo`; ObjC: `BLE2WiFiObjCDemo`, Bundle ID `dev.ble2wifi.iosobjcdemo`) and a connected physical iPhone, confirm the signing team, build Debug, and Run.
-3. On the app's **Devices** page, enter the `ws://<Mac IP>:8765/ble` and Bearer Token shown by Electron → **Scan Bluetooth** → select `BLE2WiFi ...` to connect; on the **Send/Receive** page, **Discover services and characteristics** → select a characteristic to read/subscribe/write; view records such as `tcblesend:` / `tcble rcomm:` on the **Logs** page. The app can also pre-fill via the environment variables `BLE2WIFI_DEMO_URL`, `BLE2WIFI_DEMO_TOKEN`, `BLE2WIFI_DEMO_PAYLOAD`, `BLE2WIFI_DEMO_EXPECTED` (injected on a real device via Xcode Scheme → Run → Arguments → Environment Variables, or the `DEVICECTL_CHILD_` approach in §3.3 Option B).
+3. On the app's **Devices** page, enter the `ws://<Mac IP>:8765/ble` and Bearer Token shown by Electron → **Search Bluetooth** → select `BLE2WiFi ...` to connect; on the **Send/Receive** page, **Discover services and characteristics** → select a characteristic to read/subscribe/write; view records such as `tcblesend:` / `tcble rcomm:` on the **Log** tab. The Demo UI is English by default; the navigation-bar **Language** button offers **English / 简体中文 / Follow System**, applies the choice in place, and persists it in `BLE2WiFi.demo.language` (see [ios/demo/README.md](../ios/demo/README.md)). The app can also pre-fill via the environment variables `BLE2WIFI_DEMO_URL`, `BLE2WIFI_DEMO_TOKEN`, `BLE2WIFI_DEMO_PAYLOAD`, `BLE2WIFI_DEMO_EXPECTED` (injected on a real device via Xcode Scheme → Run → Arguments → Environment Variables, or the `DEVICECTL_CHILD_` approach in §3.3 Option B).
 4. On first run you may encounter: a local network permission prompt (tap Allow), trusting the developer certificate, and device unlock; all of these must be confirmed by the device holder on the phone and cannot be forged by the command line.
 5. Manual debugging cases and expectations are in §5; for VCI/ELM327 scenarios, first import the corresponding example project in Electron and start it, or use the automated smoke in §3.3 Option B.
 
@@ -246,21 +252,21 @@ Build the real-device `.app` (Swift as an example; see §3.1 for signing):
 ```sh
 cd ios/demo
 xcodebuild -workspace BLE2WiFiDemo.xcworkspace -scheme BLE2WiFiDemo \
-  -configuration Debug -destination 'platform=iOS,id=<设备UDID>' \
+  -configuration Debug -destination 'platform=iOS,id=<device UDID>' \
   -derivedDataPath /tmp/ble2wifi-dd \
   DEVELOPMENT_TEAM=<TeamID> CODE_SIGN_STYLE=Automatic -allowProvisioningUpdates build
 APP=/tmp/ble2wifi-dd/Build/Products/Debug-iphoneos/BLE2WiFiDemo.app
 codesign -dvvv "$APP" 2>&1 | grep -E 'Identifier|TeamIdentifier|Authority'
-xcrun devicectl device install app --device <CoreDevice ID 或 UDID> "$APP"
+xcrun devicectl device install app --device <CoreDevice ID or UDID> "$APP"
 ```
 
 Launch automated smoke: inject environment variables into the app with the `DEVICECTL_CHILD_` prefix (`devicectl process launch --help` states that `DEVICECTL_CHILD_`-prefixed variables in the caller environment become app environment variables; alternatively use `--environment-variables '<JSON>'` to override all at once):
 
 ```sh
-# 终端 A：先在 Mac 上启动带 Bearer Token 的 LAN 联调服务（项目按场景选择）
-# 终端 B：构建并安装好 Demo 后，在仓库根目录执行
-TOKEN='<本次监听的 Bearer Token>'
-MAC_IP='<Mac 局域网 IP>'
+# Terminal A: start the LAN debugging service with a Bearer Token on the Mac first (choose the project per scenario)
+# Terminal B: after building and installing the Demo, run from the repository root
+TOKEN='<current listener Bearer Token>'
+MAC_IP='<Mac LAN IP>'
 LOG=evidence/ios-vci-smoke.log
 
 DEVICECTL_CHILD_BLE2WIFI_DEMO_URL="ws://$MAC_IP:8765/ble" \
@@ -268,14 +274,14 @@ DEVICECTL_CHILD_BLE2WIFI_DEMO_TOKEN="$TOKEN" \
 DEVICECTL_CHILD_BLE2WIFI_DEMO_PAYLOAD="$(sed -n '1p' ios/demo/vci-smoke.txt)" \
 DEVICECTL_CHILD_BLE2WIFI_DEMO_EXPECTED="$(sed -n '2p' ios/demo/vci-smoke.txt)" \
 xcrun devicectl device process launch --console --terminate-existing \
-  --device <CoreDevice ID 或 UDID> dev.ble2wifi.iosdemo --vci-smoke > "$LOG" 2>&1 &
+  --device <CoreDevice ID or UDID> dev.ble2wifi.iosdemo --vci-smoke > "$LOG" 2>&1 &
 LAUNCH_PID=$!
-# 最多等 40 秒；出现 PASS/FAIL 即提前结束等待
+# Wait at most 40 seconds; stop waiting as soon as PASS/FAIL appears
 for i in $(seq 1 80); do grep -qE 'BLE2WiFiDemo: (PASS|FAIL):' "$LOG" && break; sleep 0.5; done
 grep -E 'BLE2WiFiDemo: (PASS|FAIL):' "$LOG"
-# Demo 在 PASS 后不会自行退出；用日志中的进程号结束本次测试进程（不是验收失败）
+# The Demo does not exit after PASS; terminate the test process using the PID in the log (not an acceptance failure)
 APP_PID=$(sed -nE 's/.*BLE2WiFiDemo\[([0-9]+):.*/\1/p' "$LOG" | head -1)
-[ -n "$APP_PID" ] && xcrun devicectl device process terminate --device <CoreDevice ID 或 UDID> --pid "$APP_PID"
+[ -n "$APP_PID" ] && xcrun devicectl device process terminate --device <CoreDevice ID or UDID> --pid "$APP_PID"
 wait $LAUNCH_PID
 ```
 
@@ -290,7 +296,7 @@ wait $LAUNCH_PID
 
 - `--console` logs include both `NSLog` `BLE2WiFiDemo:` lines and SDK diagnostic lines (`[BLE2WiFi][WS ...]`, `[BLE2WiFi][CENTRAL ...]`); measured examples:
   - `[BLE2WiFi][WS ...] opening ws://... auth=present pid=... bundle=dev.ble2wifi.iosdemo`
-  - `[BLE2WiFi][WS ...] transport local=<手机IP>:<端口> remote=<MacIP>:8765 protocol=http/1.1 ... HTTP=101`
+  - `[BLE2WiFi][WS ...] transport local=<phone IP>:<port> remote=<Mac IP>:8765 protocol=http/1.1 ... HTTP=101`
   - `BLE2WiFiDemo: Subscribed` / `Write FFF2 · 69 B / 4 fragments` / `Notification matched FFF1 · 78 B` / `PASS: VCI notification matched`
 - Real-device installation: `xcrun devicectl device install app --device <id> <path.app> > evidence/ios-install.log 2>&1`; confirm `App installed` and `bundleID`.
 - Signing: `codesign -dvvv <app> 2>&1 | grep -E 'Identifier|TeamIdentifier|Authority'`; `security cms -D -i <app>/embedded.mobileprovision | plutil -extract Name raw -o - -` (you can also check `TeamIdentifier.0`, `ExpirationDate`, `Entitlements.application-identifier`).
@@ -371,8 +377,8 @@ wait $LAUNCH_PID
 ### 4.3 USB Real-Device Run (`adb reverse`)
 
 ```sh
-adb devices -l                          # 确认目标设备 state=device
-adb reverse tcp:8765 tcp:8765           # 如联调服务在 127.0.0.1:8765
+adb devices -l                          # confirm the target device shows state=device
+adb reverse tcp:8765 tcp:8765           # when the debugging service listens on 127.0.0.1:8765
 adb install -r android/demo/build/outputs/apk/debug/ble2wifi-android-demo-debug.apk
 adb shell am start -n dev.ble2wifi.demo/.IntegrationActivity
 ```
@@ -380,30 +386,30 @@ adb shell am start -n dev.ble2wifi.demo/.IntegrationActivity
 - On the **Run BLE test** page: leaving Expected response empty = echo as-is (shows `PASS: BLE echo matched` on success); after enabling a Mock example in Electron you can enter `GET_STATUS` with expected `{"online":true,"battery":86}` (shows `PASS: BLE response matched` on success).
 - Start the Electron workbench and select **Raw bytes / Echo** or an enabled Mock project; the phone only accesses `ws://127.0.0.1:8765/ble`, forwarded to the computer via `adb reverse`.
 - **LAN mode** (without `adb reverse`): ensure the Debug manifest allows cleartext, and specify the LAN address and Token in the Demo UI or via `--es url ws://<Mac IP>:8765/ble --es token <Token>`; the phone and Mac must be on the same subnet, and vendor power-saving policies must not kill the foreground app during testing.
-- Automated smoke `am start` arguments: `--ez smoke true` triggers automatic execution; `--es url <地址>` (address), `--es token <Token>`, `--es payload <写入值>` (write value), `--es expected <期望值>` (expected value).
+- Automated smoke `am start` arguments: `--ez smoke true` triggers automatic execution; `--es url <address>` (address), `--es token <Token>`, `--es payload <write value>` (write value), `--es expected <expected value>` (expected value).
 
 ### 4.4 Demo / Smoke Commands (USB Real Device; Emulators Use the Same Commands but Are Labeled Non-Real-Device)
 
 **1) Legacy Echo regression (`IntegrationActivity`)**
 
 ```sh
-node simulator/server.mjs &            # 或 Electron 原始字节 / Echo；默认 8765
+node simulator/server.mjs &            # or Electron Raw bytes / Echo; default 8765
 adb reverse tcp:8765 tcp:8765
 adb shell am force-stop dev.ble2wifi.demo
 adb shell am start -n dev.ble2wifi.demo/.IntegrationActivity --ez smoke true
 adb logcat -d -s BLE2WiFiDemo:I
-# 期望：PASS: BLE echo matched
+# Expected: PASS: BLE echo matched
 ```
 
 **2) Generic SDK capability smoke (`GenericSmokeActivity`, 41 checks)**
 
 ```sh
-node simulator/fixtures/serve-generic-sdk.mjs   # 127.0.0.1:8765；每次需重启以恢复 2A19 一次性读故障与初始 state
+node simulator/fixtures/serve-generic-sdk.mjs   # 127.0.0.1:8765; restart before each run to restore the one-shot 2A19 read fault and initial state
 adb reverse tcp:8765 tcp:8765
 adb shell am force-stop dev.ble2wifi.demo
 adb shell am start -n dev.ble2wifi.demo/.GenericSmokeActivity --ez smoke true --es url ws://127.0.0.1:8765/ble
 adb logcat -d -s BLE2WiFiDemo:I
-# 期望：PASS: Android generic SDK smoke (41 checks)
+# Expected: PASS: Android generic SDK smoke (41 checks)
 ```
 
 Covers: advertising extensions, 3 services/5 characteristics, descriptors 2901/2903 and CCCD, automatic pairing and bond broadcasts, auto indication.ack, 2A19 one-time 0x02 read fault→retry, `requestMtu(517)` and 700 B fragmentation as 514+186, `requestMtu(100)` followed by 97×7+21 fragmentation, two consecutive fragmented writes serialized FIFO, the new API surface, and disconnect. If an old fixture is reused, the first 2A19 read may already succeed and descriptor values may have been altered by previous writes; to reproduce the fixed 41 checks, restart the fixture.
@@ -411,12 +417,12 @@ Covers: advertising extensions, 3 services/5 characteristics, descriptors 2901/2
 **3) GATT status-code smoke (`GattStatusSmokeActivity`, 9 checks; standalone scripted fixture on 8766)**
 
 ```sh
-node android/demo/p0-gatt-status-fixture.mjs   # 默认 127.0.0.1:8766
+node android/demo/p0-gatt-status-fixture.mjs   # default 127.0.0.1:8766
 adb reverse tcp:8766 tcp:8766
 adb shell am force-stop dev.ble2wifi.demo
 adb shell am start -n dev.ble2wifi.demo/.GattStatusSmokeActivity --ez smoke true --es url ws://127.0.0.1:8766/ble
 adb logcat -d -s BLE2WiFiDemo:I
-# 期望：PASS: Android GATT status smoke (9 checks)
+# Expected: PASS: Android GATT status smoke (9 checks)
 ```
 
 **4) Real-device manual Demo debugging**
@@ -533,7 +539,7 @@ The table below lists the server configurations referenced by the matrix. **All 
 
 ## 6. Evidence Collection Commands
 
-Recommended: create a directory `evidence/<日期>-<平台>-<目标>/` (that is, `evidence/<date>-<platform>-<target>/`) for each acceptance round (evidence is not committed, or is archived after redaction per team policy; Token/UDID/serial are sensitive). For each case keep at least: command/action, raw logs, key screenshots, or server request history.
+Recommended: create a directory `evidence/<date>-<platform>-<target>/` for each acceptance round (evidence is not committed, or is archived after redaction per team policy; Token/UDID/serial are sensitive). For each case keep at least: command/action, raw logs, key screenshots, or server request history.
 
 ### 6.1 Common: Commit, Preflight, Server
 
@@ -542,7 +548,7 @@ mkdir -p evidence/2026-12-23-ios/ios-vci-smoke
 git rev-parse HEAD > evidence/2026-12-23-ios/git-commit.txt
 git status --short > evidence/2026-12-23-ios/git-status.txt
 node scripts/real-device-preflight.mjs --json > evidence/2026-12-23-ios/preflight.json 2> evidence/2026-12-23-ios/preflight.err
-node scripts/real-device-preflight.mjs --target-app --bundle-id <宿主BundleID> --target ios --json > evidence/2026-12-23-ios/preflight-target.json
+node scripts/real-device-preflight.mjs --target-app --bundle-id <host Bundle ID> --target ios --json > evidence/2026-12-23-ios/preflight-target.json
 lsof -nP -iTCP:8765 -sTCP:LISTEN > evidence/2026-12-23-ios/port-8765.txt 2>&1 || true
 ```
 
@@ -554,33 +560,33 @@ lsof -nP -iTCP:8765 -sTCP:LISTEN > evidence/2026-12-23-ios/port-8765.txt 2>&1 ||
 ### 6.2 iOS Real-Device Evidence
 
 ```sh
-# 构建
+# Build
 xcodebuild -version | tee evidence/ios/xcode-version.txt
 swift --version > evidence/ios/swift-version.txt 2>&1; pod --version > evidence/ios/pod-version.txt
 xcodebuild -workspace ios/demo/BLE2WiFiDemo.xcworkspace -scheme BLE2WiFiDemo \
-  -configuration Debug -destination 'platform=iOS,id=<设备UDID>' \
+  -configuration Debug -destination 'platform=iOS,id=<device UDID>' \
   -derivedDataPath /tmp/ble2wifi-dd \
   DEVELOPMENT_TEAM=<TeamID> CODE_SIGN_STYLE=Automatic -allowProvisioningUpdates build \
   > evidence/ios/build.log 2>&1; echo "xcodebuild_exit=$?" >> evidence/ios/build.log
 
-# 设备与签名
+# Device and signing
 xcrun devicectl list devices --json-output evidence/ios/devices.json
-xcrun devicectl device info details --device <CoreDeviceID或UDID> > evidence/ios/device-details.txt 2>&1
-xcrun devicectl device info lockState --device <CoreDeviceID或UDID> > evidence/ios/lock-state.txt 2>&1
+xcrun devicectl device info details --device <CoreDevice ID or UDID> > evidence/ios/device-details.txt 2>&1
+xcrun devicectl device info lockState --device <CoreDevice ID or UDID> > evidence/ios/lock-state.txt 2>&1
 security find-identity -v -p codesigning > evidence/ios/signing-identities.txt 2>&1
 
-# 产物签名
+# Artifact signature
 APP=/tmp/ble2wifi-dd/Build/Products/Debug-iphoneos/BLE2WiFiDemo.app
 codesign -dvvv "$APP" > evidence/ios/codesign.txt 2>&1
 security cms -D -i "$APP/embedded.mobileprovision" > evidence/ios/embedded-profile.plist 2>/dev/null
 plutil -extract Name raw -o - evidence/ios/embedded-profile.plist > evidence/ios/profile-name.txt
 plutil -extract TeamIdentifier.0 raw -o - evidence/ios/embedded-profile.plist > evidence/ios/profile-team.txt
 plutil -extract ExpirationDate raw -o - evidence/ios/embedded-profile.plist > evidence/ios/profile-expiry.txt
-shasum -a 256 "$APP/<可执行文件>" > evidence/ios/app-sha256.txt
+shasum -a 256 "$APP/<executable>" > evidence/ios/app-sha256.txt
 
-# 安装 + 运行（示例：VCI smoke；--json-output 可把安装结果写文件）
-xcrun devicectl device install app --device <CoreDeviceID或UDID> "$APP" > evidence/ios/install.log 2>&1
-# 见 §3.3 的 launch 脚本；日志重定向到 evidence/ios/vci-smoke.log
+# Install + run (example: VCI smoke; --json-output can write install results to a file)
+xcrun devicectl device install app --device <CoreDevice ID or UDID> "$APP" > evidence/ios/install.log 2>&1
+# See the launch script in §3.3; logs are redirected to evidence/ios/vci-smoke.log
 grep -E 'BLE2WiFiDemo: |\[BLE2WiFi\]\[(WS|CENTRAL)' evidence/ios/vci-smoke.log > evidence/ios/vci-smoke-keylines.txt
 grep -E 'PASS:|FAIL:' evidence/ios/vci-smoke.log
 ```
@@ -598,16 +604,16 @@ adb -s <serial> shell getprop ro.build.version.sdk > evidence/android/os-sdk.txt
 adb -s <serial> shell dumpsys package dev.ble2wifi.demo | grep -E 'versionName|versionCode' > evidence/android/package-version.txt
 shasum -a 256 android/demo/build/outputs/apk/debug/ble2wifi-android-demo-debug.apk > evidence/android/apk-sha256.txt
 adb reverse --list > evidence/android/reverse-list.txt
-# 每个 smoke 前：清除旧日志、强制停止
+# Before each smoke: clear old logs and force-stop
 adb logcat -c
 adb shell am force-stop dev.ble2wifi.demo
-# 启动（示例，见 §4.4）
+# Launch (example, see §4.4)
 adb shell am start -n dev.ble2wifi.demo/.GenericSmokeActivity --ez smoke true --es url ws://127.0.0.1:8765/ble
-# 采集
+# Collect
 adb logcat -d -v time -s BLE2WiFiDemo:I > evidence/android/generic-smoke.log
 grep -E 'PASS:|FAIL:' evidence/android/generic-smoke.log
 adb exec-out screencap -p > evidence/android/generic-smoke.png
-# 可选录屏（30 秒）
+# Optional screen recording (30 seconds)
 adb shell screenrecord --time-limit 30 /sdcard/ble-demo.mp4 && adb pull /sdcard/ble-demo.mp4 evidence/android/
 ```
 
@@ -662,69 +668,69 @@ The acceptance record must be signed/confirmed at least by the **operator** and 
 
 ### 8.1 Acceptance Round Record (Copy to the Issue / Acceptance Record Document)
 
-The template below is kept verbatim in the original Chinese so existing record labels and placeholders stay compatible. Its section headings correspond to: A. Basic information; B. Target app and devices (§2); C. Preflight summary (not acceptance passed); D. Case results (§5); E. Defects and deviations; F. Evidence index; G. Conclusion and known boundaries; H. Cleanup and signatures.
+Copy the template below for each acceptance round; fill in the angle-bracket placeholders and keep the section headings A–H.
 
 ```markdown
-# <产品/项目> 真实目标 App 真机验收记录 — <YYYY-MM-DD>
+# <product/project> Real Target App Real-Device Acceptance Record — <YYYY-MM-DD>
 
-## A. 基本信息
-- 工作区 commit / 分支：<commit>（工作区是否干净：<是/否/说明>）
-- 日期 / 执行人 / 验收负责人 / 设备持有人：<...>
-- 预检命令与证据：<node scripts/real-device-preflight.mjs --json > evidence/.../preflight.json>；摘要：<status/counts/blockers>
+## A. Basic Information
+- Workspace commit / branch: <commit> (working tree clean: <yes/no/notes>)
+- Date / operator / acceptance owner / device holder: <...>
+- Preflight command and evidence: <node scripts/real-device-preflight.mjs --json > evidence/.../preflight.json>; summary: <status/counts/blockers>
 
-## B. 目标 App 与设备（§2）
-- 宿主 App / Bundle ID 或 applicationId / 版本+构建号 / 构建 SHA-256：<...>
-- 接入方式与变更文件：<iOS Pod/条件编译/ObjC 兼容头/Thinkcar；Android Hook/runtime/packages/configure>
-- 签名（iOS Team/身份/Profile/到期/含设备 UDID；Android 签名）：<...>
-- 构建变体：<Debug/Release>；目标 Profile/Pack/Legacy 项目与版本：<...>
-- 设备 1：<平台/型号/OS/UDID或serial/持有人>；网络：<LAN IP/端口/USB reverse>
-- 设备 2（如有）：<...>
-- 是真实目标 App？<是（登记理由）/ 否（仅仓库 Demo/Smoke 预验证）>
+## B. Target App and Devices (§2)
+- Host app / Bundle ID or applicationId / version+build / build SHA-256: <...>
+- Integration method and changed files: <iOS Pod/conditional compilation/ObjC compatibility header/Thinkcar; Android Hook/runtime/packages/configure>
+- Signing (iOS Team/identity/Profile/expiry/contains device UDID; Android signing): <...>
+- Build variant: <Debug/Release>; target Profile/Pack/Legacy project and version: <...>
+- Device 1: <platform/model/OS/UDID or serial/holder>; network: <LAN IP/port/USB reverse>
+- Device 2 (if any): <...>
+- Is it a real target App? <yes (registration rationale) / no (repository Demo/Smoke pre-validation only)>
 
-## C. 预检摘要（非验收通过）
-- status / ok / warn / fail / skip：<...>
-- 阻断项：<...>；警告项：<...>
-- 预检后到执行前环境变化：<端口/设备/签名等>
+## C. Preflight Summary (not acceptance passed)
+- status / ok / warn / fail / skip: <...>
+- Blockers: <...>; warnings: <...>
+- Environment changes between preflight and execution: <port/device/signing etc.>
 
-## D. 用例结果（§5）
-| 用例 | 平台/设备 | 结果 | 关键证据 | 备注 |
+## D. Case Results (§5)
+| Case | Platform/Device | Result | Key evidence | Notes |
 | --- | --- | --- | --- | --- |
-| A-01 | <iOS/Android · 设备> | <PASS/FAIL/BLOCKED/NOT RUN/N/A> | <日志/截图路径或行号> | <...> |
+| A-01 | <iOS/Android · device> | <PASS/FAIL/BLOCKED/NOT RUN/N/A> | <log/screenshot path or line> | <...> |
 | ... | ... | ... | ... | ... |
 
-汇总：PASS <n> · FAIL <n> · BLOCKED <n> · NOT RUN <n> · N/A <n>（Demo/模拟器单独统计，不计入真实目标 App PASS）
+Summary: PASS <n> · FAIL <n> · BLOCKED <n> · NOT RUN <n> · N/A <n> (Demo/simulator counted separately, not toward real target App PASS)
 
-## E. 缺陷与偏差
-| ID | 级别(S1/S2/S3) | 用例 | 现象与复现 | 证据 | 状态/负责人 |
+## E. Defects and Deviations
+| ID | Severity (S1/S2/S3) | Case | Symptom and reproduction | Evidence | Status/Owner |
 | --- | --- | --- | --- | --- | --- |
 | <...> | <...> | <...> | <...> | <...> | <...> |
 
-## F. 证据索引
-- 预检 JSON / 构建日志 / 签名与安装日志 / 运行日志 / 截图录屏 / 服务端活动与请求历史：<路径列表>
+## F. Evidence Index
+- Preflight JSON / build logs / signing and install logs / run logs / screenshots or recordings / server activity and request history: <path list>
 
-## G. 结论与已知边界
-- 结论：<真实目标 App 验收通过 | 部分通过/未通过 | 真实设备 Demo 预验证通过（非真实目标 App） | BLOCKED>
-- 未完成/阻塞项：<用例与原因、解除条件>
-- 已知边界确认（§9，SMP/真实 ATT 等）：<...>
+## G. Conclusion and Known Boundaries
+- Conclusion: <real target App acceptance passed | partially passed/not passed | real-device Demo pre-validation passed (not real target App) | BLOCKED>
+- Incomplete/blocked items: <cases and reasons, unblock conditions>
+- Known boundaries confirmed (§9, SMP/real ATT etc.): <...>
 
-## H. 清理与签字
-- 仅卸载本次安装的测试 App：<bundle/结果/时间>；未删除用户 App：<确认>
-- 已停止联调服务、端口 8765 已释放：<确认>；未修改设备系统设置：<确认>
-- 执行人 / 验收负责人 / 日期：<...>
+## H. Cleanup and Signatures
+- Uninstalled only the test Apps installed this round: <bundle/result/time>; no user Apps deleted: <confirmed>
+- Debugging services stopped and port 8765 released: <confirmed>; no device system settings modified: <confirmed>
+- Operator / acceptance owner / date: <...>
 ```
 
 ### 8.2 Single-Case Record (Minimum Fields)
 
-As in §8.1, the template below is kept verbatim in Chinese. Field labels: `用例` = Case; `结果` = Result; `时间` = Time; `设备` = Device; `构建` = Build; `前置` = Preconditions; `操作` = Actions; `观察` = Observations; `证据` = Evidence; `备注` = Notes.
+Use the following minimum fields for a single case (Chinese-language records may translate the field labels as long as every field is present):
 
 ```text
-用例：<A-01...>    结果：<PASS/FAIL/BLOCKED/NOT RUN/N/A>
-时间：<ISO 时间>    设备：<型号 / OS / UDID 或 serial>    构建：<commit + 版本/构建号 + SHA-256>
-前置：<夹具/Profile/Pack、监听地址与端口、网络方式、登录/权限状态>
-操作：<实际执行步骤/命令/App 点击路径>
-观察：<实际输出/值/回调/截图/服务端记录；失败时含错误码与原文>
-证据：<文件路径、日志行号、URL（内部）>
-备注：<由脚本终止/人工操作/重试次数等>
+Case: <A-01...>    Result: <PASS/FAIL/BLOCKED/NOT RUN/N/A>
+Time: <ISO time>    Device: <model / OS / UDID or serial>    Build: <commit + version/build + SHA-256>
+Preconditions: <fixture/Profile/Pack, listen address and port, network mode, login/permission state>
+Actions: <actual steps/commands/App tap path>
+Observations: <actual output/value/callback/screenshot/server record; on failure include error code and original text>
+Evidence: <file path, log line number, URL (internal)>
+Notes: <terminated by script/manual actions/retry count etc.>
 ```
 
 ### 8.3 Cleanup Checklist (End of Each Round)
@@ -766,22 +772,24 @@ The boundaries below are consistent with [protocol/ACCEPTANCE.md](../protocol/AC
 | F-GEN | `node simulator/fixtures/serve-generic-sdk.mjs` | Android `GenericSmokeActivity --ez smoke true`; Swift SDK integration | `PASS: Android generic SDK smoke (41 checks)`; Swift generic tests pass |
 | F-STATUS | `node android/demo/p0-gatt-status-fixture.mjs` (8766) | Android `GattStatusSmokeActivity --ez smoke true --es url ws://127.0.0.1:8766/ble` | `PASS: Android GATT status smoke (9 checks)` |
 | F-CUSTOM | `examples/custom-device/device-profile.json` | `npm run example:custom-device` (14 checks); Electron import/device library | 14 checks PASS; manual/target app per §5 |
-| F-HR | Electron built-in heart-rate band | Universal device simulation page/manual cases | Notifications/write rules/read values match the README |
+| F-HR | Electron built-in Heart Rate Band (Standard GATT) | Generic device simulation page/manual cases | Notifications/write rules/read values match the README |
 
 ### 10.2 Repository Automated Regression (Non-Real-Device Evidence; for Regression, Not Real-Device Pass)
 
 The results of the following commands are recorded in [protocol/ACCEPTANCE.md](../protocol/ACCEPTANCE.md) and each package README; they are **not** acceptance evidence for real devices or a real target app:
 
 ```sh
-npm --prefix simulator test                         # 模拟器核心/协议/DSL/多设备/CLI/Schema
-npm --prefix electron test                          # Electron 业务/设备库/真实 WS/多设备
-npm --prefix electron run test:ui                   # Playwright UI + 原生 Electron e2e
-npm --prefix simulator run test:ios                 # macOS Swift SDK 集成（非真机）
-npm --prefix simulator run test:ios:simulator -- <booted 模拟器 UDID>   # iOS 模拟器 Demo（非真机）
-npm run example:custom-device                       # 示例 Profile WS 冒烟（14 checks）
-npm run check                                       # JS 语法 + ESLint
-npm run check:tests                                 # 上面 + node --test
+npm --prefix simulator test                         # simulator core/protocol/DSL/multi-device/CLI/Schema
+npm --prefix electron test                          # Electron business logic/device library/real WS/multi-device
+npm --prefix electron run test:ui                   # Playwright UI + native Electron e2e
+npm --prefix simulator run test:ios                 # macOS Swift SDK integration (not a real device)
+npm --prefix simulator run test:ios:simulator -- <booted simulator UDID>   # iOS Simulator Demo (not a real device)
+npm run example:custom-device                       # example Profile WS smoke (14 checks)
+npm run check                                       # JS syntax + ESLint
+npm run check:tests                                 # the above + node --test
 ```
+
+CLI output is English by default; pass `--lang zh-CN` or set `BLE2WIFI_LANG=zh-CN` for Chinese messages. Existing test suites that assert Chinese text set `BLE2WIFI_LANG=zh-CN` internally (`scripts/test-locale.mjs`, `simulator/test-locale.mjs`, `electron/test-locale.mjs`).
 
 Android-side automated smoke commands are in §4.4 (same commands for real devices/emulators); results vary with fixture state/device; real-device run results go into the §8 record.
 

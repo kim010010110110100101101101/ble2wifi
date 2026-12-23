@@ -9,7 +9,7 @@
     "chunkSize": 20
   },
   "protocol": {
-    "name": "VCI · OBD-II 指令体",
+    "name": "VCI · OBD-II command body",
     "request": [
       { "name": "header", "type": "literal", "hex": "55 AA F0 F8" },
       { "name": "length", "type": "length", "bytes": 2, "endian": "be", "count": "body", "adjustment": 3 },

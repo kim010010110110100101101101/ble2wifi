@@ -460,7 +460,7 @@ test('shows behavior names, inserts stream and rule templates and saves through 
   const heart = devices.find((device) => device.id === 'demo.heart-rate-band') ?? devices[0];
   await page.locator('#device-builtin-list [data-device-id="' + heart.id + '"]').click();
   await expect(page.locator('#device-behavior-summary')).toContainText('heart-rate');
-  await expect(page.locator('#device-behavior-summary')).toContainText('设置心率');
+  await expect(page.locator('#device-behavior-summary')).toContainText('Set heart rate');
   await expect(page.locator('#device-insert-stream')).toBeDisabled();
   await expect(page.locator('#device-insert-rule')).toBeDisabled();
   await expect(page.locator('#device-remove-template')).toBeDisabled();
@@ -497,7 +497,7 @@ test('shows behavior names, inserts stream and rule templates and saves through 
   await expect(page.locator('#device-save')).toBeEnabled();
   await expect(page.locator('#device-behavior-summary')).toContainText('stream-1');
   await expect(page.locator('#device-behavior-summary')).toContainText('heart-rate');
-  await expect(page.locator('#device-behavior-summary')).toContainText('设置心率');
+  await expect(page.locator('#device-behavior-summary')).toContainText('Set heart rate');
   await expect(page.locator('#device-remove-template')).toBeEnabled();
 
   await page.locator('#device-insert-rule').click();
@@ -523,7 +523,7 @@ test('shows behavior names, inserts stream and rule templates and saves through 
   expect(saved).toBeTruthy();
   expect(saved.profile.behavior.streams.some((stream) => stream.id === 'heart-rate')).toBe(true);
   expect(saved.profile.behavior.streams.some((stream) => stream.id === 'stream-1')).toBe(true);
-  expect(saved.profile.behavior.rules.some((rule) => rule.name === '设置心率')).toBe(true);
+  expect(saved.profile.behavior.rules.some((rule) => rule.name === 'Set heart rate')).toBe(true);
   expect(saved.profile.behavior.rules.some((rule) => rule.name === '写规则 1' && rule.on === 'write')).toBe(true);
 });
 
@@ -877,9 +877,9 @@ test('imports a ble2wifi capture as an unsaved GATT skeleton draft and saves it'
   const draft = JSON.parse(draftText);
   expect(draft.schemaVersion).toBe(3);
   expect(draft.id).toBe('custom-sensor');
-  expect(draft.name).toBe('Custom-Sensor 基础读写回放');
-  expect(draft.description).toContain('抓包');
-  expect(draft.description).toContain('Custom-Sensor 基础读写回放');
+  expect(draft.name).toBe('Custom Sensor');
+  expect(draft.description).toContain('Generated from ble2wifi-capture capture');
+  expect(draft.description).toContain('Custom Sensor');
   expect(draft.peripheral).toMatchObject({ name: 'Custom-Sensor', address: '02:00:00:00:00:A0',
     deviceId: '6d2c1a90-5e4b-4c1e-9a71-3f8d2b6c4a10' });
   expect(draft.gatt.services).toHaveLength(1);
@@ -896,10 +896,10 @@ test('imports a ble2wifi capture as an unsaved GATT skeleton draft and saves it'
   ]);
   expect(draft.behavior).toEqual({});
 
-  await expect(page.locator('#device-name')).toHaveValue('Custom-Sensor 基础读写回放');
+  await expect(page.locator('#device-name')).toHaveValue('Custom Sensor');
   await expect(page.locator('#device-description')).toHaveValue(draft.description);
   await expect(page.locator('#device-address')).toHaveValue('02:00:00:00:00:A0');
-  await expect(page.locator('#device-heading')).toHaveText('Custom-Sensor 基础读写回放');
+  await expect(page.locator('#device-heading')).toHaveText('Custom Sensor');
   await expect(page.locator('#device-kind')).toContainText('未保存草稿');
   await expect(page.locator('#device-save-state')).toContainText('未保存');
   await expect(page.locator('#device-save')).toBeEnabled();
@@ -925,7 +925,7 @@ test('imports a ble2wifi capture as an unsaved GATT skeleton draft and saves it'
   await page.locator('#device-save').click();
   await expect(page.locator('#device-feedback')).toContainText('已保存');
   await expect(page.locator('#device-custom-list .device-entry')).toHaveCount(1);
-  await expect(page.locator('#device-custom-list .device-entry')).toContainText('Custom-Sensor 基础读写回放');
+  await expect(page.locator('#device-custom-list .device-entry')).toContainText('Custom Sensor');
   await expect(page.locator('#device-kind')).toContainText('自定义');
   await expect(page.locator('#device-save-state')).toContainText('已保存');
   await expect(page.locator('#device-save')).toBeDisabled();
@@ -934,7 +934,7 @@ test('imports a ble2wifi capture as an unsaved GATT skeleton draft and saves it'
   const saved = after.find((device) => device.id === 'custom-sensor');
   expect(saved?.builtin).toBe(false);
   expect(saved?.source).toBe('custom');
-  expect(saved?.name).toBe('Custom-Sensor 基础读写回放');
+  expect(saved?.name).toBe('Custom Sensor');
   expect(saved?.address).toBe('02:00:00:00:00:A0');
   expect(saved?.characteristicCount).toBe(3);
   expect(saved?.profile.gatt.services[0].characteristics.map((characteristic) => characteristic.value))
@@ -945,9 +945,9 @@ test('imports a ble2wifi capture as an unsaved GATT skeleton draft and saves it'
   await page.reload();
   await openDevices(page);
   await expect(page.locator('#device-custom-list .device-entry')).toHaveCount(1);
-  await expect(page.locator('#device-custom-list .device-entry')).toContainText('Custom-Sensor 基础读写回放');
+  await expect(page.locator('#device-custom-list .device-entry')).toContainText('Custom Sensor');
   await page.locator('#device-custom-list .device-entry').click();
-  await expect(page.locator('#device-name')).toHaveValue('Custom-Sensor 基础读写回放');
+  await expect(page.locator('#device-name')).toHaveValue('Custom Sensor');
   await expect(page.locator('#device-gatt-count')).toHaveText('1 个服务 · 3 个特征');
 });
 

@@ -19,7 +19,7 @@ open BLE2WiFiDemo.xcworkspace
 | `BLE2WiFiDemo` | Swift（[VCIRun.swift](demo/BLE2WiFiDemo/VCIRun.swift)） | `dev.ble2wifi.iosdemo` |
 | `BLE2WiFiObjCDemo` | Objective-C（[ObjCVCIRun.m](demo/BLE2WiFiObjCDemo/ObjCVCIRun.m)） | `dev.ble2wifi.iosobjcdemo` |
 
-两个 App 可以同时安装。打开后使用 **设备 → 收发 → 日志** 搜索连接、发现特征、收发数据并查看日志。参见 [Demo 联调说明](demo/README.zh-CN.md)。
+两个 App 可以同时安装。打开后使用 **设备 → 收发 → 日志** 搜索连接、发现特征、收发数据并查看日志。界面默认英文，导航栏 **语言** 按钮可选择 English、简体中文或跟随系统，详见 [界面语言](demo/README.zh-CN.md#界面语言)。参见 [Demo 联调说明](demo/README.zh-CN.md)。
 
 默认端点是 `ws://127.0.0.1:8765/ble`。自动验收可通过命令行运行，按照启动参数选择自填 VCI、ELM327 或 VCI ECU 场景。
 

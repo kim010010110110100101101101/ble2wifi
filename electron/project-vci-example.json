@@ -11,7 +11,7 @@
     "notificationIntervalMs": 0
   },
   "protocol": {
-    "name": "VCI · 独立消息类型 / XOR",
+    "name": "VCI · Separate message type / XOR",
     "maxFrameLength": 32774,
     "receiveTimeoutMs": 5000,
     "request": [
@@ -116,14 +116,14 @@
   },
   "groups": [
     {
-      "name": "VCI 指令体示例",
+      "name": "VCI command body example",
       "matchType": "hex",
       "responseTypes": [
         "hex"
       ],
       "rules": [
         {
-          "name": "VCI smoke 首次交互",
+          "name": "VCI smoke first exchange",
           "request": "12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12",
           "responses": [
             "34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34 34"

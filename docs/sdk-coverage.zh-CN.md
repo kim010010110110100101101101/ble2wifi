@@ -2,6 +2,8 @@
 
 > [English](sdk-coverage.md) | **简体中文**
 
+> **输出语言**：`sdk-selfcheck` 默认输出英文；中文输出需使用 `--lang zh-CN` 或设置 `BLE2WIFI_LANG=zh-CN`。可读的 `advice`/消息文本在输出边界本地化；规则、状态、路径与计数保持不变。
+
 > 机器可读清单：[sdk-coverage.json](../sdk-coverage.json) · 自检 CLI：[scripts/sdk-selfcheck.mjs](../scripts/sdk-selfcheck.mjs) · 测试：[scripts/sdk-selfcheck.test.mjs](../scripts/sdk-selfcheck.test.mjs) · fixture：[scripts/fixtures/sdk-selfcheck/](../scripts/fixtures/sdk-selfcheck/)
 
 本文档是 BLE2WiFi iOS / Android SDK 的**真实支持矩阵**（逐项对照源码核对，2026-12-23），并说明宿主 App 兼容性自检工具 `sdk-selfcheck` 的用法、报告阅读方式与已知静态分析边界。
@@ -421,6 +423,9 @@ node scripts/sdk-selfcheck.mjs --path app/src --fail-on none
 
 # 测试（11 项）
 node --test scripts/sdk-selfcheck.test.mjs
+
+# 中文输出：默认英文；加 --lang zh-CN 或设置 BLE2WIFI_LANG=zh-CN
+node scripts/sdk-selfcheck.mjs --lang zh-CN
 ```
 
 根脚本（由 lead 在根 `package.json` 添加）：
@@ -441,6 +446,7 @@ npm run test:tools
 | `--json` | 只向 stdout 输出 JSON 报告（可 `JSON.parse`）；退出码语义不变。 |
 | `--fail-on <statuses>` | 逗号分隔，可重复：`unsupported`、`unknown`、`localOnly`、`supported`、`none`。默认 `unsupported`（来自 manifest `selfcheck.defaultFailOn`）。 |
 | `--manifest <file>` | 覆盖清单路径，默认仓库根 `sdk-coverage.json`。 |
+| `--lang <en\|zh-CN>` | 输出语言，默认 `en`（也可用 `BLE2WIFI_LANG`）。本地化可读的消息/advice；标签、状态、路径与计数不变。 |
 | `-h` / `--help` | 帮助。 |
 
 ### 4.3 退出码
@@ -504,10 +510,10 @@ selfcheck = {
 
 ### 4.6 如何看报告
 
-**文本报告**（默认）：先给摘要（扫描文件数 / 结果计数 / PASS|FAIL），然后按 `UNSUPPORTED → UNKNOWN → LOCALONLY → SUPPORTED` 分组列出每条 finding。`UNSUPPORTED` / `UNKNOWN` / `LOCALONLY` 逐条给出匹配项、规则、建议与源码行；命中很多的 `SUPPORTED` 用单行 `file:line:col + 匹配项 + 建议` 展示（完整字段用 `--json`）：
+**文本报告**（默认）：先给摘要（扫描文件数 / 结果计数 / PASS|FAIL），然后按 `UNSUPPORTED → UNKNOWN → LOCALONLY → SUPPORTED` 分组列出每条 finding。`UNSUPPORTED` / `UNKNOWN` / `LOCALONLY` 逐条给出匹配项、规则、建议与源码行；命中很多的 `SUPPORTED` 用单行 `file:line:col + label + advice` 展示（完整字段用 `--json`）。以下为中文模式（`--lang zh-CN` 或 `BLE2WIFI_LANG=zh-CN`）下的输出示例；默认英文输出使用 `Match` / `Advice` / `Source` 等英文标签（示例见英文版）：
 
 ```text
-[android] android/demo/src/.../GenericSmokeActivity.java:342:26  BluetoothAdapter.cancelDiscovery() / isDiscovering()
+[android] android/demo/src/.../GenericSmokeActivity.java:360:26  BluetoothAdapter.cancelDiscovery() / isDiscovering()
     匹配: cancelDiscovery(  · 规则: android-local-cancel-discovery
     建议: localOnly：cancelDiscovery 恒 true（no-op）、isDiscovering 恒 false；经典 discovery 不模拟。
     源码: !adapter.cancelDiscovery() || !adapter.getBondedDevices().isEmpty()) {
@@ -538,17 +544,22 @@ selfcheck = {
 
 ### 4.7 Demo 试跑结果（2026-12-23，真实输出）
 
-命令：`node scripts/sdk-selfcheck.mjs --platform all --path ios/demo --path android/demo`
+命令：`BLE2WIFI_LANG=zh-CN node scripts/sdk-selfcheck.mjs --platform all --path ios/demo --path android/demo`（或 `--lang zh-CN`）
+
+当前实现的中文模式输出：
 
 ```text
-扫描: 14 个源码文件 (ios 11, android 3), 8 个配置文件
+BLE2WiFi SDK selfcheck  ·  manifest v1  ·  platform=all  ·  fail-on=unsupported
+路径: ios/demo, android/demo
+扫描: 16 个源码文件 (ios 13, android 3), 8 个配置文件
 结果: supported 210 · unsupported 0 · localOnly 21 · unknown 0  =>  PASS (exit 0)
-integration hints: 13 found (0 missing / 0 warning / 0 info)
 ```
 
-- iOS：11 个源码文件（Swift 3 + ObjC .m 3 + 头文件 3 + Shared 2）、3 个配置文件（Podfile / Info.plist / project.pbxproj）；supported 81 / localOnly 2 / unsupported 0 / unknown 0；hints 7 found。
-- Android：3 个源码文件（`android/demo/src/debug/java/dev/ble2wifi/demo/*.java`）+ 5 个配置（build.gradle / settings.gradle / gradle.properties / 两个 AndroidManifest）；supported 129 / localOnly 19 / unsupported 0 / unknown 0；hints 3 found + 1 info（只扫 `android/demo/src` 时）。
-- 全量：supported 210，localOnly 21，unsupported 0，unknown 0，integration found 13。
+> 默认英文输出的首行/路径/扫描/结果标签为 `Paths:` / `Scanned:` / `Results:`（完整英文示例见英文版 §4.7）。更早一次 2026-12-23 试跑（英文成为默认之前）记录的是 14 个源码文件（ios 11）；之后新增了 2 个本地化源码文件，所以现在是 16 个（ios 13）；该历史中文输出在英文版中保留并标注为历史记录。
+
+- iOS：13 个源码文件（Swift 3 + ObjC .m 5 + 头文件 5，含共享本地化 helper）、3 个配置文件（Podfile / Info.plist / project.pbxproj）；supported 81 / localOnly 2 / unsupported 0 / unknown 0；hints 7 found。
+- Android：3 个源码文件（`android/demo/src/debug/java/dev/ble2wifi/demo/*.java`）+ 5 个配置（build.gradle / settings.gradle / gradle.properties / 两个 AndroidManifest）；supported 129 / localOnly 19 / unsupported 0 / unknown 0；全量 hints 6 found（只扫 `android/demo/src` 时为 3 found + 1 info，提示缺少 Gradle 文件）。
+- 全量：supported 210，localOnly 21，unsupported 0，unknown 0，integration found 13（iOS 7 + Android 6）。
 - localOnly 命中主要来自 Demo 主动验证的 API 面：`requestConnectionPriority`、`readRemoteRssi`、reliable write、`readPhy` / `setPreferredPhy`、`onConnectionPriorityChanged`、`onReadRemoteRssi`、`onReliableWriteCompleted`、`onPhyUpdate` / `onPhyRead`、`onServiceChanged`、`flushPendingScanResults`、`cancelDiscovery`、`getAlias`、`getBluetoothClass`、`BluetoothAdapter.getAddress/getName` 等；iOS 的 `readRSSI` / `discoverIncludedServices` / `canSendWriteWithoutResponse` / `synchronizeCallbacks` / `didReadRSSI` / `didDiscoverIncludedServicesFor`。
 - 0 个 unknown：Demo 使用的 BLE 类型都在 manifest 的 knownSymbols 中；0 个 unsupported：Demo 只使用受支持 API（且注释/字符串中的不支持名称已被正确忽略）。
 - 只扫 `--platform android --path android/demo/src`：3 个源码文件，supported 129 / localOnly 19 / unsupported 0 / unknown 0，exit 0；integration 3 found + 1 info（未扫描到 Gradle 文件）。

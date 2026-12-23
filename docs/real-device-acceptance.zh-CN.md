@@ -2,6 +2,8 @@
 
 > [English](real-device-acceptance.md) | **简体中文**
 
+> **输出语言**：`real-device-preflight` 报告（纯文本及 JSON 中的人类可读文本）默认英文；中文输出需使用 `--lang zh-CN` 或设置 `BLE2WIFI_LANG=zh-CN`。状态、check id、路径与计数不随语言变化。
+
 > 适用版本：BLE2WiFi 工作区 2026-12-23 状态（协议 v1 + DeviceProfile v3 + Round 3 + Path A）。
 > 配套材料：
 > - 实测记录：[real-device-acceptance-results.md](real-device-acceptance-results.zh-CN.md)（2026-12-23 本机环境实测到的项目、阻塞项与证据摘要）
@@ -108,7 +110,12 @@ node scripts/real-device-preflight.mjs --strict                     # 有阻断�
 node scripts/real-device-preflight.mjs --target ios --strict         # 仅按 iOS gate（其他平台不参与判定）
 node scripts/real-device-preflight.mjs --target android --strict
 node scripts/real-device-preflight.mjs --target-app --bundle-id com.example.host --target ios --strict
+
+# 中文报告：默认英文；加 --lang zh-CN 或设置 BLE2WIFI_LANG=zh-CN
+node scripts/real-device-preflight.mjs --lang zh-CN
 ```
+
+> 2026-12-23 的实测预检发生在英文默认之前，属于历史记录；[实测记录](real-device-acceptance-results.zh-CN.md) 按当时状态概括结果，不代表新的实测。当前 CLI 默认英文，`--lang zh-CN` / `BLE2WIFI_LANG=zh-CN` 可复现中文消息。
 
 **参数与退出码**
 
@@ -120,6 +127,7 @@ node scripts/real-device-preflight.mjs --target-app --bundle-id com.example.host
 | `--port <n>` | 探测的联调端口（默认 8765） |
 | `--bundle-id <id>` | iOS 描述文件匹配的 Bundle ID（默认 `dev.ble2wifi.iosdemo`，即 Swift Demo） |
 | `--target-app` | 声明对象是外部真实目标 App，必须同时提供非 Demo 的 `--bundle-id`；未声明时预检给出 `target-app` 警告，提醒不得把 Demo 当目标 App |
+| `--lang <en\|zh-CN>` | 输出语言，默认 `en`（也可用 `BLE2WIFI_LANG`）；本地化报告文本与 JSON 中的人类可读消息 |
 | `-h, --help` | 帮助 |
 
 - 退出码 `2` 表示参数错误；工具缺失、设备未连接等不会让脚本崩溃，会以 `available: false`、`fail/skip` 记录并继续。
@@ -225,7 +233,7 @@ node scripts/real-device-preflight.mjs --target-app --bundle-id com.example.host
 
 1. `cd ios/demo && pod install && open BLE2WiFiDemo.xcworkspace`。
 2. 选择 scheme（Swift：`BLE2WiFiDemo`，Bundle ID `dev.ble2wifi.iosdemo`；ObjC：`BLE2WiFiObjCDemo`，Bundle ID `dev.ble2wifi.iosobjcdemo`）与已连接 iPhone 真机，确认签名团队，Debug 构建并 Run。
-3. 在 App 的 **设备** 页填写 Electron 显示的 `ws://<Mac IP>:8765/ble` 与 Bearer Token → **搜索蓝牙** → 选择 `BLE2WiFi ...` 连接；**收发** 页 **发现服务与特征** → 选择特征进行读取/订阅/写入；**日志** 页查看 `tcblesend:` / `tcble rcomm:` 等记录。App 内也可通过环境变量预填 `BLE2WIFI_DEMO_URL`、`BLE2WIFI_DEMO_TOKEN`、`BLE2WIFI_DEMO_PAYLOAD`、`BLE2WIFI_DEMO_EXPECTED`（真机由 Xcode Scheme → Run → Arguments → Environment Variables 注入，或 §3.3 方案 B 的 `DEVICECTL_CHILD_`）。
+3. 在 App 的 **设备** 页填写 Electron 显示的 `ws://<Mac IP>:8765/ble` 与 Bearer Token → **搜索蓝牙** → 选择 `BLE2WiFi ...` 连接；**收发** 页 **发现服务与特征** → 选择特征进行读取/订阅/写入；**日志** 页查看 `tcblesend:` / `tcble rcomm:` 等记录。Demo 界面默认英文（导航栏 **Language** 按钮可选 English / 简体中文 / Follow System，选择持久化到 `BLE2WiFi.demo.language` 并原地刷新；见 [iOS Demo 联调](../ios/demo/README.zh-CN.md)）。App 内也可通过环境变量预填 `BLE2WIFI_DEMO_URL`、`BLE2WIFI_DEMO_TOKEN`、`BLE2WIFI_DEMO_PAYLOAD`、`BLE2WIFI_DEMO_EXPECTED`（真机由 Xcode Scheme → Run → Arguments → Environment Variables 注入，或 §3.3 方案 B 的 `DEVICECTL_CHILD_`）。
 4. 首次运行可能遇到：本地网络权限弹窗（点允许）、信任开发者证书、设备解锁；这些都需要设备持有人在手机上确认，不能由命令行伪造。
 5. 手动联调用例与预期见 §5；VCI/ELM327 场景请先在 Electron 导入对应示例项目并启动，或使用 §3.3 方案 B 的自动 smoke。
 
@@ -460,7 +468,7 @@ adb logcat -d -s BLE2WiFiDemo:I
 | F-GEN | `node simulator/fixtures/serve-generic-sdk.mjs`（127.0.0.1:8765，仅本机/模拟器；真机 LAN 用 Electron 通用设备或自定义启动同一 Profile） | 3 服务/5 特征：FFF0（FFF1 r/w/writeWithoutResponse/notify + `2901 Level(rw)` + `2903 [02 00](rw)`；FFF2 write/writeWithoutResponse；FFF3 read lastByte）、180D/2A37 indicate + 2901 Heart Rate(只读)、180F/2A19 read/notify（首读一次性 fault 0x02）；`pairing:'required'`、`indicationAck:true`、`maxWriteLength:1024`、`mtu:517`；state level=7、battery=86、heartRate=72、lastByte=0；2A37 每 120 ms indicate；FFF2 任意写 → lastByte=payload[699] + 通知 FFF1 [state.level] |
 | F-CUSTOM | `node simulator/serve-profile.mjs --profile examples/custom-device/device-profile.json` 或 `npm run serve -- --profile examples/custom-device/device-profile.json` | FFE0/FFE1 r/notify + 2901 Telemetry，订阅后每 500 ms 通知 `01 TT HH SEQ`；FFE0/FFE2 写命令（`01 1A` 温度=26，`02 41` 湿度=65，`03` 序号清零）；FFE3 读 [temp,humidity]；广播 manufacturerData `3412A0B0`、serviceData FFE0:01、txPower -4、appearance 0x0340；mtu/maxWriteLength 64；`npm run example:custom-device` 自带 14 checks |
 | F-STATUS | `node android/demo/p0-gatt-status-fixture.mjs`（默认 127.0.0.1:8766） | 专用于 Android `GattStatusSmokeActivity`（9 checks）与 GATT 状态/故障注入验证 |
-| F-HR | Electron 内置“心率手环（标准 GATT）” | 180D/2A37 订阅后每 1000 ms 通知 [0x00, heartRate]；2A39 写 [0x01, bpm] 更新并立即通知；2A19 读电量；180A/2A29、2A24 设备信息 |
+| F-HR | Electron 内置 `Heart Rate Band (Standard GATT)` | 180D/2A37 订阅后每 1000 ms 通知 [0x00, heartRate]；2A39 写 [0x01, bpm] 更新并立即通知；2A19 读电量；180A/2A29、2A24 设备信息 |
 | F-PERM | 任意夹具 + 网络/权限操作 | 本地网络允许/拒绝/恢复、Token 错、路径错、服务停止/重启、防火墙/访客网络等；需设备持有人配合（见 C-09、E-03） |
 
 **执行约定**：每个 C/E 类用例至少记录一条真机证据（日志行/截图/服务端活动）；A/B/D 类在真实目标 App 上走对应流程，Demo/Smoke 结果只能作为预验证。iOS/Android SDK 调用以 App 实际代码为准，表中“SDK”指 BLE2WiFi 桥接库或 Hook 后的系统 API。
@@ -762,7 +770,7 @@ adb shell screenrecord --time-limit 30 /sdcard/ble-demo.mp4 && adb pull /sdcard/
 | F-GEN | `node simulator/fixtures/serve-generic-sdk.mjs` | Android `GenericSmokeActivity --ez smoke true`；Swift SDK 集成 | `PASS: Android generic SDK smoke (41 checks)`；Swift 通用测试通过 |
 | F-STATUS | `node android/demo/p0-gatt-status-fixture.mjs`（8766） | Android `GattStatusSmokeActivity --ez smoke true --es url ws://127.0.0.1:8766/ble` | `PASS: Android GATT status smoke (9 checks)` |
 | F-CUSTOM | `examples/custom-device/device-profile.json` | `npm run example:custom-device`（14 checks）；Electron 导入/设备库 | 14 checks PASS；手动/目标 App 按 §5 |
-| F-HR | Electron 内置心率手环 | 通用设备模拟页面/手动用例 | 通知/写规则/读值符合 README |
+| F-HR | Electron 内置 `Heart Rate Band (Standard GATT)` | 通用设备模拟页面/手动用例 | 通知/写规则/读值符合 README |
 
 ### 10.2 仓库自动回归（非真机证据，用于回归而非真机通过）
 
@@ -778,6 +786,8 @@ npm run example:custom-device                       # 示例 Profile WS 冒烟�
 npm run check                                       # JS 语法 + ESLint
 npm run check:tests                                 # 上面 + node --test
 ```
+
+CLI 输出默认英文；中文消息需加 `--lang zh-CN` 或设置 `BLE2WIFI_LANG=zh-CN`。断言中文的既有测试在内部显式设置了 `BLE2WIFI_LANG=zh-CN`（`scripts/test-locale.mjs`、`simulator/test-locale.mjs`、`electron/test-locale.mjs`）。
 
 Android 侧自动 smoke 命令见 §4.4（真机/模拟器同命令），结果会因 fixture 状态/设备而异；真机运行结果写入 §8 记录。
 

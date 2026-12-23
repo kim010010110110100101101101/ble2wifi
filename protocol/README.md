@@ -13,6 +13,14 @@ radio identities. The fixture advertises service `FFF0` and characteristic `FFF1
 The VCI project examples use that same service, with writes on `FFF2`,
 notifications on `FFF1`, and a notification fragment size of 20 bytes.
 
+> **CLI language**: `simulator/serve-profile.mjs`, `simulator/capture-cli.mjs`,
+> `scripts/real-device-preflight.mjs`, `scripts/sdk-selfcheck.mjs` and `scripts/check.mjs`
+> output English by default. The CLIs accept `--lang en|zh-CN` (or `--lang=zh-CN`) and honor
+> `BLE2WIFI_LANG=zh-CN`; `scripts/check.mjs` honors `BLE2WIFI_LANG`. Unsupported values are
+> rejected with an `Unsupported language` or `Invalid BLE2WIFI_LANG value` error (for example,
+> `serve-profile.mjs --lang fr` exits with code 2). Protocol and data names (fixtures, example
+> profiles, projects and built-in devices) stay as declared/stored and are not translated.
+
 Two kinds of server-side devices share this same v1 protocol:
 
 - **Legacy project / Echo** (unchanged): one advertised service, write/notification
@@ -72,7 +80,7 @@ below); legacy results never add it. Common messages include `Unknown characteri
 support notifications`, `Value exceeds write limit (N bytes)`, `Link is not paired` and
 `Link is not subscribed`.
 
-<a id="可选扩展操作"></a>
+<a id="optional-extension-operations"></a>
 
 ## Optional extension operations
 

@@ -48,8 +48,17 @@ starts with an English / 简体中文 switcher. Contributions and corrections to
 ### Language and tone
 
 - Write code comments, docstrings and commit messages in English. User-facing UI strings must go
-  through the Electron i18n dictionary (English default + Simplified Chinese); CLI output and
-  protocol fields stay stable across languages.
+  go through the Electron i18n dictionary (English default + Simplified Chinese). Runtime CLI and
+  backend messages are English by default and switch with `--lang zh-CN` / `BLE2WIFI_LANG=zh-CN`
+  (Electron follows the UI language through the `setLanguage` IPC). Add every new runtime Chinese
+  source phrase to the matching `i18n-messages.mjs` catalog (simulator, electron, scripts) or use
+  the shared translator; do not hardcode a second English copy at the call site. Protocol fields,
+  op names, status names and command flags stay stable across languages.
+- Built-in device/profile/rule names and schema descriptions are English proper data names; do
+  not machine-translate user data, mock payloads, capture values or those names when rendering.
+- The Swift/ObjC iOS Demo uses `ios/demo/Shared/DemoLocalization` (English fallback plus
+  `zh-Hans`; system preference or the in-app Language selector). Keep both language dictionaries in
+  sync (`node ios/demo/verify-localization.mjs`).
 - Documentation defaults to English at its normal path. Update the matching `*.zh-CN.md` copy when
   you change behavior described there, and keep commands, field names and numbers identical in both.
 - Keep error text and log keywords searchable: do not translate protocol fields, op names, GATT/ATT
@@ -61,7 +70,10 @@ starts with an English / 简体中文 switcher. Contributions and corrections to
 2. Keep the change focused; avoid unrelated refactors in the same pull request.
 3. Add or update tests for the behavior you change. Test fixtures should use temporary
    directories, loopback ports and random tokens; never rely on a real device or external network
-   for the default Node suites.
+   for the default Node suites. Keep test titles in English. The legacy suites run under
+   `test-locale.mjs`, which selects `BLE2WIFI_LANG=zh-CN` for unmodified Chinese source assertions;
+   new language tests must spawn a child with `BLE2WIFI_LANG` removed to verify the English default
+   and with `--lang zh-CN` / `BLE2WIFI_LANG=zh-CN` to verify Chinese.
 4. Update affected documentation (for example `README.md` + `README.zh-CN.md`, the matching
    `docs/*.md` + `docs/*.zh-CN.md` pair, and README files inside `electron/`, `ios/`, `android/`),
    and `CHANGELOG.md` for user-visible changes.

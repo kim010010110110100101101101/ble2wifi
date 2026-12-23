@@ -3,6 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 const call = (name) => (...parameters) => ipcRenderer.invoke(`bridge:${name}`, ...parameters);
 contextBridge.exposeInMainWorld('bleBridge', {
   snapshot: call('snapshot'), start: call('start'), stop: call('stop'),
+  setLanguage: call('setLanguage'),
   openStandardMockLibrary: call('openStandardMockLibrary'),
   clear: call('clear'), notify: call('notify'), disconnect: call('disconnect'), copy: call('copy'),
   mockConfig: call('mockConfig'), saveMock: call('saveMock'), previewMock: call('previewMock'),

@@ -35,12 +35,12 @@ struct DiagnosticScenario {
         guard let url = Bundle.main.url(forResource: "mobile-diagnostics", withExtension: "json"),
               let fixture = try JSONDecoder().decode([String: Fixture].self, from: Data(contentsOf: url))[mode],
               !fixture.sessions.isEmpty, fixture.sessions.allSatisfy({ !$0.isEmpty }) else {
-            throw DemoError("Diagnostic scenario not found")
+            throw DemoError(DemoLocalization.text(forKey: "vci.error.scenarioNotFound"))
         }
         let sessions = try fixture.sessions.map { session in
             try session.map { step in
                 guard let request = DemoHexData(step.request), let expected = DemoHexData(step.expected) else {
-                    throw DemoError("Invalid diagnostic bytes for \(step.name)")
+                    throw DemoError(DemoLocalization.text(forKey: "vci.error.invalidDiagnosticBytes", arguments: ["name": step.name]))
                 }
                 return Exchange(name: step.name, request: request, expected: expected)
             }
@@ -82,10 +82,10 @@ final class VCIRun: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         do { try BLE2WiFiConfiguration.configure(endpoint: endpoint, bearerToken: bearerToken, allowInsecure: true) }
         catch { finish(.failure(error)); return }
         #endif
-        let timeout = DispatchWorkItem { [weak self] in self?.fail("Test timed out") }
+        let timeout = DispatchWorkItem { [weak self] in self?.fail(DemoLocalization.text(forKey: "vci.error.timedOut")) }
         self.timeout = timeout
         DispatchQueue.main.asyncAfter(deadline: .now() + (verifyReadback ? 30 : 15), execute: timeout)
-        trace("Waiting for central")
+        trace(DemoLocalization.text(forKey: "vci.trace.waitingForCentral"))
         central = CBCentralManager(delegate: self, queue: .main)
     }
 
@@ -95,12 +95,14 @@ final class VCIRun: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         case .poweredOn:
             scan(central)
         case .unknown, .resetting: break
-        default: fail("Central not ready (\(central.state.rawValue)); check the simulator or Bluetooth")
+        default: fail(DemoLocalization.text(forKey: "vci.error.centralNotReady", arguments: ["state": "\(central.state.rawValue)"]))
         }
     }
 
     private func scan(_ central: CBCentralManager) {
-        trace("Scan  \(serviceID.uuidString) · session \(sessionIndex + 1)/\(sessions.count)")
+        trace(DemoLocalization.text(forKey: "vci.trace.scanSession", arguments: [
+            "service": serviceID.uuidString, "index": "\(sessionIndex + 1)", "total": "\(sessions.count)"
+        ]))
         central.scanForPeripherals(withServices: [serviceID], options: nil)
     }
 
@@ -109,28 +111,30 @@ final class VCIRun: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         guard !done, self.peripheral == nil else { return }
         central.stopScan()
         self.peripheral = peripheral
-        trace("Found  \(peripheral.name ?? peripheral.identifier.uuidString) [\(RSSI) dBm]")
+        trace(DemoLocalization.text(forKey: "vci.trace.found", arguments: [
+            "name": peripheral.name ?? peripheral.identifier.uuidString, "rssi": "\(RSSI)"
+        ]))
         #if BLE2WIFI
-        if let address = peripheral.bridgeAddress { trace("MAC  \(address)") }
+        if let address = peripheral.bridgeAddress { trace(DemoLocalization.text(forKey: "vci.trace.mac", arguments: ["address": address])) }
         #endif
         central.connect(peripheral, options: nil)
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
         guard !done else { return }
-        trace("Connected")
+        trace(DemoLocalization.text(forKey: "vci.trace.connected"))
         peripheral.delegate = self
         peripheral.discoverServices([serviceID])
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
-        fail(error?.localizedDescription ?? "Connection failed")
+        fail(error?.localizedDescription ?? DemoLocalization.text(forKey: "vci.error.connectionFailed"))
     }
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
         guard !done else { return }
-        guard verified, error == nil else { fail(error?.localizedDescription ?? "Unexpected disconnect"); return }
-        trace("Disconnected")
+        guard verified, error == nil else { fail(error?.localizedDescription ?? DemoLocalization.text(forKey: "vci.error.unexpectedDisconnect")); return }
+        trace(DemoLocalization.text(forKey: "vci.trace.disconnected"))
         sessionIndex += 1
         if sessionIndex == sessions.count {
             finish(.success(()))
@@ -146,37 +150,39 @@ final class VCIRun: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
         guard !done else { return }
         guard error == nil, let service = peripheral.services?.first(where: { $0.uuid == serviceID }) else {
-            fail(error?.localizedDescription ?? "Service \(serviceID.uuidString) not found"); return
+            fail(error?.localizedDescription ?? DemoLocalization.text(forKey: "vci.error.serviceNotFound", arguments: ["uuid": serviceID.uuidString])); return
         }
-        trace("Service  \(serviceID.uuidString)")
+        trace(DemoLocalization.text(forKey: "vci.trace.service", arguments: ["uuid": serviceID.uuidString]))
         peripheral.discoverCharacteristics([characteristicID, writeID], for: service)
     }
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
         guard !done else { return }
         guard error == nil, let characteristic = service.characteristics?.first(where: { $0.uuid == characteristicID }) else {
-            fail(error?.localizedDescription ?? "Notify characteristic \(characteristicID.uuidString) not found"); return
+            fail(error?.localizedDescription ?? DemoLocalization.text(forKey: "vci.error.notifyCharacteristicNotFound", arguments: ["uuid": characteristicID.uuidString])); return
         }
         guard let writer = service.characteristics?.first(where: { $0.uuid == writeID }),
               writer.properties.contains(.writeWithoutResponse), characteristic.properties.contains(.notify) else {
-            fail("Required write and notify properties are unavailable"); return
+            fail(DemoLocalization.text(forKey: "vci.error.requiredPropertiesUnavailable")); return
         }
         writeCharacteristic = writer
-        trace("Characteristics  \(writeID.uuidString) write / \(characteristicID.uuidString) notify")
+        trace(DemoLocalization.text(forKey: "vci.trace.characteristics", arguments: [
+            "write": writeID.uuidString, "notify": characteristicID.uuidString
+        ]))
         peripheral.setNotifyValue(true, for: characteristic)
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?) {
         guard !done else { return }
         guard error == nil, characteristic.isNotifying else {
-            fail(error?.localizedDescription ?? "Subscription failed"); return
+            fail(error?.localizedDescription ?? DemoLocalization.text(forKey: "vci.error.subscriptionFailed")); return
         }
-        trace("Subscribed")
+        trace(DemoLocalization.text(forKey: "vci.trace.subscribed"))
         sendStep(peripheral)
     }
 
     private func sendStep(_ peripheral: CBPeripheral) {
-        guard let writer = writeCharacteristic else { fail("Write characteristic missing"); return }
+        guard let writer = writeCharacteristic else { fail(DemoLocalization.text(forKey: "vci.error.writeCharacteristicMissing")); return }
         let step = sessions[sessionIndex][stepIndex]
         let payload = step.request
         receivedBytes = 0
@@ -184,18 +190,21 @@ final class VCIRun: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         for offset in stride(from: 0, to: payload.count, by: chunkSize) {
             peripheral.writeValue(payload.subdata(in: offset..<min(offset + chunkSize, payload.count)), for: writer, type: .withoutResponse)
         }
-        trace("Write  \(writeID.uuidString) · \(payload.count) B / \((payload.count + chunkSize - 1) / chunkSize) fragments")
+        trace(DemoLocalization.text(forKey: "vci.trace.write", arguments: [
+            "write": writeID.uuidString, "bytes": "\(payload.count)",
+            "fragments": "\((payload.count + chunkSize - 1) / chunkSize)"
+        ]))
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
         guard !done, !verified, characteristic.uuid == characteristicID else { return }
         guard error == nil, let fragment = characteristic.value, (1...chunkSize).contains(fragment.count) else {
-            fail(error?.localizedDescription ?? "Invalid VCI notification fragment"); return
+            fail(error?.localizedDescription ?? DemoLocalization.text(forKey: "vci.error.invalidFragment")); return
         }
         if let readback = readback {
-            guard readback == fragment else { fail("Characteristic readback does not match"); return }
+            guard readback == fragment else { fail(DemoLocalization.text(forKey: "vci.error.readbackMismatch")); return }
             self.readback = nil
-            trace("Read matched  FFF1 · \(fragment.count) B")
+            trace(DemoLocalization.text(forKey: "vci.trace.readMatched", arguments: ["uuid": characteristicID.uuidString, "bytes": "\(fragment.count)"]))
             verified = true
             central?.cancelPeripheralConnection(peripheral)
             return
@@ -203,11 +212,11 @@ final class VCIRun: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         let expected = sessions[sessionIndex][stepIndex].expected
         let end = receivedBytes + fragment.count
         guard end <= expected.count, expected[receivedBytes..<end].elementsEqual(fragment) else {
-            fail("VCI notification does not match at fragment offset \(receivedBytes)"); return
+            fail(DemoLocalization.text(forKey: "vci.error.notificationOffset", arguments: ["offset": "\(receivedBytes)"])); return
         }
         receivedBytes = end
         guard receivedBytes == expected.count else { return }
-        trace("Notification matched  \(characteristicID.uuidString) · \(receivedBytes) B")
+        trace(DemoLocalization.text(forKey: "vci.trace.notificationMatched", arguments: ["uuid": characteristicID.uuidString, "bytes": "\(receivedBytes)"]))
         stepIndex += 1
         if stepIndex < sessions[sessionIndex].count {
             sendStep(peripheral)

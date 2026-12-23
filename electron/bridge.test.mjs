@@ -200,7 +200,7 @@ test('Mock returns a different payload in notification and read, and keeps fallb
   assert.equal((await client.receive()).value, expected);
   const [run] = bridge.history.list();
   const frames = () => bridge.history.detail(run.id).frames;
-  assert.equal(frames().at(-2).rule, '查询设备状态');
+  assert.equal(frames().at(-2).rule, 'Query device status');
   assert.deepEqual(frames().slice(-4).map(({ action, value }) => [action, value]), [
     ['write', command], ['write.result', undefined], ['mock.hit', undefined], ['notification', expected],
   ]);
@@ -211,7 +211,7 @@ test('Mock returns a different payload in notification and read, and keeps fallb
   bridge.setEcho(true);
   assert.equal((await write(unknown)).ok, true);
   assert.equal((await client.receive()).value, unknown);
-  assert.ok(bridge.snapshot().traffic.some((frame) => frame.action === 'mock.hit' && frame.summary === '查询设备状态'));
+  assert.ok(bridge.snapshot().traffic.some((frame) => frame.action === 'mock.hit' && frame.summary === 'Query device status'));
   assert.ok(bridge.snapshot().traffic.some((frame) => frame.action === 'mock.miss' && frame.summary === 'echo'));
 
   const final = Buffer.from([0x00, 0xff]).toString('base64');

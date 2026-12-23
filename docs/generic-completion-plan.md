@@ -4,6 +4,8 @@
 
 > **English** | [简体中文](generic-completion-plan.zh-CN.md)
 
+> **Language note (current runtime)**: CLI tools output English by default (`--lang zh-CN` or `BLE2WIFI_LANG=zh-CN` selects Simplified Chinese); built-in device/example names are stored in English. Electron and the iOS Demo default to English with in-app Chinese switching. All counts and status in this Round 2 record remain historical (2026-12-19).
+
 Date: 2026-12-19. Background: the review concluded that "the generic GATT foundation is in place, but the end-to-end generic goal is still not closed". This round continues to implement P0 (native SDK optional capabilities and end-to-end validation of a generic device) and P1 (declarative behavior/runtime expressiveness), while retaining explicit product boundaries.
 
 ## Goals and assignment

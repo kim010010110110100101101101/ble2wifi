@@ -33,7 +33,7 @@
   "scripts": {
     "start": "electron .",
     "lint": "eslint . --max-warnings 0",
-    "test": "node --test",
+    "test": "node --import ./test-locale.mjs --test",
     "test:ui": "playwright test",
     "package": "electron-packager . BLE2WiFi --out=out --overwrite --extra-resource=../LICENSE --extra-resource=../NOTICE --extra-resource=../THIRD_PARTY_NOTICES.md"
   },

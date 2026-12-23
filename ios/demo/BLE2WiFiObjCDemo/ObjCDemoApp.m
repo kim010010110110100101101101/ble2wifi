@@ -1,6 +1,7 @@
 #import <UIKit/UIKit.h>
 #import "ObjCVCIRun.h"
 #import "ObjCBLESession.h"
+#import "../Shared/DemoLocalization.h"
 
 @interface ObjCDemoViewController : UIViewController
 @property (nonatomic, strong) UITextField *endpoint;
@@ -28,24 +29,24 @@
 #endif
     subtitle.textColor = UIColor.secondaryLabelColor;
     NSString *address = NSProcessInfo.processInfo.environment[@"BLE2WIFI_DEMO_URL"] ?: @"ws://127.0.0.1:8765/ble";
-    self.endpoint = [self field:address accessibility:@"WebSocket endpoint"];
+    self.endpoint = [self field:address accessibility:[DemoLocalization textForKey:@"console.endpoint"]];
     self.endpoint.keyboardType = UIKeyboardTypeURL;
 #if BLE2WIFI
-    self.token = [self field:NSProcessInfo.processInfo.environment[@"BLE2WIFI_DEMO_TOKEN"] ?: @"" accessibility:@"Bearer token"];
-    self.token.placeholder = @"Bearer token (LAN only)";
+    self.token = [self field:NSProcessInfo.processInfo.environment[@"BLE2WIFI_DEMO_TOKEN"] ?: @"" accessibility:[DemoLocalization textForKey:@"console.tokenAccessibility"]];
+    self.token.placeholder = [DemoLocalization textForKey:@"console.tokenPlaceholder"];
     self.token.secureTextEntry = YES;
 #else
     self.endpoint.enabled = NO;
 #endif
-    self.payload = [self field:NSProcessInfo.processInfo.environment[@"BLE2WIFI_DEMO_PAYLOAD"] ?: @"" accessibility:@"VCI request Hex"];
-    self.payload.placeholder = @"VCI request Hex";
-    self.expected = [self field:NSProcessInfo.processInfo.environment[@"BLE2WIFI_DEMO_EXPECTED"] ?: @"" accessibility:@"Expected VCI response Hex"];
-    self.expected.placeholder = @"Expected VCI response Hex";
+    self.payload = [self field:NSProcessInfo.processInfo.environment[@"BLE2WIFI_DEMO_PAYLOAD"] ?: @"" accessibility:[DemoLocalization textForKey:@"demo.vciRequestHex"]];
+    self.payload.placeholder = [DemoLocalization textForKey:@"demo.vciRequestHex"];
+    self.expected = [self field:NSProcessInfo.processInfo.environment[@"BLE2WIFI_DEMO_EXPECTED"] ?: @"" accessibility:[DemoLocalization textForKey:@"demo.expectedVciResponseHex"]];
+    self.expected.placeholder = [DemoLocalization textForKey:@"demo.expectedVciResponseHex"];
     self.runButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    [self.runButton setTitle:@"Run VCI test" forState:UIControlStateNormal];
+    [self.runButton setTitle:[DemoLocalization textForKey:@"demo.runVciTest"] forState:UIControlStateNormal];
     self.runButton.titleLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
     [self.runButton addTarget:self action:@selector(runVCI) forControlEvents:UIControlEventTouchUpInside];
-    self.state = [self label:@"Ready"];
+    self.state = [self label:[DemoLocalization textForKey:@"status.ready"]];
     self.state.font = [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
     self.state.textColor = UIColor.secondaryLabelColor;
     self.output = [[UITextView alloc] init];
@@ -56,10 +57,10 @@
     self.output.backgroundColor = UIColor.secondarySystemBackgroundColor;
     self.output.textContainerInset = UIEdgeInsetsMake(12, 10, 12, 10);
     self.output.layer.cornerRadius = 8;
-    self.output.accessibilityLabel = @"Test trace";
+    self.output.accessibilityLabel = [DemoLocalization textForKey:@"demo.testTrace"];
 
     UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[
-        title, subtitle, [self label:@"WS endpoint"], self.endpoint,
+        title, subtitle, [self label:[DemoLocalization textForKey:@"demo.wsEndpointLabel"]], self.endpoint,
         self.payload, self.expected, self.runButton, self.state, self.output
     ]];
     stack.axis = UILayoutConstraintAxisVertical;
@@ -120,11 +121,11 @@
     NSData *expectedBytes = DemoHexData(self.expected.text);
     if (!bytes || !expectedBytes) {
         [self report:[NSError errorWithDomain:@"BLE2WiFiObjCDemo" code:2
-                                     userInfo:@{NSLocalizedDescriptionKey: @"Enter complete Hex byte pairs for both VCI fields"}]];
+                                     userInfo:@{NSLocalizedDescriptionKey: [DemoLocalization textForKey:@"demo.hexPairError"]}]];
         return;
     }
     self.runButton.enabled = NO;
-    self.state.text = @"Running";
+    self.state.text = [DemoLocalization textForKey:@"demo.state.running"];
     self.state.textColor = UIColor.labelColor;
     __weak ObjCDemoViewController *weakSelf = self;
     ObjCVCIRun *run = [[ObjCVCIRun alloc] initWithPayload:bytes expected:expectedBytes trace:^(NSString *line) {
@@ -149,7 +150,7 @@
     self.runButton.enabled = YES;
     self.state.text = error ? @"FAIL" : @"PASS";
     self.state.textColor = error ? UIColor.systemRedColor : UIColor.systemGreenColor;
-    [self append:error ? [@"FAIL: " stringByAppendingString:error.localizedDescription] : @"PASS: VCI notification matched"];
+    [self append:error ? [@"FAIL: " stringByAppendingString:error.localizedDescription] : [@"PASS: " stringByAppendingString:[DemoLocalization textForKey:@"vci.notificationMatched"]]];
 }
 @end
 
@@ -171,7 +172,7 @@
         BOOL usesBridge = NO;
 #endif
         BLEConsole *console = [[BLEConsole alloc] initWithSession:[[ObjCBLESession alloc] init]
-                                                          title:@"Objective-C 蓝牙联调" usesBridge:usesBridge];
+                                                         titleKey:@"console.title.objc" usesBridge:usesBridge];
         self.window.rootViewController = [[UINavigationController alloc] initWithRootViewController:console];
     }
     [self.window makeKeyAndVisible];

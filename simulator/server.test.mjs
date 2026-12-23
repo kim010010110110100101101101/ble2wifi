@@ -130,7 +130,7 @@ test('project driver keeps legacy scan, discover, write response ordering, read 
   assert.equal((await bridge.request('scan.start', { scanId: 'match', serviceUuids: ['FFF0'] })).ok, true);
   const advert = await bridge.receive();
   assert.equal(advert.event, 'scan.result');
-  assert.equal(advert.name, 'BLE2WiFi 项目');
+  assert.equal(advert.name, 'BLE2WiFi Project');
   assert.deepEqual(advert.serviceUuids, [settings.project.serviceUuid]);
   assert.equal((await bridge.request('scan.stop', { scanId: 'match' })).ok, true);
   const connectionId = 'link';

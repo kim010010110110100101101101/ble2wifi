@@ -14,8 +14,8 @@
 {
   "schemaVersion": 3,
   "id": "demo.heart-rate-band",
-  "name": "心率手环（标准 GATT）",
-  "description": "180D 心率 / 180F 电量 / 180A 设备信息；订阅后周期通知，写入控制点修改心率。",
+  "name": "Heart Rate Band (Standard GATT)",
+  "description": "180D Heart Rate / 180F Battery / 180A Device Information; periodic notifications after subscribing; write to the control point to change the heart rate.",
   "category": "wearable",
   "peripheral": {
     "deviceId": "2f7a4c2e-8f13-4b3e-9a57-0b6e5c7d8e01",
@@ -75,7 +75,7 @@
     ],
     "rules": [
       {
-        "name": "设置心率",
+        "name": "Set heart rate",
         "characteristic": "180D/2A39",
         "match": { "type": "hex", "value": "01 ?? **" },
         "set": { "heartRate": { "u8": "payload", "offset": 1 } },
@@ -92,6 +92,8 @@
 ```
 
 说明：`2A37` 的通知值 = 标准心率测量 Flags(`0x00`，8 位 BPM) + BPM；`2A19` 读取时实时计算电量；写入 `2A39` 的 `01 <bpm> ...` 会更新设备状态并立即通知新的心率。`everyMs` 演示用 1000；自动化测试可使用 10–40ms 的自定义 Profile。
+
+示例的 `name`、`description` 与规则名与内置 Heart Rate Band Pack 的存储值一致，属于英文数据名；界面词典与中文 CLI 模式都不会翻译数据名。
 
 ## 2. 字段定义
 
@@ -223,7 +225,7 @@
 
 ```json
 {
-  "name": "设置心率",
+  "name": "Set heart rate",
   "whenState": "ready",
   "nextState": "ready",
   "on": "write",
@@ -409,7 +411,7 @@ Generic `connect` 成功结果附带 `{ maxWriteLength, mtu }`（旧字段/旧�
 ### 8.9 JSON DeviceProfile 接入（Path A）
 
 - **教程**：[custom-protocol-guide.md](custom-protocol-guide.zh-CN.md)；**可导入示例**：[examples/custom-device/device-profile.json](../examples/custom-device/device-profile.json) + [README](../examples/custom-device/README.zh-CN.md) + `smoke.mjs`（14 checks）。
-- **CLI**：`simulator/serve-profile.mjs` 支持 `--profile`（可重复=多设备）、`--host`、`--port`（0=随机）、`--token`、`--check`、`--help`；根 `npm run serve -- ...`、`npm run example:custom-device`。`--check` 只解析/编译校验；非回环 host 未给 token 会自动生成并打印。
+- **CLI**：`simulator/serve-profile.mjs` 支持 `--profile`（可重复=多设备）、`--host`、`--port`（0=随机）、`--token`、`--check`、`--lang`、`--help`；根 `npm run serve -- ...`、`npm run example:custom-device`。`--check` 只解析/编译校验；非回环 host 未给 token 会自动生成并打印。默认输出英文；`--lang zh-CN` 或 `BLE2WIFI_LANG=zh-CN` 切中文消息，Profile 名称与数据保持英文。
 - **设备库校验**：“校验 JSON”现在调用后端 `bridge.validateDevice(profile)`（`compileDeviceProfile`），返回服务/特征数或完整编译错误；不保存、不改草稿。
 
 ### 8.10 仍保留的边界（Round 3 后）

@@ -15,7 +15,7 @@ export function wireUuid(value) {
 
 export function compileProject(config = {}) {
   if (config.version !== undefined && config.version !== 2) throw new Error('不支持的项目配置版本');
-  const project = { name: 'BLE2WiFi 项目', address: '02:00:00:00:00:01', serviceUuid: 'FFF0',
+  const project = { name: 'BLE2WiFi Project', address: '02:00:00:00:00:01', serviceUuid: 'FFF0',
     writeCharacteristicUuid: 'FFF2', notifyCharacteristicUuid: 'FFF1', writeProperties: 4, chunkSize: 20, notificationIntervalMs: 0,
     responseDelayMinMs: 0, responseDelayMaxMs: 0, thinkcarMode: 'off', thinkcarLicenseScenario: 'pass', ...config.project };
   if (typeof project.name !== 'string' || !project.name.trim() || project.name.length > 64) throw new Error('项目外设名称必须为 1–64 个字符');

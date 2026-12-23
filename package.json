@@ -20,7 +20,7 @@
     "release:check": "node scripts/release-check.mjs",
     "check:release": "node scripts/release-check.mjs",
     "test:pack": "node scripts/package-smoke.mjs",
-    "test:tools": "node --test scripts/*.test.mjs",
+    "test:tools": "node --import ./scripts/test-locale.mjs --test scripts/*.test.mjs",
     "example:hooks-pack": "node examples/hooks-pack/smoke.mjs"
   },
   "license": "Apache-2.0",

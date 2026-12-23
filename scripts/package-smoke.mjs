@@ -45,7 +45,7 @@ try {
   copyFileSync(join(root, 'examples/custom-device/device-profile.json'), profile);
   const serveName = process.platform === 'win32' ? 'ble2wifi-serve-profile.cmd' : 'ble2wifi-serve-profile';
   const check = run(join(binDir, serveName), ['--check', '--profile', profile], { timeout: 30000 });
-  if (check.status !== 0 || !/Profile \/ Pack 校验通过/.test(check.stdout) || !/OK custom\.sensor-demo/.test(check.stdout)) {
+  if (check.status !== 0 || !/Profile \/ Pack (?:校验通过|validation passed)/.test(check.stdout) || !/OK custom\.sensor-demo/.test(check.stdout)) {
     throw new Error(`installed serve-profile bin failed: code=${check.status}, stdout=${check.stdout.trim().slice(-300)}, stderr=${check.stderr.trim().slice(-300)}`);
   }
   pass('installed ble2wifi-serve-profile bin', 'validated example DeviceProfile');
