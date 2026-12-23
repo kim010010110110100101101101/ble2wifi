@@ -98,7 +98,7 @@ console.log(`assumed repository: ${REPO} (replace URLs in manifests if the proje
 // ---------------------------------------------------------------------------
 section('Required files');
 await check('legal and community files', () => requireFiles('legal/docs', [
-  'LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md', 'README.en.md', 'README.md',
+  'LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md', 'README.md', 'README.zh-CN.md', 'README.en.md',
   'CONTRIBUTING.md', 'SECURITY.md', 'CHANGELOG.md', 'CODE_OF_CONDUCT.md', 'SUPPORT.md',
   'RELEASING.md', '.github/CODEOWNERS', '.github/PULL_REQUEST_TEMPLATE.md',
   '.github/ISSUE_TEMPLATE/bug_report.yml', '.github/ISSUE_TEMPLATE/feature_request.yml',
@@ -109,6 +109,7 @@ await check('release automation files', () => requireFiles('automation', [
   'scripts/release-check.mjs', 'scripts/check.mjs', 'scripts/sdk-selfcheck.mjs',
   'scripts/real-device-preflight.mjs', 'scripts/package-smoke.mjs',
   'scripts/android-api-diff.mjs', 'scripts/android-smoke.mjs',
+  'electron/e2e/i18n.spec.mjs', 'electron/e2e/language.mjs',
   'android/sdk/runtime/src/test/java/dev/ble2wifi/BridgeSocketTest.java',
   'android/sdk/runtime/src/test/java/dev/ble2wifi/BridgeBleCompatTest.java',
   'android/sdk/runtime/src/test/java/dev/ble2wifi/ScanRecordTest.java',
@@ -123,7 +124,8 @@ await check('simulator package files', () => requireFiles('simulator', [
 ]));
 await check('electron package files', () => requireFiles('electron', [
   'electron/package.json', 'electron/package-lock.json', 'electron/main.mjs',
-  'electron/preload.cjs', 'electron/eslint.config.mjs',
+  'electron/preload.cjs', 'electron/eslint.config.mjs', 'electron/ui/i18n.js',
+  'electron/ui/index.html',
 ]));
 await check('SDK files (iOS + Android)', () => requireFiles('sdk', [
   'ios/sdk/BLE2WiFi.podspec', 'BLE2WiFi.podspec', 'ios/sdk/Package.swift', 'ios/sdk/Sources/BLE2WiFi/Central.swift',
@@ -242,28 +244,30 @@ await check('repository sources contain no hardcoded local home-directory paths'
 });
 
 // ---------------------------------------------------------------------------
-// 3. English README
+// 3. English README (primary) and Chinese README
 // ---------------------------------------------------------------------------
 section('English README');
-await check('README.en.md length is 150-270 lines', () => {
-  const text = read('README.en.md');
+await check('README.md (English primary) length is 150-320 lines', () => {
+  const text = read('README.md');
   const count = text.trimEnd().split('\n').length;
-  assert(count >= 150 && count <= 270, `got ${count} lines (expected 150-270)`);
+  assert(count >= 150 && count <= 320, `got ${count} lines (expected 150-320)`);
   return `${count} lines`;
 });
-await check('README.en.md covers required sections', () => {
-  const text = read('README.en.md');
-  for (const heading of ['## Features', '## Quick start', '## Path A', '## Connecting apps', '## Testing',
+await check('README.md covers required sections and language links', () => {
+  const text = read('README.md');
+  for (const heading of ['## Interface and documentation language', '## Features', '## Quick start', '## Path A', '## Connecting apps', '## Testing',
     '## Capability boundaries', '## Documentation', '## License']) {
     assert(text.includes(heading), `missing section: ${heading}`);
   }
   for (const term of ['DeviceProfile', 'serve-profile.mjs', 'iOS', 'Android', 'Playwright', 'Apache License, Version 2.0', REPO]) {
     assert(text.includes(term), `missing topic: ${term}`);
   }
+  assert(text.includes('README.zh-CN.md'), 'README.md must link the Chinese README');
+  assert(read('README.zh-CN.md').includes('README.md'), 'README.zh-CN.md must link the English README');
   return 'all required sections present';
 });
-await check('README.en.md relative links resolve', () => {
-  const text = read('README.en.md');
+await check('README.md relative links resolve', () => {
+  const text = read('README.md');
   const links = [...text.matchAll(/\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)].map((match) => match[1]);
   const broken = [];
   let checked = 0;
@@ -280,20 +284,97 @@ await check('README.en.md relative links resolve', () => {
   assert(broken.length === 0, `broken links: ${broken.join(', ')}`);
   return `${checked} links checked`;
 });
-await check('README.en.md npm scripts exist in the root package.json', () => {
+await check('README.md npm scripts exist in the root package.json', () => {
   const scripts = readJson('package.json').scripts || {};
   const names = new Set();
-  for (const line of read('README.en.md').split('\n')) {
+  for (const line of read('README.md').split('\n')) {
     for (const match of line.matchAll(/npm run ([a-z0-9:_-]+)/g)) {
       const name = match[1];
       if (scripts[name]) { names.add(name); continue; }
       // Commands such as `(cd simulator && npm ci && npm run lint && npm test)` use package-level scripts.
       if (/\(cd (?:simulator|electron) &&/.test(line)) continue;
-      throw new Error(`root package.json is missing script referenced by README.en.md: ${name}`);
+      throw new Error(`root package.json is missing script referenced by README.md: ${name}`);
     }
   }
-  assert(names.size >= 8, `expected at least 8 root npm scripts in README.en.md, found ${names.size}`);
+  assert(names.size >= 8, `expected at least 8 root npm scripts in README.md, found ${names.size}`);
   return [...names].sort().join(', ');
+});
+
+// ---------------------------------------------------------------------------
+// 3b. Bilingual documentation layout (English primary + *.zh-CN.md copies)
+// ---------------------------------------------------------------------------
+section('Bilingual documentation');
+const bilingualPairs = [
+  'README.md',
+  'ios/README.md', 'android/README.md', 'electron/README.md', 'ios/demo/README.md',
+  ...['device-profile-v3', 'custom-protocol-guide', 'capture-format', 'hooks-and-packs',
+    'sdk-coverage', 'real-device-acceptance', 'real-device-acceptance-results',
+    'open-source-readiness-plan', 'ble-mock-generalization', 'refactor-plan',
+    'generic-completion-plan-round3', 'generic-completion-plan', 'path-a-json-deviceprofile-plan'].map((name) => 'docs/' + name + '.md'),
+  ...['README', 'PROJECTS', 'ACCEPTANCE'].map((name) => 'protocol/' + name + '.md'),
+  'examples/custom-device/README.md', 'examples/hooks-pack/README.md',
+];
+await check('every English-primary guide has a zh-CN copy and visible language switcher', () => {
+  const missing = [];
+  for (const en of bilingualPairs) {
+    const zh = en.replace(/\.md$/, '.zh-CN.md');
+    if (!existsSync(join(root, zh))) { missing.push(zh); continue; }
+    const enText = read(en);
+    const zhText = read(zh);
+    if (!new RegExp('\\]\\([^)]*' + zh.split('/').pop().replace(/[.]/g, '\\.') + '(?:#[^)]*)?\\)').test(enText)) missing.push(`${en}: link to ${zh.split('/').pop()}`);
+    if (!/\]\([^)]*\.md(?:#[^)]*)?\)/.test(zhText) || !/English/.test(zhText)) missing.push(`${zh}: link back to English`);
+    // Headings inside fenced examples (shell/Podfile comments, expected output) are not
+    // document headings; strip fenced blocks before checking translated headings.
+    const prose = enText.replace(/^```[\s\S]*?^```/gm, '');
+    const cjkHeadings = prose.split('\n').filter((line) => /^#{1,6}\s/.test(line) && /[\u4e00-\u9fff]/.test(line));
+    if (cjkHeadings.length) missing.push(`${en}: untranslated heading(s): ${cjkHeadings[0].slice(0, 60)}`);
+  }
+  assert(missing.length === 0, missing.slice(0, 10).join('; '));
+  return `${bilingualPairs.length} English/Chinese pairs with switchers`;
+});
+await check('relative Markdown links resolve across bilingual documentation', () => {
+  const files = git(['ls-files', '--cached', '--others', '--exclude-standard', '--', '*.md']).stdout.split('\n').filter(Boolean);
+  const broken = [];
+  let checked = 0;
+  for (const rel of files) {
+    const text = read(rel).replace(/^```[\s\S]*?^```/gm, '').replace(/`[^`\n]*`/g, '');
+    for (const match of text.matchAll(/\[[^\]\n]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)) {
+      let raw = match[1].replace(/^<|>$/g, '');
+      if (/^(?:[a-z][a-z0-9+.-]*:|#)/i.test(raw)) continue;
+      let target = raw.split('#')[0].split('?')[0];
+      if (!target) continue;
+      try { target = decodeURIComponent(target); } catch { /* keep */ }
+      checked += 1;
+      if (!existsSync(resolve(dirname(join(root, rel)), target))) broken.push(`${rel} -> ${raw}`);
+    }
+  }
+  assert(broken.length === 0, broken.slice(0, 10).join('; '));
+  return `${checked} relative links in ${files.length} Markdown files`;
+});
+
+// ---------------------------------------------------------------------------
+// 3c. Electron UI i18n contract (English default, persisted zh-CN switch)
+// ---------------------------------------------------------------------------
+section('Electron UI i18n');
+await check('renderer defaults to English with a visible persisted zh-CN switch', () => {
+  const i18n = read('electron/ui/i18n.js');
+  const html = read('electron/ui/index.html');
+  const main = read('electron/main.mjs');
+  for (const marker of ["const LANGUAGE_STORAGE_KEY = 'ble2wifi.ui.language'", "const DEFAULT_LANGUAGE = 'en'",
+    "'zh-CN'", 'data-i18n', 'setLanguage', 'localStorage.setItem']) {
+    assert(i18n.includes(marker), `electron/ui/i18n.js missing: ${marker}`);
+  }
+  assert(html.includes('<html lang="en">'), 'index.html must default to html lang=en');
+  assert(html.includes('src="i18n.js"'), 'index.html must load i18n.js before UI modules');
+  assert(html.indexOf('src="i18n.js"') < html.indexOf('src="mock-directory.js"'), 'i18n.js must load before UI modules');
+  for (const marker of ['id="language-switch"', 'id="language-english"', 'data-language="en"',
+    'id="language-chinese"', 'data-language="zh-CN"', 'aria-pressed="true"']) {
+    assert(html.includes(marker), `index.html missing language switch marker: ${marker}`);
+  }
+  assert(!main.includes('page-title-updated') && !main.includes("title: mockStorage.isolated"),
+    'native window title must follow the renderer language instead of freezing a Chinese-only title');
+  assert(read('electron/e2e/i18n.spec.mjs').includes('defaults to English'), 'missing English-default Playwright test');
+  return 'English default + English/简体中文 switch + localStorage + localized window title';
 });
 
 // ---------------------------------------------------------------------------
@@ -389,7 +470,7 @@ if (tag) {
     const head = git(['rev-parse', 'HEAD']);
     assert(head.status === 0, 'git rev-parse HEAD failed');
     assert(resolved === head.stdout.trim(), `tag ${tag} points at ${resolved.slice(0, 12)}, not HEAD ${head.stdout.trim().slice(0, 12)} (stale tag; re-tag the release commit)`);
-    for (const rel of ['LICENSE', 'README.en.md', 'BLE2WiFi.podspec', 'scripts/release-check.mjs', 'simulator/pack-loader.mjs']) {
+    for (const rel of ['LICENSE', 'README.md', 'README.zh-CN.md', 'BLE2WiFi.podspec', 'scripts/release-check.mjs', 'simulator/pack-loader.mjs']) {
       const exists = git(['cat-file', '-e', `${resolved}:${rel}`]);
       assert(exists.status === 0, `tag ${tag} tree is missing release file: ${rel}`);
     }

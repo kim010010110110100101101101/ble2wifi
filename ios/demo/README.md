@@ -1,23 +1,25 @@
-# iOS Demo 蓝牙联调
+# iOS Demo BLE Debugging
 
-在 Xcode 打开 `BLE2WiFiDemo.xcworkspace`，选择 `BLE2WiFiDemo` 或 `BLE2WiFiObjCDemo`。Debug 通过 WebSocket 连接 Electron。Release 在真机上使用系统 CoreBluetooth。
+> **English** | [简体中文](README.zh-CN.md)
 
-真机联调时手机与 Mac 需在同一网段，Demo 已包含本地网络权限声明（ATS 例外保留作防御）；宿主 App 接入时需自行合并本地网络权限声明，步骤与常见失败原因见 [iOS 真机与局域网联调](../README.md#真机与局域网联调)。
+Open `BLE2WiFiDemo.xcworkspace` in Xcode and select `BLE2WiFiDemo` or `BLE2WiFiObjCDemo`. Debug builds connect to Electron over WebSocket. Release builds use system CoreBluetooth on physical devices.
 
-日常联调使用同一个 **设备 → 收发 → 日志** 入口。Electron 的 **Mock 管理** 提供已启用并保存的 Req / Ans 和 ECU 配置。监听选择 **项目指令体模拟** 时，会先按项目协议验帧，再按指令体匹配规则或交给已配置的 ECU。App 发送完整帧，收到的通知来自当前项目。
+For real-device debugging, the phone and Mac must be on the same network segment. The Demo already includes the Local Network permission declaration (the ATS exception is retained as defense in depth); host apps must merge the Local Network permission declaration themselves. For steps and common failure causes, see [iOS real-device and LAN debugging](../README.md#real-device-and-lan-debugging).
 
-## 手动联调
+For everyday debugging, use the same **Devices → Send/Receive → Log** tabs (labeled **设备 → 收发 → 日志** in the app). Electron's **Mock management** provides the enabled and saved Req / Ans and ECU configurations. When **Project protocol simulation** is selected for listening, frames are first validated against the project protocol, then matched against rules by payload or handed to a configured ECU. The App sends complete frames, and the notifications it receives come from the current project.
 
-1. 在 **设备** 页填写 Electron 显示的 WebSocket 地址，点击 **搜索蓝牙**。Debug 设备列表会显示 Electron 配置的蓝牙名称和模拟 MAC。点列表里的设备连接，连接后可主动断开。
-2. 在 **收发** 页点击 **发现服务与特征**。选中一个特征后，Demo 会根据它支持的操作启用读取、订阅或写入。
-3. 选择通知特征并订阅，再选写入特征发送。ELM327 文本用 **UTF-8 + CR**，例如输入 `010C`。二进制协议用 **Hex** 输入完整请求，按需开启 **每片 20 字节**。仓库 VCI 和 ELM327 示例使用 `FFF2` 写入和 `FFF1` 通知，其他项目以连接后发现的特征为准。
-4. 在 **日志** 页查看 `tcblesend:` 写入及 `tcble rcomm:` 收到的特征值。每个通知分片单独记录。可在 Electron 的 **请求历史** 对照命中规则与协议引擎重组后的完整帧。
+## Manual Debugging
 
-## VCI 自动测试
+1. On the **Devices** tab (**设备**), enter the WebSocket address shown by Electron and tap **Search Bluetooth** (**搜索蓝牙**). The Debug device list shows the Bluetooth name and simulated MAC configured in Electron. Tap a device in the list to connect; after connecting, you can disconnect manually.
+2. On the **Send/Receive** tab (**收发**), tap **Discover services and characteristics** (**发现服务与特征**). After you select a characteristic, the Demo enables read, subscribe, or write according to the operations that characteristic supports.
+3. Select a notify characteristic and subscribe, then choose a write characteristic and send. For ELM327 text, use **UTF-8 + CR**, for example entering `010C`. For binary protocols, use **Hex** to enter the complete request, and enable **20 bytes per fragment** (**每片 20 字节**) as needed. The repository's VCI and ELM327 examples use `FFF2` for writes and `FFF1` for notifications; for other projects, use the characteristics discovered after connecting.
+4. On the **Log** tab (**日志**), view `tcblesend:` writes and characteristic values received as `tcble rcomm:`. Each notification fragment is logged separately. In Electron's **Request history**, you can compare the matched rule and the complete frame reassembled by the protocol engine.
 
-命令行启动参数 `--vci-smoke` 运行一组自填请求与期望响应。先在 Electron 启动 VCI 指令体项目，再让 Demo 订阅 `FFF1`，通过 `FFF2` 分片写入完整请求。Demo 收到逐字节匹配的通知后断开并报告 `PASS: VCI notification matched`。
+## VCI Automated Test
 
-也可在仓库根目录用命令触发已安装的 Debug Demo：
+The command-line launch argument `--vci-smoke` runs a set of user-supplied requests and expected responses. First start the VCI protocol project in Electron, then have the Demo subscribe to `FFF1` and write the complete request in fragments via `FFF2`. After the Demo receives a notification that matches byte for byte, it disconnects and reports `PASS: VCI notification matched`.
+
+You can also trigger the installed Debug Demo from the repository root:
 
 ```sh
 export SIMCTL_CHILD_BLE2WIFI_DEMO_URL=ws://127.0.0.1:8765/ble
@@ -27,16 +29,16 @@ xcrun simctl launch --terminate-running-process booted dev.ble2wifi.iosdemo --vc
 xcrun simctl spawn booted log show --last 1m --predicate 'eventMessage CONTAINS "BLE2WiFiDemo:"'
 ```
 
-测试 Objective-C 时，应用 ID 改为 `dev.ble2wifi.iosobjcdemo`，日志前缀改为 `BLE2WiFiObjCDemo:`。这是 iOS Demo 到 Electron 的 Debug BLE 桥接测试，不使用实体蓝牙无线电或车辆 ECU。
+When testing Objective-C, change the app ID to `dev.ble2wifi.iosobjcdemo` and the log prefix to `BLE2WiFiObjCDemo:`. This is a test of the Debug BLE bridge from the iOS Demo to Electron; it does not use a physical Bluetooth radio or vehicle ECU.
 
-## iOS 模拟器 ECU 诊断
+## iOS Simulator ECU Diagnostics
 
-自动验收脚本运行 [ELM327 文本项目](../../electron/project-elm327-example.json) 和 [VCI 二进制 ECU 项目](../../electron/project-ecu-vci-example.json)。Demo 在每个项目中用两条 GATT 连接验证发现、订阅、写入、通知比对、读取与断开。
+The automated acceptance script runs the [ELM327 text project](../../electron/project-elm327-example.json) and the [VCI binary ECU project](../../electron/project-ecu-vci-example.json). In each project, the Demo uses two GATT connections to verify discovery, subscription, writes, notification matching, reads, and disconnects.
 
-可从仓库根目录运行以下命令。启动一个 iOS 模拟器并完成 CocoaPods 安装后，将 `SIMULATOR_UDID` 替换为 `xcrun simctl list devices booted` 中的设备 ID。
+You can run the following command from the repository root. After starting an iOS Simulator and completing CocoaPods installation, replace `SIMULATOR_UDID` with a device ID from `xcrun simctl list devices booted`.
 
 ```sh
 npm --prefix simulator run test:ios:simulator -- SIMULATOR_UDID
 ```
 
-命令构建并安装 Swift Debug Demo，使用两个临时本机端口分别验证 VCI ECU 和 ELM327。结束时关闭临时监听。ELM327 场景覆盖适配器初始化、双 ECU、转速变化、VIN、故障码清除和重连恢复。VCI ECU 场景还检查序号回绕、完整帧重试和永久故障码保留。
+The command builds and installs the Swift Debug Demo and uses two temporary local ports to verify the VCI ECU and ELM327 scenarios separately. It shuts down the temporary listeners when finished. The ELM327 scenario covers adapter initialization, dual ECUs, RPM changes, VIN, DTC clearing, and reconnection recovery. The VCI ECU scenario additionally checks sequence-number wrap-around, full-frame retries, and permanent DTC retention.

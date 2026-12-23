@@ -1,61 +1,63 @@
-# 指令体项目与协议配置（Legacy VCI / ECU）
+# Command-body projects and protocol configuration (Legacy VCI / ECU)
 
-> 范围：本文档描述 `version: 2` 的旧项目/工装配置与 Legacy Pack 行为，包括 VCI、Thinkcar、ECU 与 ELM327。它们保留原格式与旧“项目指令体模拟”界面，未转换为通用 v3 Profile。
+> **English** | [简体中文](PROJECTS.zh-CN.md)
+
+> Scope: This document describes the legacy `version: 2` project/tooling configuration and Legacy Pack behavior, including VCI, Thinkcar, ECU and ELM327. They keep the original format and the legacy "project command-body simulation" UI and have not been converted to generic v3 Profiles.
 >
-> 通用手环/手表/其他蓝牙设备（多服务/多特征、周期通知、声明式规则、设备库）请使用 [DeviceProfile v3](../docs/device-profile-v3.md) 与联调台的“通用设备模拟”模式。
+> For generic bands/watches/other Bluetooth devices (multi-service/multi-characteristic, periodic notifications, declarative rules, device library), use [DeviceProfile v3](../docs/device-profile-v3.md) and the "Generic device simulation" mode in the integration workbench.
 
-主链路：GATT 写入分片 → 按连接重组和校验 → 请求指令体 → 场景匹配 → 响应指令体 → 动态封装 → GATT 通知分片。
+Main chain: GATT write fragments → reassembly and validation per connection → request command body → scenario match → response command body → dynamic framing → GATT notification fragments.
 
-手机 App 的业务代码产生真实请求完整帧。iOS / Android SDK 透传原始 GATT 字节，PC 模拟器负责外设侧的协议编解码。WS 请求 ID 与应用协议中的计数器互相独立。
+The phone App's business code produces real complete request frames. The iOS / Android SDKs pass raw GATT bytes through; the PC simulator handles peripheral-side protocol encoding/decoding. WS request IDs and counters in the application protocol are independent of each other.
 
-## 具体实施步骤
+## Implementation steps
 
-1. **协议编解码**：`simulator/protocol.mjs` 使用有序字段定义 Header / Body / End，支持长度、大小端、请求字段映射、计数器、校验、转义及流式分帧。`protocol.test.mjs` 使用标准 CRC 校验值和完整报文验证结果。
-2. **连接与场景**：`simulator/scenario.mjs` 管理规则、严格顺序、状态和循环；`simulator/project.mjs` 为每个 GATT 连接创建独立解码器、计数器和通知队列。编码成功后才推进步骤，断开清理缓存与定时任务。
-3. **配置与文本**：`electron/mock-text.mjs` 编译版本 2 配置。Req / Ans 表示指令体，JSON 保存项目、协议和场景；工装文本保留原文，新项目保留重复请求及不同响应。
-4. **桌面设置**由 `electron/ui/project.js` 提供协议预置和字段表单，`mock.js` 编辑指令体、状态和延迟，`app.js` 选择项目指令体模拟或原始字节 / Echo。
-5. **诊断与测试**：历史独立保存完整协议帧及拆分字段。`electron/project.test.mjs` 验证真实 WS 收发、实时序号、长帧、重试、连接隔离、JSON 备份和断开取消通知。Swift SDK 测试另验证原生 BLE API 的完整帧透传。
-6. **接入实际项目**：根据协议说明和真实报文确定字段边界，导入实际 Req / Ans，再运行指定 App 的完整业务流程。仓库示例是合成 VCI smoke 流量，实际项目需单独验收。
+1. **Protocol codec**: `simulator/protocol.mjs` uses ordered field definitions for Header / Body / End, supporting length, endianness, request field mapping, counters, checksum, escaping and streaming framing. `protocol.test.mjs` verifies results with standard CRC check values and complete messages.
+2. **Connection and scenarios**: `simulator/scenario.mjs` manages rules, strict order, state and loops; `simulator/project.mjs` creates an independent decoder, counter and notification queue for each GATT connection. Steps advance only after encoding succeeds; disconnect cleans up caches and timers.
+3. **Configuration and text**: `electron/mock-text.mjs` compiles version 2 configuration. Req / Ans represent command bodies; JSON stores projects, protocols and scenarios; tooling text keeps the original text, and new projects retain repeated requests with different responses.
+4. **Desktop settings** are provided by `electron/ui/project.js` with protocol presets and field forms; `mock.js` edits command bodies, state and delays; `app.js` selects project command-body simulation or raw bytes / Echo.
+5. **Diagnostics and tests**: history independently saves complete protocol frames and split fields. `electron/project.test.mjs` verifies real WS send/receive, live sequence numbers, long frames, retries, connection isolation, JSON backup and notification cancellation on disconnect. Swift SDK tests separately verify complete-frame pass-through through the native BLE API.
+6. **Integrating a real project**: determine field boundaries from the protocol description and real packets, import the actual Req / Ans, then run the target App's full business flow. The repository examples are synthetic VCI smoke traffic; real projects require separate acceptance.
 
-复现验证：在 `simulator/` 和 `electron/` 分别执行 `npm test`；桌面界面执行 `npm run test:ui`；macOS 另在 `simulator/` 执行 `npm run test:ios`，自动启动两个临时服务验证原始 Echo 和完整 VCI 帧。需求覆盖、已修复问题与实际验收边界见[测试与验收](ACCEPTANCE.md)。
+To reproduce verification: run `npm test` in `simulator/` and `electron/` respectively; run `npm run test:ui` for the desktop UI; on macOS also run `npm run test:ios` in `simulator/`, which automatically starts two temporary servers to verify raw Echo and complete VCI frames. For requirement coverage, fixed issues and actual acceptance boundaries, see [Tests and acceptance](ACCEPTANCE.md).
 
-## 运行 VCI 指令体示例
+## Running the VCI command-body example
 
-1. 在 Electron **Mock 管理 → 规则文件** 打开 `electron/project-vci-example.json`，点击 **应用到草稿**。
-2. 勾选 **启用 Mock**，点击 **保存并应用**。示例只保存 Req / Ans 有效载荷，长度、序号、消息类型和校验独立生成。
-3. 在联调台选择 **项目指令体模拟** 并启动监听。
-4. 按 `ios/demo/README.md` 运行 Swift 或 Objective-C Demo。App 发送 `ios/demo/vci-smoke.txt` 第一行完整帧，收到第二行对应的完整响应。
+1. In Electron **Mock Management → Rule files**, open `electron/project-vci-example.json` and click **Apply to draft**.
+2. Check **Enable Mock** and click **Save and apply**. The example stores only the Req / Ans payloads; length, sequence number, message type and checksum are generated independently.
+3. In the integration workbench, select **Project command-body simulation** and start the listener.
+4. Run the Swift or Objective-C Demo following `ios/demo/README.md`. The App sends the complete frame on the first line of `ios/demo/vci-smoke.txt` and receives the corresponding complete response on the second line.
 
-两个 VCI 模板明确区分 Body 边界：
+The two VCI templates clearly distinguish the Body boundary:
 
-| 模板 | Header | Body | End |
+| Template | Header | Body | End |
 | --- | --- | --- | --- |
-| `vciBody`（示例项目） | 同步与方向 4 字节、长度 2 字节、序号 1 字节、消息类型 1 字节、子命令 1 字节 | 偏移 9 至校验之前的有效载荷 | 1 字节 XOR |
-| `vci`（消息类型包含在指令体中） | 同步与方向 4 字节、长度 2 字节、序号 1 字节 | 偏移 7 开始，含消息类型及子命令 | 1 字节 XOR |
+| `vciBody` (example project) | sync & direction 4 bytes, length 2 bytes, sequence 1 byte, message type 1 byte, sub-command 1 byte | payload from offset 9 up to before the checksum | 1-byte XOR |
+| `vci` (message type included in the command body) | sync & direction 4 bytes, length 2 bytes, sequence 1 byte | starts at offset 7, includes message type and sub-command | 1-byte XOR |
 
-`vciBody` 请求消息类型默认 `0x21`，子命令默认 `0x01`，解码允许不同值。响应消息类型为当前请求加 `0x40`，子命令沿用当前请求。使用 `vci` 时，Req / Ans 直接包含消息类型和子命令。
+The `vciBody` request message type defaults to `0x21` and sub-command defaults to `0x01`; decoding allows different values. The response message type is the current request plus `0x40`, and the sub-command reuses the current request's. With `vci`, Req / Ans directly contain the message type and sub-command.
 
-## 项目配置
+## Project configuration
 
-JSON 顶层为 `{ "version": 2, "project": {...}, "protocol": {...}, "scenario": {...}, "groups": [...] }`。一次监听使用一个项目，多个项目分别保存为 JSON 后切换导入。
+The JSON top level is `{ "version": 2, "project": {...}, "protocol": {...}, "scenario": {...}, "groups": [...] }`. One listener uses one project; multiple projects are each saved as JSON and imported by switching.
 
-| project 字段 | 说明 |
+| project field | Description |
 | --- | --- |
-| `name` / `address` | 外设名称和模拟 MAC |
-| `serviceUuid` | 服务 UUID，接受 16 / 32 / 128 位表示 |
-| `writeCharacteristicUuid` | 写入特征 |
-| `notifyCharacteristicUuid` | 通知兼读取特征，可与写入特征相同 |
-| `writeProperties` | `4` 无响应写入、`8` 有响应写入、`12` 两种均支持 |
-| `chunkSize` | 通知每片 1–512 字节，默认 20 |
-| `notificationIntervalMs` | 分片间隔 0–60000 毫秒 |
+| `name` / `address` | Peripheral name and simulated MAC |
+| `serviceUuid` | Service UUID; accepts 16 / 32 / 128-bit representations |
+| `writeCharacteristicUuid` | Write characteristic |
+| `notifyCharacteristicUuid` | Notification and read characteristic; may be the same as the write characteristic |
+| `writeProperties` | `4` write without response, `8` write with response, `12` supports both |
+| `chunkSize` | Notification fragment size 1–512 bytes, default 20 |
+| `notificationIntervalMs` | Fragment interval 0–60000 milliseconds |
 
-当前模型提供一个服务及写入、通知两个通道。单次 GATT 写入仍限制为 512 字节；完整帧上限独立配置到 65536 字节，通过多次写入完成。请求与响应分别按自身固定字段开销、长度字段位宽计算 Body 上限，允许一个方向的指令体长于另一个方向上限。每连接待发队列最多 1 MiB。项目监听中需先停止监听再保存更改，以免连接混用两份配置。
+The current model provides one service and two channels: write and notify. A single GATT write is still limited to 512 bytes; the full frame limit is independently configurable up to 65536 bytes and is completed through multiple writes. Request and response each compute their Body limit from their own fixed field overhead and length-field width, allowing the command body in one direction to be longer than the other direction's limit. The per-connection pending queue is at most 1 MiB. During project listening, the listener must be stopped before saving changes, so connections do not mix two configurations.
 
-## 有序字段
+## Ordered fields
 
-`protocol` 包含 `name`、`maxFrameLength`、`receiveTimeoutMs`、`request`、`response`，可选 `escape`。请求和响应各有一个有序字段数组，必须恰好有一个 `body`。
+`protocol` contains `name`, `maxFrameLength`, `receiveTimeoutMs`, `request`, `response`, and optionally `escape`. The request and response each have an ordered field array, and there must be exactly one `body`.
 
-例如 `AA55 + 长度 + 序号 + 指令体 + XOR + 0D0A`：
+For example `AA55 + length + sequence + command body + XOR + 0D0A`:
 
 ```json
 [
@@ -68,92 +70,92 @@ JSON 顶层为 `{ "version": 2, "project": {...}, "protocol": {...}, "scenario":
 ]
 ```
 
-响应沿用请求序号时，改为 `{ "name": "sequence", "type": "uint", "bytes": 1, "source": "request" }`。基础表单同时调整两个方向的同类字段中的选定参数；不同布局或额外字段通过高级 JSON 设置。字段关闭再启用会恢复名称、位置及各方向原有参数，切换预置或载入新项目后清除旧字段缓存。
+When the response reuses the request sequence number, change it to `{ "name": "sequence", "type": "uint", "bytes": 1, "source": "request" }`. The basic form adjusts the selected parameters of the same field type in both directions at the same time; different layouts or extra fields are set through advanced JSON. Disabling a field and then re-enabling it restores its name, position and the original parameters in each direction; switching presets or loading a new project clears the old field cache.
 
-| type | 参数与行为 |
+| type | Parameters and behavior |
 | --- | --- |
-| `literal` | `hex` 固定字节，接收时验证完全一致 |
-| `body` | 可变长指令体，不包含其他字段 |
-| `uint` | `bytes` 为 1 / 2 / 4，`endian` 为 `be` / `le`，默认大端；`value` 为固定值，默认验证，`validate:false` 可仅作为预览默认值 |
-| `uint` + `source:"counter"` | 每连接独立，`initial` 初值、`step` 步长，按位宽回绕；请求可设 `validate:true` 验证递增，`allowRepeat:true` 接受上一条完全相同的帧 |
-| `uint` + `source:"request"` | 响应引用请求同名整数，或以 `field` 引用其他字段；`add` 加偏移并按位宽回绕 |
-| `length` | `bytes` / `endian`；`count` 为 `body`、`frame` 或 `afterLength`（长度字段之后，含校验及结束符）；最终加 `adjustment` |
-| `checksum` | 算法、范围、字节序及 CRC 参数 |
+| `literal` | `hex` fixed bytes; validated for an exact match on receive |
+| `body` | Variable-length command body, excludes other fields |
+| `uint` | `bytes` is 1 / 2 / 4, `endian` is `be` / `le`, default big-endian; `value` is a fixed value, validated by default; `validate:false` makes it only a preview default |
+| `uint` + `source:"counter"` | Independent per connection; `initial` initial value, `step` step, wraps at the field width; requests can set `validate:true` to validate incrementing, and `allowRepeat:true` accepts a frame exactly identical to the previous one |
+| `uint` + `source:"request"` | The response references the same-named integer in the request, or uses `field` to reference another field; `add` adds an offset and wraps at the field width |
+| `length` | `bytes` / `endian`; `count` is `body`, `frame` or `afterLength` (after the length field, including checksum and terminator); finally adds `adjustment` |
+| `checksum` | Algorithm, range, byte order and CRC parameters |
 
-长度字段必须在 Body 前。帧边界使用长度字段或最后的固定 `literal` 结束符。没有长度字段时，数据或校验中提前出现结束符会拒绝编码，需添加长度字段或合适的转义规则。字段名称不能使用保留边界名 `frameEnd`。只有 Body 的原始协议将每次 GATT 写入视为一个载荷。固定字段和长度字段位宽也会约束最大 Body，完整帧允许 Body 长度为零。
+The length field must precede Body. The frame boundary uses a length field or a final fixed `literal` terminator. Without a length field, if the terminator appears early in the data or checksum, encoding is rejected; add a length field or an appropriate escape rule. Field names cannot use the reserved boundary name `frameEnd`. A raw protocol with only Body treats each GATT write as one payload. Fixed fields and length-field width also constrain the maximum Body; complete frames allow a zero-length Body.
 
-Header / End 是 Body 前后所有字段的完整字节，不限于固定同步字或结束符。逻辑帧校验通过后才匹配指令体。
+Header / End are the complete bytes of all fields before and after Body, not limited to a fixed sync word or terminator. The command body is matched only after the logical frame passes validation.
 
-### 校验
+### Checksum
 
-支持 `xor8`、`sum8`、`sum16`、`crc8`、`crc16`、`crc32`。SUM 取对应位宽低位，XOR 初值为零。
+Supports `xor8`, `sum8`, `sum16`, `crc8`, `crc16`, `crc32`. SUM takes the low bits of the corresponding width; XOR's initial value is zero.
 
-`from` 包含起点，`to` 不包含终点；可填从 0 开始的字节偏移、字段名（起点）或 `frameEnd`。负偏移从逻辑帧末尾计算。默认从 0 至校验字段起点，范围内始终排除该校验字段本身。校验在转义之前计算。
+`from` includes the start point and `to` excludes the end point; values can be a 0-based byte offset, a field name (start point) or `frameEnd`. Negative offsets are calculated from the end of the logical frame. The default is from 0 to the start of the checksum field; the range always excludes the checksum field itself. The checksum is computed before escaping.
 
-CRC 支持 `polynomial`、`initial`、`xorOut`、`reflectIn`、`reflectOut`，多项式省略最高次项。默认值：
+CRC supports `polynomial`, `initial`, `xorOut`, `reflectIn`, `reflectOut`; the polynomial omits the highest-order term. Defaults:
 
-| 算法 | polynomial | initial | xorOut | reflectIn / reflectOut | `123456789` 校验值 |
+| Algorithm | polynomial | initial | xorOut | reflectIn / reflectOut | `123456789` check value |
 | --- | --- | --- | --- | --- | --- |
 | CRC8 | `0x07` | `0` | `0` | false / false | `F4` |
 | CRC16 / CCITT-FALSE | `0x1021` | `0xFFFF` | `0` | false / false | `29B1` |
 | CRC32 / ISO-HDLC | `0x04C11DB7` | `0xFFFFFFFF` | `0xFFFFFFFF` | true / true | `CBF43926` |
 
-CRC16 / MODBUS 使用 `polynomial:32773`（`0x8005`）、`initial:65535`、`xorOut:0`、两项反射为 true、`endian:"le"`；标准值为 `4B37`，发送字节为 `37 4B`。JSON 中参数使用十进制数，界面也接受 `0x` 输入。
+CRC16 / MODBUS uses `polynomial:32773` (`0x8005`), `initial:65535`, `xorOut:0`, both reflections true, `endian:"le"`; the standard value is `4B37`, and the bytes sent are `37 4B`. Parameters in JSON use decimal numbers, while the UI also accepts `0x` input.
 
-### 转义
+### Escaping
 
-例如 `"escape": { "byte": 125, "xor": 32, "bytes": [125,126,127] }`：指定字节编码为 `7D` 加原字节异或 `20`。第一段固定帧头和最后一段固定结束符不转义，其他内容按规则处理。长度和校验统计逻辑帧。
+For example `"escape": { "byte": 125, "xor": 32, "bytes": [125,126,127] }`: the specified byte is encoded as `7D` plus the original byte XOR `20`. The first fixed frame header segment and the last fixed terminator segment are not escaped; other content is processed per the rule. Length and checksum count the logical frame.
 
-转义协议须有固定帧头；结束符定界时须转义结束符首字节。其他压缩、加密或不同计算顺序需要对应实现。
+An escaped protocol must have a fixed frame header; when the terminator delimits, the first byte of the terminator must be escaped. Other compression, encryption, or different calculation orders require corresponding implementations.
 
-## 指令体与场景
+## Command body and scenarios
 
-`groups` 沿用目录结构和匹配格式，项目模式只匹配解码后的 Body。支持 Hex、UTF-8 精确匹配及 JSON 顶层字段匹配。
+`groups` follows the directory structure and matching format; project mode matches only the decoded Body. Supports Hex, UTF-8 exact matches and JSON top-level field matches.
 
-- `scenario.mode:"rules"`：按目录寻找符合当前状态的第一条规则。
-- `scenario.mode:"sequence"`：只接受当前步骤，允许相同 Req 对应不同 Ans；未命中和校验失败不推进。
-- `initialState`：初始状态，默认 `start`。
-- `loop`：顺序结束后重启并重置场景状态，连接计数器继续工作。
-- `retry:"repeat"`：请求与上一条已命中的完整帧逐字节相同时，重发上次完整响应，步骤和计数器不推进。`advance` 将其视为新请求。无序号协议无法自动区分重试与合法重复指令，需按业务选择。
+- `scenario.mode:"rules"`: finds the first rule matching the current state along the directory.
+- `scenario.mode:"sequence"`: accepts only the current step, allowing the same Req to map to different Ans; a miss or validation failure does not advance.
+- `initialState`: initial state, default `start`.
+- `loop`: after the sequence ends, restarts and resets scenario state; connection counters keep running.
+- `retry:"repeat"`: when the request is byte-identical to the last matched complete frame, resends the previous complete response, without advancing steps or counters. `advance` treats it as a new request. Protocols without sequence numbers cannot automatically distinguish a retry from a legitimate repeated command; choose per the business.
 
-规则支持 `when`（当前状态）、`nextState`（命中后状态）、`delayMs`（响应延迟 0–60000 毫秒）。`responses` 中每个 Body 单独封装，再按配置分片。`noResponse:true` 配合 `responses:[]` 表示命中但不产生业务响应。
+Rules support `when` (current state), `nextState` (state after a hit), `delayMs` (response delay 0–60000 ms). Each Body in `responses` is framed separately, then fragmented per configuration. `noResponse:true` with `responses:[]` means the rule matches but produces no business response.
 
-TXT 可在 Req 后添加 `State:`、`NextState:`、`Delay:`、`NoResponse: true`。带 `[BASIC SETTING]` 的工装文本保留原文；版本 2 保留有效命令顺序及重复请求，无法识别的动态标记会阻止编译，避免跳过步骤后误判模拟成功。未版本化旧配置保持原有静态提取行为。
+TXT can add `State:`, `NextState:`, `Delay:`, `NoResponse: true` after Req. Tooling text containing `[BASIC SETTING]` keeps the original text; version 2 preserves the effective command order and repeated requests, and unrecognized dynamic markers block compilation so that skipping a step cannot cause a false simulation pass. Unversioned old configurations keep the original static extraction behavior.
 
-项目、协议和场景随版本 2 JSON 备份，TXT 仅交换指令体。
+Projects, protocols and scenarios are backed up with version 2 JSON; TXT only exchanges command bodies.
 
-## ECU 模拟
+## ECU simulation
 
-App 写入接头特征后，项目协议引擎重组并验证请求帧。命中显式 Req / Ans 规则时优先使用该规则。其余请求交给 ECU，生成的诊断响应作为 Body，由接头协议组帧，再按通知分片大小发送。可用显式规则配置目标接头特有的握手和初始化。
+After the App writes the connector characteristic, the project protocol engine reassembles and validates the request frame. When an explicit Req / Ans rule matches, that rule takes priority. Other requests go to the ECU; the generated diagnostic response becomes the Body, is framed by the connector protocol, and is sent in notification fragments of the configured size. Explicit rules can configure the handshake and initialization specific to the target connector.
 
-| 项目配置 | 请求 Body | 响应输出 |
+| Project configuration | Request Body | Response output |
 | --- | --- | --- |
-| [VCI 二进制 OBD-II](../electron/project-ecu-vci-example.json) | 原始 OBD-II 字节，例如 Hex `01 0C` | ECU 生成 `41 0C …`，VCI 配置添加长度、当前请求序号和 XOR。支持单 ECU。 |
-| [ELM327 文本接头](../electron/project-elm327-example.json) | ASCII 命令，例如 `010C`。App 写入结束符 CR。 | 接头生成文本并附加提示符 `>`。模拟 11 位 CAN、500 kbit/s 的自动格式化显示，可广播或按物理地址访问多个 ECU。 |
+| [VCI binary OBD-II](../electron/project-ecu-vci-example.json) | Raw OBD-II bytes, e.g. Hex `01 0C` | The ECU generates `41 0C …`; the VCI configuration adds length, current request sequence number and XOR. Supports a single ECU. |
+| [ELM327 text connector](../electron/project-elm327-example.json) | ASCII command, e.g. `010C`. The App writes the terminator CR. | The connector generates text and appends the prompt `>`. Simulates 11-bit CAN at 500 kbit/s with automatic formatting; supports broadcast or physical-address access to multiple ECUs. |
 
-1. 在 **Mock 管理 → 规则文件** 导入样例，勾选 **启用 Mock** 并 **保存并应用**。在联调台选择 **项目指令体模拟** 并启动监听。两个样例使用 `FFF0` 服务、`FFF2` 写入和 `FFF1` 通知。名称和 UUID 可在项目设置中按目标接头修改。
-2. 在 **Mock 管理 → 试匹配** 输入 Hex `01 0C`（VCI）或 UTF-8 `ATRV`（ELM327）。预览从新的 ECU 会话取值。ELM327 的试匹配输入仅填指令体，CR 由预览的请求协议添加。
-3. 用接入 BLE2WiFi 的 App 查找项目名称，连接后在 `FFF1` 订阅通知，再写入 `FFF2`。VCI 样例可写入 `55 AA F0 F8 00 05 01 21 01 01 0C 21`，应收到 `55 AA F8 F0 00 07 01 61 01 41 0C 0B B8 90`。ELM327 样例可依次写入 `ATZ`、`ATE0`、`ATH1`、`ATSH7E0`、`010C`，每条命令末尾添加单字节 CR（`0D`）。第一次转速响应为 `7E8 04 41 0C 0B B8`，后续查询推进采样。
+1. In **Mock Management → Rule files**, import a sample, check **Enable Mock** and **Save and apply**. In the integration workbench, select **Project command-body simulation** and start the listener. Both samples use the `FFF0` service, `FFF2` write and `FFF1` notify. Names and UUIDs can be changed in project settings for the target connector.
+2. In **Mock Management → Try match**, enter Hex `01 0C` (VCI) or UTF-8 `ATRV` (ELM327). The preview takes values from a new ECU session. For ELM327, the try-match input contains only the command body; CR is added by the preview's request protocol.
+3. With an App connected to BLE2WiFi, find the project name, connect, subscribe to notifications on `FFF1`, then write to `FFF2`. For the VCI sample you can write `55 AA F0 F8 00 05 01 21 01 01 0C 21` and should receive `55 AA F8 F0 00 07 01 61 01 41 0C 0B B8 90`. For the ELM327 sample you can write `ATZ`, `ATE0`, `ATH1`, `ATSH7E0`, `010C` in sequence, adding a single CR byte (`0D`) at the end of each command. The first RPM response is `7E8 04 41 0C 0B B8`; subsequent queries advance the sampling.
 
-在 **项目与协议设置 → ECU 模拟** 编辑 JSON。用项目 JSON 备份保存该配置。项目可使用空 `groups` 仅运行 ECU。
+Edit the JSON in **Project & protocol settings → ECU simulation**. Save that configuration with a project JSON backup. A project may use empty `groups` to run only the ECU.
 
-| ECU 字段 | 语义 |
+| ECU field | Semantics |
 | --- | --- |
-| `format` | `obd2` 接收二进制诊断 Body，`elm327` 接收文本命令。手动切换到文本格式时同时选择 ELM327 协议预置，并把重复请求设置为新指令。 |
-| `ecus` | 一个二进制 ECU，或 1–8 个 ELM327 ECU。ELM327 中 `requestId` / `responseId` 分别表示 11 位 CAN 请求 / 响应地址，例如 `7E0` / `7E8`。 |
-| `pids` | 服务 `01` 的 PID 到原始数据 Hex 的映射。单个值固定返回，数组依次循环。PID `01` 和支持位图由引擎生成。 |
-| `vin` | 服务 `09 02` 返回的 17 位 VIN。 |
-| `dtcs`、`pendingDtcs`、`permanentDtcs` | 服务 `03`、`07`、`0A` 分别读取已存、待定、永久故障码。服务 `04` 清除当前连接的已存及待定码，保留永久码。重新连接恢复配置初始值。 |
-| `voltage` | ELM327 的 `ATRV` 读数，默认 12.6 V。 |
+| `format` | `obd2` accepts binary diagnostic Body, `elm327` accepts text commands. When manually switching to text format, also select the ELM327 protocol preset and set repeated requests to new commands. |
+| `ecus` | One binary ECU, or 1–8 ELM327 ECUs. In ELM327, `requestId` / `responseId` are the 11-bit CAN request / response addresses, e.g. `7E0` / `7E8`. |
+| `pids` | Mapping from service `01` PIDs to raw data Hex. A single value is returned fixed; an array cycles in order. PID `01` and the supported bitmap are generated by the engine. |
+| `vin` | The 17-character VIN returned by service `09 02`. |
+| `dtcs`, `pendingDtcs`, `permanentDtcs` | Services `03`, `07`, `0A` read stored, pending and permanent fault codes respectively. Service `04` clears stored and pending codes for the current connection and keeps permanent codes. Reconnecting restores the configured initial values. |
+| `voltage` | ELM327 `ATRV` reading, default 12.6 V. |
 
-ELM327 支持 `ATZ`、`ATWS`、`ATD`、`ATI`、`ATRV`、`ATE`、`ATH`、`ATL`、`ATS`、`ATSP0/6`、`ATDP`、`ATDPN`、`ATSH`、`ATCRA` 和 `ATCAF1`。接头确认常见 `ATAT`、`ATST` 初始化命令，响应时序由模拟器决定。多帧输出模拟接头的 ISO-TP 文本显示。实际 CAN 总线时序、物理蓝牙广播以及目标接头的私有协议属于独立验收范围。
+ELM327 supports `ATZ`, `ATWS`, `ATD`, `ATI`, `ATRV`, `ATE`, `ATH`, `ATL`, `ATS`, `ATSP0/6`, `ATDP`, `ATDPN`, `ATSH`, `ATCRA` and `ATCAF1`. The connector acknowledges common `ATAT`, `ATST` initialization commands, and response timing is determined by the simulator. Multi-frame output simulates the connector's ISO-TP text display. Actual CAN bus timing, physical Bluetooth advertising and target-connector proprietary protocols are a separate acceptance scope.
 
-## 诊断与预览
+## Diagnostics and preview
 
-**预览请求与响应封装**将同一示例 Body 在两个方向组帧；**试匹配**从初始状态或首步骤开始，显示实际命中的响应及其完整封装。预览使用新计数器，不改变活动连接。
+**Preview request and response framing** frames the same example Body in both directions; **Try match** starts from the initial state or first step and shows the actually matched response and its complete framing. Previews use a new counter and do not change active connections.
 
-项目模式下手动通知填写响应 Body。响应有任何字段沿用请求值时，先在该连接完成一次成功命中规则的请求；只有响应全部字段为固定值、长度 / 校验或独立计数器时才无需请求上下文。例如 `vciBody` 即便把序号改为独立计数器，消息类型和子命令仍默认沿用请求。
+In project mode, manual notification fills in the response Body. If any field of the response reuses a request value, first complete one successful rule-matching request on that connection; only when all response fields are fixed values, length / checksum or independent counters is the request context unnecessary. For example, with `vciBody`, even if the sequence number is changed to an independent counter, message type and sub-command still reuse the request by default.
 
-历史中 `protocol.request` / `protocol.response` 独立保存完整帧、Header / Body / End 及字段。JSON 预览截断后仍能搜索完整 Body。`protocol.error` 为解析、校验、序号或编码错误；`mock.miss` 为指令体或步骤未命中；`scenario.retry` 为响应重发。项目模式未命中不会回显错误输入。
+In history, `protocol.request` / `protocol.response` independently save the complete frame, Header / Body / End and fields. After JSON preview truncation, the complete Body can still be searched. `protocol.error` is a parsing, checksum, sequence or encoding error; `mock.miss` is a command-body or step miss; `scenario.retry` is a response resend. Project mode misses do not echo the erroneous input.
 
-实际项目验收须覆盖握手、初始化、指定业务指令、多响应、重复请求、序号回绕和断开重连。ECU 工装脚本中的加密、变量运算和主动定时消息需根据项目协议实现。
+Actual project acceptance must cover handshake, initialization, specified business commands, multiple responses, repeated requests, sequence wrap-around and disconnect/reconnect. Encryption, variable arithmetic and proactive timed messages in ECU tooling scripts must be implemented according to the project protocol.

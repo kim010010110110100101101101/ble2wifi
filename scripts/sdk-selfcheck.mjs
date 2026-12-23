@@ -681,7 +681,7 @@ for (const status of STATUS_ORDER) {
   } else {
     for (const f of list) {
       if (status === 'supported') {
-        // supported 命中很多：单行列出 file:line + 匹配项 + 建议，保持文本报告可读。
+        // Many supported hits: list file:line + match + advice on one line to keep the text report readable.
         out.push('  [' + f.platform + '] ' + f.file + ':' + f.line + ':' + f.column + '  ' + f.label + (f.advice ? '  — ' + f.advice : ''));
         continue;
       }

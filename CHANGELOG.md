@@ -42,6 +42,20 @@ Dates are in UTC+8 (Asia/Shanghai).
   clean project and exercises both bins and the JS API; `scripts/release-check.mjs` now verifies
   legal payload copies, community files, stale tags, documentation privacy and local-path leaks;
   `CODE_OF_CONDUCT.md`, `SUPPORT.md`, `RELEASING.md`, issue/PR templates and `CODEOWNERS` added.
+- **English-first UI internationalization** — the Electron workbench defaults to English and
+  exposes an **English / 简体中文** masthead switch backed by a 566-key catalog in `electron/ui/i18n.js`.
+  Switching re-renders static, dynamic, dialog and feedback copy immediately, updates `<html lang>`,
+  `document.title` and the native window title, and persists in `localStorage` under
+  `ble2wifi.ui.language`; invalid/missing values fall back to English. Playwright covers the fresh
+  English default, live switching, reload persistence (4 browser specs) and Electron restart
+  persistence (1 native spec): `npm run test:ui` now passes **46 tests**.
+- **Bilingual documentation tree** — `README.md`, `docs/*.md`, `protocol/*.md`, platform READMEs and
+  example READMEs are English by default, each with a full `*.zh-CN.md` translation and a language
+  switcher at the top (23 English/Chinese pairs; 555 relative links validated). `README.zh-CN.md`
+  holds the Chinese overview and the legacy `README.en.md` URL redirects to `README.md`.
+- **English code comments** — remaining Chinese comments in simulator, Electron, scripts and examples
+  were translated; a source-wide audit found no Chinese comments outside localized UI catalogs and
+  user-facing/test string literals.
 
 ### Changed
 
@@ -51,6 +65,9 @@ Dates are in UTC+8 (Asia/Shanghai).
   `https://github.com/ble2wifi/ble2wifi`; update these URLs if the repository moves.
 - Documentation indexes updated for `docs/hooks-and-packs.md`, `docs/capture-format.md`,
   `docs/sdk-coverage.md`, `docs/real-device-acceptance.md` and the open-source readiness plan.
+- Contributor, support and release guides describe English-primary docs, matching `.zh-CN.md`
+  updates and the UI i18n rules; documentation links, anchors and release checks follow the new
+  bilingual layout (release check now 31 checks without a tag).
 - `ble2wifi-simulator` tarballs now include `LICENSE`, `NOTICE` and `THIRD_PARTY_NOTICES.md`;
   the Android runtime AAR bundles the same files under `assets/licenses/` (AGP strips
   `META-INF/LICENSE`/`NOTICE` from `classes.jar`), and the Hook JAR carries them under `META-INF/`.
@@ -114,6 +131,5 @@ Dates are in UTC+8 (Asia/Shanghai).
   SDK tests with temporary simulators, Android build and emulator smoke checks, and the
   [acceptance record](protocol/ACCEPTANCE.md).
 
-[Unreleased]: https://github.com/ble2wifi/ble2wifi/compare/v0.1.1...HEAD
 [0.1.1]: https://github.com/ble2wifi/ble2wifi/releases/tag/v0.1.1
 [0.1.0]: https://github.com/ble2wifi/ble2wifi/releases/tag/v0.1.0

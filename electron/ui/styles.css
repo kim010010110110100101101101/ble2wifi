@@ -23,6 +23,9 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 .masthead { display: flex; align-items: center; justify-content: space-between; min-height: 64px; padding: 0 28px; background: #fff; border-bottom: 1px solid var(--line); }
 .identity { display: flex; align-items: center; gap: 12px; }
 .masthead-actions, .mock-library { display: flex; align-items: center; gap: 10px; }
+.language-switch { display: inline-flex; gap: 2px; padding: 2px; border-radius: 6px; background: #edf1f6; }
+.language-switch button { min-height: 28px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 620; }
+.language-switch button[aria-pressed=true] { color: var(--blue); background: #fff; box-shadow: 0 1px 2px #172c4b18; }
 .mock-library { padding: 3px 4px 3px 10px; border: 1px solid var(--mock-modified-border); border-radius: var(--radius); background: var(--mock-modified-bg); color: var(--mock-modified-color); font-weight: 650; }
 .mock-library button { min-height: 27px; }
 .mock-library .feedback { margin: 0 6px; }

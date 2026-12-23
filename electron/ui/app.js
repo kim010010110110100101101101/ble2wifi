@@ -1,5 +1,8 @@
 'use strict';
 
+const ui = window.i18n;
+const { t, tn } = ui;
+
 const bridge = window.bleBridge;
 const get = (id) => document.getElementById(id);
 const host = get('host');
@@ -18,8 +21,11 @@ const link = get('link');
 const rows = get('rows');
 const filters = Array.from(document.querySelectorAll('[data-filter]'));
 const navigation = Array.from(document.querySelectorAll('[data-page]'));
-const directionNames = { in: '收到', out: '发送', system: '系统' };
-const time = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3, hourCycle: 'h23' });
+const directionName = (direction) => t(`direction.${direction}`);
+let timeFormat = new Intl.DateTimeFormat(ui.locale(), { hour: '2-digit', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3, hourCycle: 'h23' });
+function refreshFormatters() {
+  timeFormat = new Intl.DateTimeFormat(ui.locale(), { hour: '2-digit', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3, hourCycle: 'h23' });
+}
 const shortUuid = (uuid) => uuid?.replace(/^0000([\da-f]{4})-0000-1000-8000-00805f9b34fb$/i, '$1').toUpperCase();
 let state;
 let filter = 'all';
@@ -33,9 +39,9 @@ let deviceStateSynced = '';
 let deviceStateRunning = false;
 let deviceStateTargetShown = '';
 let renderedFrames;
-const { openMock, updateActiveTooling } = installMock({ get, bridge, element, applyState });
-const refreshHistory = installHistory({ get, bridge, element, applyState });
-const { openDevices } = installDevices({ get, bridge, element, applyState, getState: () => state });
+const { openMock, updateActiveTooling, relocalize: relocalizeMock } = installMock({ get, bridge, element, applyState });
+const { refreshHistory, relocalize: relocalizeHistory } = installHistory({ get, bridge, element, applyState });
+const { openDevices, relocalize: relocalizeDevices } = installDevices({ get, bridge, element, applyState, getState: () => state });
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -113,12 +119,12 @@ function renderDeviceTargets(device, link) {
     notifyTarget.replaceChildren(...list.map((entry) => {
       const service = shortUuid(entry.serviceUuid) || entry.serviceUuid;
       const characteristic = shortUuid(entry.characteristicUuid) || entry.characteristicUuid;
-      const option = new Option(`${service} / ${characteristic}${entry.subscribed ? ' · 已订阅' : ' · 未订阅'}`,
+      const option = new Option(`${service} / ${characteristic}${entry.subscribed ? t('common.subscribedSuffix') : t('common.unsubscribedSuffix')}`,
         targetKey(entry.serviceUuid, entry.characteristicUuid));
       option.disabled = !entry.subscribed;
       return option;
     }));
-    if (!list.length) notifyTarget.append(new Option('暂无已订阅通知特征', ''));
+    if (!list.length) notifyTarget.append(new Option(t('notify.noSubscribed'), ''));
     const usable = list.filter((entry) => entry.subscribed);
     const match = usable.find((entry) =>
       targetKey(entry.serviceUuid, entry.characteristicUuid) === previous) ?? usable[0];
@@ -159,7 +165,7 @@ function renderDeviceState(deviceMode, running) {
     options(deviceStateTarget, activeDevices.map((device) => {
       const key = deviceStateKey(device);
       return [key, `${device.name ?? key}${device.address ? ' · ' + device.address : ''}`];
-    }), '暂无设备');
+    }), t('common.noDevices'));
     const targetId = deviceStateTarget.value;
     if (targetId !== deviceStateTargetShown) {
       deviceStateTargetShown = targetId;
@@ -190,9 +196,9 @@ function endpointPreview() {
 
 function renderTraffic() {
   const visible = state.traffic.filter((frame) => filter === 'all' || frame.direction === filter);
-  get('traffic-count').textContent = `${visible.length} 帧`;
+  get('traffic-count').textContent = t('traffic.count', { count: visible.length });
   get('traffic-empty').hidden = visible.length > 0;
-  const key = `${visible[0]?.id}:${visible.at(-1)?.id}:${visible.length}:${filter}`;
+  const key = `${ui.getLanguage()}:${visible[0]?.id}:${visible.at(-1)?.id}:${visible.length}:${filter}`;
   if (key !== renderedFrames) {
     renderedFrames = key;
     rows.replaceChildren(...visible.slice().reverse().map((frame) => {
@@ -201,19 +207,19 @@ function renderTraffic() {
       const operation = element('td');
       const detail = element('button', frame.action, 'mono');
       detail.type = 'button';
-      detail.title = '查看原始帧';
+      detail.title = t('traffic.viewRawFrame');
       operation.append(detail);
       const session = element('td', frame.sessionId?.slice(0, 8) ?? '—', 'mono');
       session.title = frame.sessionId ?? '';
-      row.append(element('td', time.format(frame.timestamp), 'mono'),
-        element('td', directionNames[frame.direction], `direction ${frame.direction}`), operation,
+      row.append(element('td', timeFormat.format(frame.timestamp), 'mono'),
+        element('td', directionName(frame.direction), `direction ${frame.direction}`), operation,
         session, element('td', frame.summary || '—'));
       return row;
     }));
   }
   const active = visible.find((frame) => frame.id === selected);
   for (const row of rows.rows) row.classList.toggle('selected', Number(row.dataset.id) === selected);
-  let detail = '未选择消息';
+  let detail = t('traffic.noMessageSelected');
   if (active) {
     try { detail = JSON.stringify(JSON.parse(active.json), null, 2); }
     catch { detail = active.json; }
@@ -232,7 +238,7 @@ function render() {
   const deviceMode = profile.value === 'device';
   profile.disabled = pending || running;
   const projectChoices = state.projectChoices ?? [];
-  options(projectSource, projectChoices.map(({ id, group }) => [id, group ?? '共用配置的分组']));
+  options(projectSource, projectChoices.map(({ id, group }) => [id, group ?? t('live.sharedGroup')]));
   const activeProject = state.activeProject;
   if (activeProject) projectSource.value = activeProject.id;
   const project = activeProject ?? projectChoices.find(({ id }) => id === projectSource.value) ??
@@ -243,9 +249,9 @@ function render() {
   if (projectMode) {
     const ecu = project.ecuFormat ? ` · ${project.ecuFormat === 'elm327' ? 'ELM327' : 'OBD-II'} ECU` : '';
     const thinkcar = project.thinkcarProfile ? ` · ${project.thinkcarProfile}` : '';
-    get('project-summary').textContent = `${project.protocolName}${ecu}${thinkcar} · ${project.count} 条指令体规则${state.mock.enabled ? '' : ' · 请在 Mock 管理启用并保存'}`;
+    get('project-summary').textContent = `${project.protocolName}${ecu}${thinkcar} · ${t('live.projectRules', { count: project.count })}${state.mock.enabled ? '' : t('live.projectMockDisabled')}`;
   }
-  get('notify-data-label').textContent = projectMode ? '响应指令体（自动封装）' : '原始通知字节';
+  get('notify-data-label').textContent = projectMode ? t('notify.dataLabel.project') : t('notify.dataLabel.raw');
   get('notify-hint').hidden = !projectMode;
 
   const deviceChoices = state.devices ?? [];
@@ -256,7 +262,7 @@ function render() {
   const multiPicked = multiMode.checked;
 
   options(deviceSource, deviceChoices.map((device) => [device.id,
-    `${device.name}${device.builtin ? ' · 内置' : ' · 自定义'}`]), '暂无设备');
+    `${device.name}${device.builtin ? t('common.builtinSuffix') : t('common.customSuffix')}`]), t('common.noDevices'));
   if (activeDevice) deviceSource.value = activeDevice.id;
   else if (!restoredDeviceSource && deviceChoices.length) {
     const savedDevice = localStorage.getItem('listener-device-source');
@@ -264,7 +270,7 @@ function render() {
     restoredDeviceSource = true;
   }
   multiOptions(deviceSourceMulti, deviceChoices.map((device) => [device.id,
-    `${device.name}${device.builtin ? ' · 内置' : ' · 自定义'}`]), '暂无设备');
+    `${device.name}${device.builtin ? t('common.builtinSuffix') : t('common.customSuffix')}`]), t('common.noDevices'));
   multiMode.disabled = pending || running;
   get('device-multi-field').hidden = !deviceMode;
   get('device-source-field').hidden = !deviceMode || multiPicked;
@@ -287,19 +293,21 @@ function render() {
   get('device-summary').hidden = !deviceMode;
   if (deviceMode) {
     if (multiRun) {
-      get('device-summary').textContent = `多设备模式（${activeDevices.length} 台设备）：` + activeDevices.map((device) =>
-        `${device.name ?? device.id}${device.address ? ' · ' + device.address : ''}`).join('；');
+      get('device-summary').textContent = t('live.multiRunning', { count: activeDevices.length }) + activeDevices.map((device) =>
+        `${device.name ?? device.id}${device.address ? ' · ' + device.address : ''}`).join(t('common.listSeparator'));
     } else if (multiPicked && !running) {
       get('device-summary').textContent = pickedMultiDevices.length
-        ? `多设备模式已选 ${pickedMultiDevices.length} 台设备：` + pickedMultiDevices.map((device) =>
-          `${device.name}${device.address ? ' · ' + device.address : ''}`).join('；')
-        : '多设备模式：请至少选择 1 台设备。';
+        ? t('live.multiSelected', { count: pickedMultiDevices.length }) + pickedMultiDevices.map((device) =>
+          `${device.name}${device.address ? ' · ' + device.address : ''}`).join(t('common.listSeparator'))
+        : t('live.multiSelectAtLeastOne');
     } else {
       const characteristicTotal = chosenDevice?.characteristicCount ??
         (chosenDevice?.services ?? []).reduce((count, service) => count + (service.characteristics?.length ?? 0), 0);
       get('device-summary').textContent = chosenDevice
-        ? `${chosenDevice.name} · ${chosenDevice.address} · ${chosenDevice.serviceCount ?? chosenDevice.services?.length ?? 0} 个服务 / ${characteristicTotal} 个特征`
-        : '暂无设备模板，请先到设备库新建或复制模板。';
+        ? t('live.deviceSummary', { name: chosenDevice.name, address: chosenDevice.address,
+          services: tn('unit.services', chosenDevice.serviceCount ?? chosenDevice.services?.length ?? 0),
+          characteristics: tn('unit.characteristics', characteristicTotal) })
+        : t('live.noDeviceTemplates');
     }
   }
   get('device-warning').hidden = !deviceMode || !state.deviceWarning;
@@ -310,7 +318,7 @@ function render() {
   get('fixture-name').value = projectMode ? project.project.name : deviceMode ? chosenDevice?.name ?? '' : 'BLE2WiFi Echo';
   get('fixture-address').value = projectMode ? project.project.address : deviceMode ? chosenDevice?.address ?? '' : '02:00:00:00:00:01';
   options(host, state.interfaces.map(({ address, name }) => [address,
-    address === '127.0.0.1' ? '本机 · 127.0.0.1' : `局域网 · ${name} · ${address}`]));
+    address === '127.0.0.1' ? t('listener.localInterface', { address }) : t('listener.lanInterface', { name, address })]));
   if (!restoredHost) {
     const savedHost = localStorage.getItem('listener-host');
     const savedInterface = localStorage.getItem('listener-interface');
@@ -318,7 +326,7 @@ function render() {
     const sameInterface = state.interfaces.filter(({ address, name }) => address !== '127.0.0.1' && name === savedInterface);
     if (previousAddress) host.value = previousAddress.address;
     else if (sameInterface.length === 1) host.value = sameInterface[0].address;
-    else if (savedHost && savedHost !== '127.0.0.1') showFeedback('上次使用的局域网地址不可用，请重新选择真机联调的网络接口。', true);
+    else if (savedHost && savedHost !== '127.0.0.1') showFeedback(ui.message('feedback.lanUnavailable'), true);
     restoredHost = true;
   }
   host.disabled = port.disabled = pending || running;
@@ -349,13 +357,13 @@ function render() {
     get('fixture-notify').textContent = shortUuid(gatt?.notifyCharacteristicUuid) ?? 'FFF1';
     get('fixture-notify').title = '';
   }
-  get('status').textContent = running ? '监听中' : '未监听';
+  get('status').textContent = running ? t('status.listening') : t('status.idle');
   get('status').parentElement.classList.toggle('on', running);
   get('token-field').hidden = !state.token;
   document.querySelector('[data-copy="endpoint"]').disabled = !running;
   endpointPreview();
   get('session-total').textContent = state.sessions.length;
-  get('online').textContent = `${state.sessions.length} 在线`;
+  get('online').textContent = t('sessions.online', { count: state.sessions.length });
   get('in-total').textContent = state.counts.in;
   get('out-total').textContent = state.counts.out;
 
@@ -366,10 +374,11 @@ function render() {
   get('sessions').replaceChildren(...state.sessions.map((session) => {
     const row = element('div', undefined, 'session');
     row.append(element('strong', `${session.id.slice(0, 8)} · ${session.address}`, 'mono'),
-      element('span', `${session.scanning ? '扫描中' : '空闲'} · ${session.links.length} 个 GATT 连接`, 'muted'));
+      element('span', t('live.sessionLinks', { state: session.scanning ? t('live.scanning') : t('live.idle'),
+        links: tn('unit.gattLinks', session.links.length) }), 'muted'));
     return row;
   }));
-  options(link, links.map((gatt) => [gatt.key, `${gatt.sessionId.slice(0, 8)} / ${gatt.id.slice(0, 8)}${gatt.subscribed ? ' · 已订阅' : ''}`]), '暂无连接');
+  options(link, links.map((gatt) => [gatt.key, `${gatt.sessionId.slice(0, 8)} / ${gatt.id.slice(0, 8)}${gatt.subscribed ? t('common.subscribedSuffix') : ''}`]), t('common.noConnection'));
   const selectedLink = links.find((gatt) => gatt.key === link.value);
   const target = deviceMode && !multiRun ? renderDeviceTargets(chosenDevice, selectedLink) : null;
   get('notify-target-field').hidden = !deviceMode || multiRun;
@@ -399,10 +408,15 @@ function applyState(snapshot) {
   render();
 }
 
-function showFeedback(text, error = false) {
+let feedbackEntry = null;
+let libraryError = null;
+
+function showFeedback(value, error = false) {
+  feedbackEntry = value ? { value, error } : null;
   const feedback = get('feedback');
-  feedback.textContent = text;
-  feedback.hidden = !text;
+  const output = ui.text(value);
+  feedback.textContent = output;
+  feedback.hidden = !output;
   feedback.classList.toggle('error', error);
 }
 
@@ -436,13 +450,13 @@ get('listener-form').addEventListener('submit', async (event) => {
     if (multiSelected) {
       selectedDevices = Array.from(deviceSourceMulti.selectedOptions, (option) => option.value).filter(Boolean);
       if (!selectedDevices.length) {
-        showFeedback('多设备模式至少需要选择 1 台设备', true);
+        showFeedback(ui.message('feedback.multiSelectDevice'), true);
         return;
       }
       source = selectedDevices;
     } else {
       if (!deviceSource.value) {
-        showFeedback('请先在设备库中选择或创建设备模板', true);
+        showFeedback(ui.message('feedback.chooseDevice'), true);
         return;
       }
       source = deviceSource.value;
@@ -497,21 +511,21 @@ notifyTarget.addEventListener('change', () => { notifyTargetChoice = notifyTarge
 get('device-state').addEventListener('input', () => { deviceStateEdited = get('device-state').value !== deviceStateSynced; });
 get('device-state-apply').addEventListener('click', async () => {
   if (pending) return;
-  if (!state?.endpoint || state.profile !== 'device') { showFeedback('请先启动通用设备模拟', true); return; }
+  if (!state?.endpoint || state.profile !== 'device') { showFeedback(ui.message('feedback.startDeviceMode'), true); return; }
   const multiRun = multiDeviceActive();
   const targetId = multiRun ? deviceStateTarget.value : '';
-  if (multiRun && !targetId) { showFeedback('请选择要应用状态的设备', true); return; }
+  if (multiRun && !targetId) { showFeedback(ui.message('feedback.chooseStateTarget'), true); return; }
   let next;
   try { next = JSON.parse(get('device-state').value); }
-  catch (error) { showFeedback(`设备状态 JSON 无效：${error.message}`, true); return; }
-  if (!next || typeof next !== 'object' || Array.isArray(next)) { showFeedback('设备状态必须是一个 JSON 对象', true); return; }
+  catch (error) { showFeedback(ui.message('feedback.deviceStateInvalidJson', { message: error.message }), true); return; }
+  if (!next || typeof next !== 'object' || Array.isArray(next)) { showFeedback(ui.message('feedback.deviceStateNotObject'), true); return; }
   pending = true;
   render();
   try {
     const response = multiRun ? await bridge.setDeviceState(next, targetId) : await bridge.setDeviceState(next);
     if (response.state) state = response.state;
     if (response.error) showFeedback(response.error, true);
-    else { deviceStateEdited = false; showFeedback('设备状态已应用'); }
+    else { deviceStateEdited = false; showFeedback(ui.message('feedback.deviceStateApplied')); }
   } catch (error) { showFeedback(error.message, true); }
   finally { pending = false; render(); }
 });
@@ -523,11 +537,13 @@ get('open-standard-mock-library').addEventListener('click', async (event) => {
   const button = event.currentTarget;
   const feedback = get('mock-library-error');
   button.disabled = feedback.hidden = true;
+  libraryError = null;
   try {
     const { error } = await bridge.openStandardMockLibrary();
     if (error) throw new Error(error);
   } catch {
-    feedback.textContent = '正式库未能打开，请重新启动 BLE2WiFi。';
+    libraryError = ui.message('feedback.standardLibraryFailed');
+    feedback.textContent = ui.text(libraryError);
     feedback.hidden = false;
   } finally { button.disabled = false; }
 });
@@ -535,19 +551,19 @@ link.addEventListener('change', render);
 get('notify-form').addEventListener('submit', (event) => {
   event.preventDefault();
   if (multiDeviceActive()) {
-    showFeedback('多设备模式下界面手动通知已禁用，请使用 App / WS 客户端联调', true);
+    showFeedback(ui.message('feedback.multiNotifyDisabled'), true);
     return;
   }
   if (!link.value) return;
   const parameters = [...JSON.parse(link.value), get('encoding').value, get('payload').value];
   if (profile.value === 'device') {
-    if (!notifyTarget.value) { showFeedback('请选择已订阅的通知特征', true); return; }
+    if (!notifyTarget.value) { showFeedback(ui.message('feedback.chooseNotificationCharacteristic'), true); return; }
     parameters.push(JSON.parse(notifyTarget.value));
   }
-  execute('notify', parameters, '通知已发送');
+  execute('notify', parameters, ui.message('feedback.notificationSent'));
 });
 get('disconnect').addEventListener('click', () => {
-  if (link.value) execute('disconnect', JSON.parse(link.value), 'GATT 连接已断开');
+  if (link.value) execute('disconnect', JSON.parse(link.value), ui.message('feedback.gattDisconnected'));
 });
 for (const button of filters) button.addEventListener('click', () => {
   filter = button.dataset.filter;
@@ -561,7 +577,23 @@ rows.addEventListener('click', (event) => {
   renderTraffic();
 });
 for (const button of document.querySelectorAll('[data-copy]')) {
-  button.addEventListener('click', () => execute('copy', [button.dataset.copy], '已复制'));
+  button.addEventListener('click', () => execute('copy', [button.dataset.copy], ui.message('feedback.copied')));
+}
+
+function syncWorkspaceLabel() {
+  const active = navigation.find((button) => button.getAttribute('aria-current') === 'page');
+  if (active) document.querySelector('.workspace').textContent = active.textContent.trim();
+}
+
+function relocalize() {
+  refreshFormatters();
+  syncWorkspaceLabel();
+  render();
+  relocalizeMock();
+  relocalizeDevices();
+  relocalizeHistory();
+  if (feedbackEntry) showFeedback(feedbackEntry.value, feedbackEntry.error);
+  if (libraryError && !get('mock-library-error').hidden) get('mock-library-error').textContent = ui.text(libraryError);
 }
 
 function switchPage(page) {
@@ -570,7 +602,7 @@ function switchPage(page) {
     get(`page-${button.dataset.page}`).hidden = !active;
     if (active) {
       button.setAttribute('aria-current', 'page');
-      document.querySelector('.workspace').textContent = button.textContent.trim();
+      syncWorkspaceLabel();
     } else button.removeAttribute('aria-current');
   }
   if (page === 'mock') openMock();
@@ -580,5 +612,6 @@ function switchPage(page) {
 
 for (const button of navigation) button.addEventListener('click', () => switchPage(button.dataset.page));
 
+ui.onChange(relocalize);
 bridge.subscribe(applyState);
 execute('snapshot');

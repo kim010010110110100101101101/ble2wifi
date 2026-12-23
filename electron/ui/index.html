@@ -1,11 +1,12 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
-  <title>BLE2WiFi · 联调台</title>
+  <title>BLE2WiFi · Workbench</title>
   <link rel="stylesheet" href="styles.css">
+  <script defer src="i18n.js"></script>
   <script defer src="mock-directory.js"></script>
   <script defer src="project.js"></script>
   <script defer src="mock-changes.js"></script>
@@ -16,255 +17,259 @@
 </head>
 <body>
   <header class="masthead">
-    <div class="identity"><span class="brand"><img src="../node_modules/lucide-static/icons/bluetooth.svg" alt=""></span><h1>BLE2WiFi</h1><span class="divider"></span><span class="workspace">联调台</span></div>
+    <div class="identity"><span class="brand"><img src="../node_modules/lucide-static/icons/bluetooth.svg" alt=""></span><h1>BLE2WiFi</h1><span class="divider"></span><span class="workspace" data-i18n="app.workspace">Workbench</span></div>
     <div class="masthead-actions">
+      <div id="language-switch" class="language-switch" role="group" aria-label="Language" data-i18n-aria-label="language.aria">
+        <button id="language-english" type="button" data-language="en" aria-pressed="true" data-i18n="language.english">English</button>
+        <button id="language-chinese" type="button" data-language="zh-CN" aria-pressed="false" data-i18n="language.chinese">简体中文</button>
+      </div>
       <div id="mock-library" class="mock-library" hidden>
-        <span>独立 Mock 库</span><button id="open-standard-mock-library" type="button">打开正式库</button>
+        <span data-i18n="mockLibrary.label">Isolated Mock Library</span><button id="open-standard-mock-library" type="button" data-i18n="mockLibrary.open">Open Standard Library</button>
         <span id="mock-library-error" class="feedback error" role="alert" hidden></span>
       </div>
-      <div class="pill"><i></i><span id="status">未监听</span></div>
+      <div class="pill"><i></i><span id="status" data-i18n="status.idle">Not listening</span></div>
     </div>
   </header>
   <div class="shell">
-  <nav class="navigation" aria-label="工作区">
-    <button type="button" data-page="live" aria-current="page"><img class="icon" src="../node_modules/lucide-static/icons/activity.svg" alt="">联调台</button>
-    <button type="button" data-page="mock"><img class="icon" src="../node_modules/lucide-static/icons/list-checks.svg" alt="">Mock 管理</button>
-    <button type="button" data-page="devices"><img class="icon" src="../node_modules/lucide-static/icons/watch.svg" alt="">设备库</button>
-    <button type="button" data-page="history"><img class="icon" src="../node_modules/lucide-static/icons/history.svg" alt="">请求历史</button>
+  <nav class="navigation" aria-label="Workspace" data-i18n-aria-label="nav.aria">
+    <button type="button" data-page="live" aria-current="page"><img class="icon" src="../node_modules/lucide-static/icons/activity.svg" alt=""><span data-i18n="nav.live">Workbench</span></button>
+    <button type="button" data-page="mock"><img class="icon" src="../node_modules/lucide-static/icons/list-checks.svg" alt=""><span data-i18n="nav.mock">Mock</span></button>
+    <button type="button" data-page="devices"><img class="icon" src="../node_modules/lucide-static/icons/watch.svg" alt=""><span data-i18n="nav.devices">Devices</span></button>
+    <button type="button" data-page="history"><img class="icon" src="../node_modules/lucide-static/icons/history.svg" alt=""><span data-i18n="nav.history">History</span></button>
   </nav>
   <main id="page-live">
-    <section class="listener" aria-label="监听设置">
+    <section class="listener" aria-label="Listener settings" data-i18n-aria-label="listener.aria">
       <form id="listener-form" class="listener-form">
-        <label class="field interface">网络接口<select id="host"></select></label>
-        <label class="field port">端口<input id="port" type="number" min="1024" max="65535" value="8765" required></label>
-        <button class="primary" id="start" type="submit" disabled><img class="icon" src="../node_modules/lucide-static/icons/play.svg" alt="">启动监听</button>
-        <button id="stop" type="button" hidden><img class="icon" src="../node_modules/lucide-static/icons/square.svg" alt="">停止监听</button>
-        <div class="field endpoint">WebSocket 地址<div class="input-group"><output id="endpoint">ws://127.0.0.1:8765/ble</output><button data-copy="endpoint" type="button" class="icon-btn" title="复制地址" aria-label="复制地址" disabled><img class="icon" src="../node_modules/lucide-static/icons/copy.svg" alt=""></button></div></div>
-        <div id="token-field" class="field token" hidden>Bearer Token<div class="input-group"><output>••••••••••••</output><button data-copy="token" type="button" class="icon-btn" title="复制 Token" aria-label="复制 Token"><img class="icon" src="../node_modules/lucide-static/icons/copy.svg" alt=""></button></div></div>
+        <label class="field interface"><span data-i18n="listener.interface">Network interface</span><select id="host"></select></label>
+        <label class="field port"><span data-i18n="listener.port">Port</span><input id="port" type="number" min="1024" max="65535" value="8765" required></label>
+        <button class="primary" id="start" type="submit" disabled><img class="icon" src="../node_modules/lucide-static/icons/play.svg" alt=""><span data-i18n="listener.start">Start listening</span></button>
+        <button id="stop" type="button" hidden><img class="icon" src="../node_modules/lucide-static/icons/square.svg" alt=""><span data-i18n="listener.stop">Stop listening</span></button>
+        <div class="field endpoint"><span data-i18n="listener.endpoint">WebSocket address</span><div class="input-group"><output id="endpoint">ws://127.0.0.1:8765/ble</output><button data-copy="endpoint" type="button" class="icon-btn" title="Copy address" aria-label="Copy address" data-i18n-title="listener.copyAddress" data-i18n-aria-label="listener.copyAddress" disabled><img class="icon" src="../node_modules/lucide-static/icons/copy.svg" alt=""></button></div></div>
+        <div id="token-field" class="field token" hidden><span data-i18n="listener.token">Bearer Token</span><div class="input-group"><output>••••••••••••</output><button data-copy="token" type="button" class="icon-btn" title="Copy token" aria-label="Copy token" data-i18n-title="listener.copyToken" data-i18n-aria-label="listener.copyToken"><img class="icon" src="../node_modules/lucide-static/icons/copy.svg" alt=""></button></div></div>
       </form>
       <p id="feedback" class="feedback" role="status" hidden></p>
     </section>
 
-    <section class="overview" aria-label="联调统计">
-      <div class="metric"><img class="icon" src="../node_modules/lucide-static/icons/smartphone.svg" alt=""><div><span>在线会话</span><strong id="session-total">0</strong></div></div>
-      <div class="metric"><img class="icon green" src="../node_modules/lucide-static/icons/link.svg" alt=""><div><span>GATT 连接</span><strong id="link-total">0</strong></div></div>
-      <div class="metric"><img class="icon" src="../node_modules/lucide-static/icons/arrow-down-left.svg" alt=""><div><span>收到帧</span><strong id="in-total">0</strong></div></div>
-      <div class="metric"><img class="icon violet" src="../node_modules/lucide-static/icons/arrow-up-right.svg" alt=""><div><span>发送帧</span><strong id="out-total">0</strong></div></div>
+    <section class="overview" aria-label="Live session statistics" data-i18n-aria-label="overview.aria">
+      <div class="metric"><img class="icon" src="../node_modules/lucide-static/icons/smartphone.svg" alt=""><div><span data-i18n="overview.sessions">Online sessions</span><strong id="session-total">0</strong></div></div>
+      <div class="metric"><img class="icon green" src="../node_modules/lucide-static/icons/link.svg" alt=""><div><span data-i18n="overview.links">GATT connections</span><strong id="link-total">0</strong></div></div>
+      <div class="metric"><img class="icon" src="../node_modules/lucide-static/icons/arrow-down-left.svg" alt=""><div><span data-i18n="overview.in">Frames received</span><strong id="in-total">0</strong></div></div>
+      <div class="metric"><img class="icon violet" src="../node_modules/lucide-static/icons/arrow-up-right.svg" alt=""><div><span data-i18n="overview.out">Frames sent</span><strong id="out-total">0</strong></div></div>
     </section>
 
     <div class="workbench">
       <section class="panel traffic" aria-labelledby="traffic-heading">
-        <div class="panel-header"><h2 id="traffic-heading"><img class="icon" src="../node_modules/lucide-static/icons/activity.svg" alt="">消息流</h2><button id="clear" class="icon-btn" type="button" title="清空记录" aria-label="清空记录"><img class="icon" src="../node_modules/lucide-static/icons/trash-2.svg" alt=""></button></div>
+        <div class="panel-header"><h2 id="traffic-heading"><img class="icon" src="../node_modules/lucide-static/icons/activity.svg" alt=""><span data-i18n="traffic.heading">Message stream</span></h2><button id="clear" class="icon-btn" type="button" title="Clear records" aria-label="Clear records" data-i18n-title="traffic.clear" data-i18n-aria-label="traffic.clear"><img class="icon" src="../node_modules/lucide-static/icons/trash-2.svg" alt=""></button></div>
         <div class="filters">
-          <div class="segments" role="group" aria-label="消息方向">
-            <button type="button" data-filter="all" aria-pressed="true">全部</button><button type="button" data-filter="in" aria-pressed="false">收到</button><button type="button" data-filter="out" aria-pressed="false">发送</button><button type="button" data-filter="system" aria-pressed="false">系统</button>
+          <div class="segments" role="group" aria-label="Message direction" data-i18n-aria-label="traffic.directionAria">
+            <button type="button" data-filter="all" aria-pressed="true" data-i18n="traffic.filter.all">All</button><button type="button" data-filter="in" aria-pressed="false" data-i18n="direction.in">Received</button><button type="button" data-filter="out" aria-pressed="false" data-i18n="direction.out">Sent</button><button type="button" data-filter="system" aria-pressed="false" data-i18n="direction.system">System</button>
           </div>
-          <span id="traffic-count" class="muted mono">0 帧</span>
+          <span id="traffic-count" class="muted mono" data-i18n="traffic.count" data-i18n-params='{"count":0}'>0 frames</span>
         </div>
         <div class="table-scroll">
-          <table><thead><tr><th>时间</th><th>方向</th><th>操作 / 事件</th><th>会话</th><th>结果</th></tr></thead><tbody id="rows"></tbody></table>
-          <p class="empty" id="traffic-empty"><img class="icon" src="../node_modules/lucide-static/icons/list-filter.svg" alt="">暂无记录</p>
+          <table><thead><tr><th data-i18n="traffic.col.time">Time</th><th data-i18n="traffic.col.direction">Direction</th><th data-i18n="traffic.col.action">Operation / Event</th><th data-i18n="traffic.col.session">Session</th><th data-i18n="traffic.col.result">Result</th></tr></thead><tbody id="rows"></tbody></table>
+          <p class="empty" id="traffic-empty"><img class="icon" src="../node_modules/lucide-static/icons/list-filter.svg" alt=""><span data-i18n="traffic.empty">No records yet</span></p>
         </div>
         <section class="frame" aria-labelledby="frame-heading">
-          <h3 id="frame-heading">原始帧 <small>JSON</small></h3>
-          <pre id="frame-json" tabindex="0">未选择消息</pre>
+          <h3 id="frame-heading"><span data-i18n="traffic.frameHeading">Raw frame</span> <small>JSON</small></h3>
+          <pre id="frame-json" tabindex="0">No message selected</pre>
         </section>
       </section>
 
       <aside class="inspector">
         <section class="panel" aria-labelledby="fixture-heading">
-          <div class="panel-header"><h2 id="fixture-heading"><img class="icon" src="../node_modules/lucide-static/icons/bluetooth.svg" alt="">模拟外设</h2><span class="tag">BLE</span></div>
+          <div class="panel-header"><h2 id="fixture-heading"><img class="icon" src="../node_modules/lucide-static/icons/bluetooth.svg" alt=""><span data-i18n="fixture.aria">Simulated peripheral</span></h2><span class="tag">BLE</span></div>
           <div class="panel-body fixture">
-            <label class="field">模拟模式<select id="listener-profile"><option value="project">项目指令体模拟</option><option value="device">通用设备模拟</option><option value="echo">原始字节 / Echo</option></select></label>
-            <label class="field" id="project-source-field" hidden>模拟分组<select id="project-source"></select></label>
-            <label class="field" id="device-source-field" hidden>设备模板<select id="device-source"></select></label>
-            <label class="field" id="device-multi-field" hidden>多设备模式<span class="device-multi-check"><input id="device-multi-mode" type="checkbox" aria-label="多设备模式"><span class="muted">同时模拟多台设备</span></span></label>
-            <label class="field" id="device-source-multi-field" hidden>多选设备<select id="device-source-multi" multiple size="4"></select></label>
-            <dl class="fixture-uuids" aria-label="GATT UUID">
-              <div><dt>服务</dt><dd id="fixture-service">FFF0</dd></div>
-              <div><dt>写入</dt><dd id="fixture-write">FFF2</dd></div>
-              <div><dt>通知</dt><dd id="fixture-notify">FFF1</dd></div>
+            <label class="field"><span data-i18n="fixture.mode">Simulation mode</span><select id="listener-profile"><option value="project" data-i18n="fixture.mode.project">Project protocol simulation</option><option value="device" data-i18n="fixture.mode.device">Generic device simulation</option><option value="echo" data-i18n="fixture.mode.echo">Raw bytes / Echo</option></select></label>
+            <label class="field" id="project-source-field" hidden><span data-i18n="fixture.group">Simulation group</span><select id="project-source"></select></label>
+            <label class="field" id="device-source-field" hidden><span data-i18n="fixture.template">Device template</span><select id="device-source"></select></label>
+            <label class="field" id="device-multi-field" hidden><span data-i18n="fixture.multiMode">Multi-device mode</span><span class="device-multi-check"><input id="device-multi-mode" type="checkbox" aria-label="Multi-device mode" data-i18n-aria-label="fixture.multiMode"><span class="muted" data-i18n="fixture.multiModeHint">Simulate multiple devices at once</span></span></label>
+            <label class="field" id="device-source-multi-field" hidden><span data-i18n="fixture.multiSelect">Select devices</span><select id="device-source-multi" multiple size="4"></select></label>
+            <dl class="fixture-uuids" aria-label="GATT UUIDs" data-i18n-aria-label="fixture.uuidAria">
+              <div><dt data-i18n="fixture.service">Service</dt><dd id="fixture-service">FFF0</dd></div>
+              <div><dt data-i18n="fixture.write">Write</dt><dd id="fixture-write">FFF2</dd></div>
+              <div><dt data-i18n="fixture.notify">Notify</dt><dd id="fixture-notify">FFF1</dd></div>
             </dl>
-            <label class="field">蓝牙名称<input id="fixture-name" readonly></label>
-            <label class="field">MAC 地址<input id="fixture-address" class="mono" readonly></label>
-            <p id="project-summary" class="muted">在 Mock 管理中设置项目协议并保存指令体。</p>
+            <label class="field"><span data-i18n="fixture.name">Bluetooth name</span><input id="fixture-name" readonly></label>
+            <label class="field"><span data-i18n="fixture.address">MAC address</span><input id="fixture-address" class="mono" readonly></label>
+            <p id="project-summary" class="muted" data-i18n="fixture.projectSummary">Set the project protocol and save command bodies in Mock management.</p>
             <p id="device-summary" class="muted" hidden></p>
             <p id="device-warning" class="feedback error" role="status" hidden></p>
           </div>
         </section>
         <section class="panel" aria-labelledby="sessions-heading">
-          <div class="panel-header"><h2 id="sessions-heading"><img class="icon" src="../node_modules/lucide-static/icons/smartphone.svg" alt="">客户端会话</h2><span id="online" class="tag">0 在线</span></div>
+          <div class="panel-header"><h2 id="sessions-heading"><img class="icon" src="../node_modules/lucide-static/icons/smartphone.svg" alt=""><span data-i18n="sessions.heading">Client sessions</span></h2><span id="online" class="tag" data-i18n="sessions.online" data-i18n-params='{"count":0}'>0 online</span></div>
           <div class="panel-body" id="sessions"></div>
         </section>
         <section class="panel" aria-labelledby="notify-heading">
-          <div class="panel-header"><h2 id="notify-heading"><img class="icon" src="../node_modules/lucide-static/icons/send.svg" alt="">手动通知</h2></div>
+          <div class="panel-header"><h2 id="notify-heading"><img class="icon" src="../node_modules/lucide-static/icons/send.svg" alt=""><span data-i18n="notify.heading">Manual notification</span></h2></div>
           <form class="panel-body notify" id="notify-form">
-            <label class="field">GATT 连接<select id="link"><option value="">暂无连接</option></select></label>
-            <label class="field">编码<select id="encoding"><option value="utf8">UTF-8</option><option value="hex">Hex</option></select></label>
-            <label class="field" id="notify-target-field" hidden>通知特征<select id="notify-target"></select></label>
-            <label class="field"><span id="notify-data-label">响应指令体（自动封装）</span><textarea id="payload" rows="2" maxlength="524288">BLE2WiFi</textarea></label>
-            <p id="notify-hint" class="muted">沿用最近一次有效请求的字段；独立计数器按协议递增。</p>
-            <p id="notify-multi-hint" class="muted" role="status" hidden>多设备模式下界面手动通知已禁用：请改用 App / WS 客户端按设备连接联调，或停止后切回单设备模式。</p>
-            <div class="notify-actions"><button id="notify" type="submit" class="primary" disabled><img class="icon" src="../node_modules/lucide-static/icons/send.svg" alt="">发送通知</button><button id="disconnect" type="button" class="icon-btn" title="断开 GATT 连接" aria-label="断开 GATT 连接" disabled><img class="icon" src="../node_modules/lucide-static/icons/unplug.svg" alt=""></button></div>
+            <label class="field"><span data-i18n="notify.link">GATT connection</span><select id="link"><option value="" data-i18n="common.noConnection">No connection</option></select></label>
+            <label class="field"><span data-i18n="notify.encoding">Encoding</span><select id="encoding"><option value="utf8">UTF-8</option><option value="hex">Hex</option></select></label>
+            <label class="field" id="notify-target-field" hidden><span data-i18n="notify.target">Notification characteristic</span><select id="notify-target"></select></label>
+            <label class="field"><span id="notify-data-label" data-i18n="notify.dataLabel.project">Response command body (auto-encapsulated)</span><textarea id="payload" rows="2" maxlength="524288">BLE2WiFi</textarea></label>
+            <p id="notify-hint" class="muted" data-i18n="notify.hint">Reuses the fields from the last valid request; the independent counter increments per protocol.</p>
+            <p id="notify-multi-hint" class="muted" role="status" hidden data-i18n="notify.multiHint">Manual notifications are disabled in multi-device mode: use an App / WS client to test per-device connections, or stop and switch back to single-device mode.</p>
+            <div class="notify-actions"><button id="notify" type="submit" class="primary" disabled><img class="icon" src="../node_modules/lucide-static/icons/send.svg" alt=""><span data-i18n="notify.send">Send notification</span></button><button id="disconnect" type="button" class="icon-btn" title="Disconnect GATT connection" aria-label="Disconnect GATT connection" data-i18n-title="notify.disconnect" data-i18n-aria-label="notify.disconnect" disabled><img class="icon" src="../node_modules/lucide-static/icons/unplug.svg" alt=""></button></div>
           </form>
         </section>
         <section class="panel" id="device-state-panel" aria-labelledby="device-state-heading" hidden>
-          <div class="panel-header"><h2 id="device-state-heading"><img class="icon" src="../node_modules/lucide-static/icons/cpu.svg" alt="">设备状态</h2><span class="tag">JSON</span></div>
+          <div class="panel-header"><h2 id="device-state-heading"><img class="icon" src="../node_modules/lucide-static/icons/cpu.svg" alt=""><span data-i18n="notify.stateHeading">Device state</span></h2><span class="tag">JSON</span></div>
           <div class="panel-body device-state">
-            <label class="field" id="device-state-target-field" hidden>目标设备<select id="device-state-target"></select></label>
-            <label class="field">设备状态（JSON）<textarea id="device-state" rows="2" spellcheck="false" placeholder="启动设备模拟后显示当前状态"></textarea></label>
-            <div class="notify-actions"><button id="device-state-apply" type="button">应用状态</button></div>
+            <label class="field" id="device-state-target-field" hidden><span data-i18n="notify.stateTarget">Target device</span><select id="device-state-target"></select></label>
+            <label class="field"><span data-i18n="notify.stateLabel">Device state (JSON)</span><textarea id="device-state" rows="2" spellcheck="false" placeholder="Current state appears after device simulation starts" data-i18n-placeholder="notify.statePlaceholder"></textarea></label>
+            <div class="notify-actions"><button id="device-state-apply" type="button" data-i18n="notify.stateApply">Apply state</button></div>
           </div>
         </section>
       </aside>
     </div>
-    <footer><span><i></i> BLE Central / GATT</span><span class="mono">WS 协议 v1 · 250 条最近记录</span></footer>
+    <footer><span><i></i><span data-i18n="footer.left">BLE Central / GATT</span></span><span class="mono" data-i18n="footer.right">WS protocol v1 · 250 recent records</span></footer>
   </main>
   <main id="page-mock" class="workspace-grid" hidden>
     <aside class="catalog" aria-labelledby="mock-catalog-heading">
-      <header class="catalog-heading"><h2 id="mock-catalog-heading" tabindex="-1">Mock 管理</h2><button id="mock-add-group" class="primary" type="button"><img class="icon" src="../node_modules/lucide-static/icons/plus.svg" alt="">新建分组</button></header>
-      <label class="search"><img class="icon" src="../node_modules/lucide-static/icons/search.svg" alt=""><input id="mock-search" type="search" aria-label="搜索分组或规则" placeholder="搜索分组或规则"></label>
-      <div class="catalog-group"><img class="icon" src="../node_modules/lucide-static/icons/bluetooth.svg" alt=""><span>请求 / 响应指令体</span><span id="mock-rule-count" class="tag"></span></div>
-      <ul id="mock-rules" class="entry-list" aria-label="Mock 规则"></ul>
+      <header class="catalog-heading"><h2 id="mock-catalog-heading" tabindex="-1" data-i18n="mock.heading">Mock management</h2><button id="mock-add-group" class="primary" type="button"><img class="icon" src="../node_modules/lucide-static/icons/plus.svg" alt=""><span data-i18n="mock.addGroup">New group</span></button></header>
+      <label class="search"><img class="icon" src="../node_modules/lucide-static/icons/search.svg" alt=""><input id="mock-search" type="search" aria-label="Search groups or rules" placeholder="Search groups or rules" data-i18n-aria-label="mock.searchPlaceholder" data-i18n-placeholder="mock.searchPlaceholder"></label>
+      <div class="catalog-group"><img class="icon" src="../node_modules/lucide-static/icons/bluetooth.svg" alt=""><span data-i18n="mock.catalogGroup">Request / response command bodies</span><span id="mock-rule-count" class="tag"></span></div>
+      <ul id="mock-rules" class="entry-list" aria-label="Mock rules" data-i18n-aria-label="mock.rulesAria"></ul>
       <p id="mock-empty" class="catalog-empty" hidden></p>
-      <div class="catalog-footer"><button id="mock-json" type="button">规则文件</button></div>
+      <div class="catalog-footer"><button id="mock-json" type="button" data-i18n="mock.rulesFile">Rules file</button></div>
     </aside>
     <section class="editor" aria-labelledby="mock-heading">
       <header class="editor-heading">
-        <div><h2 id="mock-heading">规则编辑</h2><p class="muted" id="mock-save-state">按列表顺序匹配，首条命中生效。</p></div>
-        <div class="toolbar"><label class="echo"><span>启用 Mock</span><input id="mock-enabled" type="checkbox"></label><button id="mock-revert" type="button" disabled>撤销更改</button><button id="mock-save" class="primary" type="button" disabled><img class="icon" src="../node_modules/lucide-static/icons/save.svg" alt="">保存并应用</button></div>
+        <div><h2 id="mock-heading" data-i18n="mock.editorHeading">Rule editor</h2><p class="muted" id="mock-save-state" data-i18n="mock.saveHint">Match in list order; the first hit applies.</p></div>
+        <div class="toolbar"><label class="echo"><span data-i18n="mock.enabled">Enable Mock</span><input id="mock-enabled" type="checkbox"></label><button id="mock-revert" type="button" disabled data-i18n="mock.revert">Discard changes</button><button id="mock-save" class="primary" type="button" disabled><img class="icon" src="../node_modules/lucide-static/icons/save.svg" alt=""><span data-i18n="mock.save">Save and apply</span></button></div>
       </header>
       <p id="mock-feedback" class="feedback editor-feedback" role="status" hidden></p>
       <div class="editor-body">
         <details class="panel project-settings" id="project-settings" hidden>
-          <summary>项目与协议设置 · 指令体自动拆帧与封装</summary>
+          <summary data-i18n="project.settingsSummary">Project and protocol settings · automatic command framing and encapsulation</summary>
           <div class="panel-body">
             <div class="project-grid">
-              <label class="field">外设名称<input id="project-name" maxlength="64"></label>
-              <label class="field">MAC 地址<input id="project-address" maxlength="17" spellcheck="false"></label>
-              <label class="field">服务 UUID<input id="project-service" spellcheck="false"></label>
-              <label class="field">写入特征 UUID<input id="project-write" spellcheck="false"></label>
-              <label class="field">通知 / 读取特征 UUID<input id="project-notify" spellcheck="false"></label>
-              <label class="field">写入方式<select id="project-write-properties"><option value="4">无响应写入</option><option value="8">有响应写入</option><option value="12">两种均支持</option></select></label>
-              <label class="field">通知每片字节数<input id="project-chunk" type="number" min="1" max="512"></label>
-              <label class="field">分片间隔（毫秒）<input id="project-interval" type="number" min="0" max="60000"></label>
-              <label class="field">最短回包延迟（毫秒）<input id="project-response-delay-min" type="number" min="0" max="60000" aria-describedby="response-delay-help"></label>
-              <label class="field">最长回包延迟（毫秒）<input id="project-response-delay-max" type="number" min="0" max="60000" aria-describedby="response-delay-help"></label>
-              <label class="field">匹配方式<select id="scenario-mode"><option value="rules">按规则及状态匹配</option><option value="sequence">严格按指令顺序</option></select></label>
-              <label class="field">初始状态<input id="scenario-state" maxlength="64"></label>
-              <label class="field">完全相同请求重试<select id="scenario-retry"><option value="advance">作为下一次请求处理</option><option value="repeat">重发上次响应，步骤不前进</option></select></label>
-              <label class="echo">顺序结束后循环<input id="scenario-loop" type="checkbox"></label>
+              <label class="field"><span data-i18n="project.name">Peripheral name</span><input id="project-name" maxlength="64"></label>
+              <label class="field"><span data-i18n="project.address">MAC address</span><input id="project-address" maxlength="17" spellcheck="false"></label>
+              <label class="field"><span data-i18n="project.service">Service UUID</span><input id="project-service" spellcheck="false"></label>
+              <label class="field"><span data-i18n="project.write">Write characteristic UUID</span><input id="project-write" spellcheck="false"></label>
+              <label class="field"><span data-i18n="project.notify">Notify / read characteristic UUID</span><input id="project-notify" spellcheck="false"></label>
+              <label class="field"><span data-i18n="project.writeProperties">Write mode</span><select id="project-write-properties"><option value="4" data-i18n="write.withoutResponse">Write without response</option><option value="8" data-i18n="write.withResponse">Write with response</option><option value="12" data-i18n="write.both">Both supported</option></select></label>
+              <label class="field"><span data-i18n="project.chunk">Notification chunk size (bytes)</span><input id="project-chunk" type="number" min="1" max="512"></label>
+              <label class="field"><span data-i18n="project.interval">Chunk interval (ms)</span><input id="project-interval" type="number" min="0" max="60000"></label>
+              <label class="field"><span data-i18n="project.delayMin">Minimum response delay (ms)</span><input id="project-response-delay-min" type="number" min="0" max="60000" aria-describedby="response-delay-help"></label>
+              <label class="field"><span data-i18n="project.delayMax">Maximum response delay (ms)</span><input id="project-response-delay-max" type="number" min="0" max="60000" aria-describedby="response-delay-help"></label>
+              <label class="field"><span data-i18n="project.matchMode">Match mode</span><select id="scenario-mode"><option value="rules" data-i18n="match.rules">By rule and state</option><option value="sequence" data-i18n="match.sequence">Strict command order</option></select></label>
+              <label class="field"><span data-i18n="project.initialState">Initial state</span><input id="scenario-state" maxlength="64"></label>
+              <label class="field"><span data-i18n="project.retry">Exact request retry</span><select id="scenario-retry"><option value="advance" data-i18n="retry.advance">Treat as the next request</option><option value="repeat" data-i18n="retry.repeat">Resend the last response; do not advance</option></select></label>
+              <label class="echo"><span data-i18n="project.loop">Loop after the sequence ends</span><input id="scenario-loop" type="checkbox"></label>
             </div>
-            <p class="muted project-help" id="response-delay-help">每次自动应答在首帧前随机等待，叠加单条规则的延迟。两值相同时固定等待，均为 0 时关闭。</p>
+            <p class="muted project-help" id="response-delay-help" data-i18n="project.delayHelp">Each automatic response waits a random delay before its first frame, on top of the per-rule delay. Equal values wait a fixed time; both 0 disables it.</p>
             <div class="project-grid">
-              <label class="field">Thinkcar 接头模拟<select id="project-thinkcar-mode"><option value="off">关闭</option><option value="diag2">Diag2 / Diag3 · Audi V29.00</option><option value="df51">DF51 · Audi V29.00</option></select></label>
-              <label class="field">License 模拟场景<select id="project-thinkcar-license"><option value="pass">直接通过</option><option value="challenge">先返回 04，再等待新 License</option></select></label>
+              <label class="field"><span data-i18n="project.thinkcarMode">Thinkcar adapter simulation</span><select id="project-thinkcar-mode"><option value="off" data-i18n="thinkcar.off">Off</option><option value="diag2">Diag2 / Diag3 · Audi V29.00</option><option value="df51">DF51 · Audi V29.00</option></select></label>
+              <label class="field"><span data-i18n="project.thinkcarLicense">License simulation scenario</span><select id="project-thinkcar-license"><option value="pass" data-i18n="license.pass">Pass immediately</option><option value="challenge" data-i18n="license.challenge">Return 04, then wait for a new License</option></select></label>
             </div>
-            <p class="muted project-help">启用后处理接头识别、License、随机数及 Audi V29.00 功能校验，使用当前外设名称作为序列号。需要 VCI 消息类型包含在指令体中的协议。车辆指令由组内规则和当前工装文本回包。</p>
+            <p class="muted project-help" data-i18n="project.thinkcarHelp">Handles adapter identification, License, random numbers and Audi V29.00 feature checks, using the current peripheral name as the serial number. Needs protocols whose VCI message type is part of the command body. Vehicle commands are answered by the group's rules and the current tooling text.</p>
             <hr>
             <div class="project-grid">
-              <label class="field">协议预置<select id="protocol-preset"><option value="custom">当前协议</option><option value="vciBody">VCI · 消息类型与指令体分离</option><option value="vci">VCI · 消息类型包含在指令体中</option><option value="elm327">ELM327 · 文本命令</option><option value="raw">原始字节</option></select></label>
-              <label class="field">协议名称<input id="protocol-name" maxlength="64"></label>
-              <label class="field">请求帧头 Hex<input id="protocol-request-header" spellcheck="false"></label>
-              <label class="field">响应帧头 Hex<input id="protocol-response-header" spellcheck="false"></label>
-              <label class="field">请求固定结束符 Hex<input id="protocol-request-end" spellcheck="false"></label>
-              <label class="field">响应固定结束符 Hex<input id="protocol-response-end" spellcheck="false"></label>
-              <label class="field">长度字段宽度<select id="protocol-length-bytes"><option value="0">无</option><option value="1">1 字节</option><option value="2">2 字节</option><option value="4">4 字节</option></select></label>
-              <label class="field">长度统计<select id="protocol-length-count"><option value="body">指令体</option><option value="frame">完整帧</option><option value="afterLength">长度字段之后的内容</option></select></label>
-              <label class="field">长度修正值<input id="protocol-length-adjustment" type="number"></label>
-              <label class="field">长度字节序<select id="protocol-length-endian"><option value="be">大端</option><option value="le">小端</option></select></label>
-              <label class="field">序号字段宽度<select id="protocol-counter-bytes"><option value="0">无</option><option value="1">1 字节</option><option value="2">2 字节</option><option value="4">4 字节</option></select></label>
-              <label class="field">响应序号<select id="protocol-counter-source"><option value="request">沿用当前请求</option><option value="counter">独立递增</option></select></label>
-              <label class="field">计数器初值<input id="protocol-counter-initial" type="number" min="0"></label>
-              <label class="field">计数器步长<input id="protocol-counter-step" type="number"></label>
-              <label class="field">校验算法<select id="protocol-checksum"><option value="none">无</option><option value="xor8">XOR8</option><option value="sum8">SUM8</option><option value="sum16">SUM16</option><option value="crc8">CRC8</option><option value="crc16">CRC16</option><option value="crc32">CRC32</option></select></label>
-              <label class="field">校验结果字节序<select id="protocol-checksum-endian"><option value="be">大端</option><option value="le">小端</option></select></label>
-              <label class="field">校验起点<input id="protocol-checksum-from" placeholder="0 或字段名" spellcheck="false"></label>
-              <label class="field">校验终点（不含）<input id="protocol-checksum-to" placeholder="checksum 或 frameEnd" spellcheck="false"></label>
-              <label class="field">CRC 多项式<input id="protocol-polynomial" placeholder="0x1021" spellcheck="false"></label>
-              <label class="field">CRC 初值<input id="protocol-initial" placeholder="0xFFFF" spellcheck="false"></label>
-              <label class="field">CRC 最终异或<input id="protocol-xor-out" placeholder="0x0000" spellcheck="false"></label>
-              <div class="toolbar"><label class="echo">输入反射<input id="protocol-reflect-in" type="checkbox"></label><label class="echo">输出反射<input id="protocol-reflect-out" type="checkbox"></label></div>
-              <label class="field">完整帧最大字节数<input id="protocol-max-frame" type="number" min="1" max="65536"></label>
-              <label class="field">分片接收超时（毫秒）<input id="protocol-timeout" type="number" min="10" max="60000"></label>
+              <label class="field"><span data-i18n="project.preset">Protocol preset</span><select id="protocol-preset"><option value="custom" data-i18n="preset.custom">Current protocol</option><option value="vciBody" data-i18n="preset.vciBody">VCI · message type separate from command body</option><option value="vci" data-i18n="preset.vci">VCI · message type in command body</option><option value="elm327" data-i18n="preset.elm327">ELM327 · text commands</option><option value="raw" data-i18n="preset.raw">Raw bytes</option></select></label>
+              <label class="field"><span data-i18n="protocol.name">Protocol name</span><input id="protocol-name" maxlength="64"></label>
+              <label class="field"><span data-i18n="protocol.requestHeader">Request header (hex)</span><input id="protocol-request-header" spellcheck="false"></label>
+              <label class="field"><span data-i18n="protocol.responseHeader">Response header (hex)</span><input id="protocol-response-header" spellcheck="false"></label>
+              <label class="field"><span data-i18n="protocol.requestEnd">Fixed request terminator (hex)</span><input id="protocol-request-end" spellcheck="false"></label>
+              <label class="field"><span data-i18n="protocol.responseEnd">Fixed response terminator (hex)</span><input id="protocol-response-end" spellcheck="false"></label>
+              <label class="field"><span data-i18n="protocol.lengthBytes">Length field width</span><select id="protocol-length-bytes"><option value="0" data-i18n="length.none">None</option><option value="1" data-i18n="length.1">1 byte</option><option value="2" data-i18n="length.2">2 bytes</option><option value="4" data-i18n="length.4">4 bytes</option></select></label>
+              <label class="field"><span data-i18n="protocol.lengthCount">Length covers</span><select id="protocol-length-count"><option value="body" data-i18n="lengthCount.body">Command body</option><option value="frame" data-i18n="lengthCount.frame">Full frame</option><option value="afterLength" data-i18n="lengthCount.afterLength">Content after the length field</option></select></label>
+              <label class="field"><span data-i18n="protocol.lengthAdjustment">Length adjustment</span><input id="protocol-length-adjustment" type="number"></label>
+              <label class="field"><span data-i18n="protocol.lengthEndian">Length byte order</span><select id="protocol-length-endian"><option value="be" data-i18n="endian.be">Big-endian</option><option value="le" data-i18n="endian.le">Little-endian</option></select></label>
+              <label class="field"><span data-i18n="protocol.counterBytes">Sequence field width</span><select id="protocol-counter-bytes"><option value="0" data-i18n="length.none">None</option><option value="1" data-i18n="length.1">1 byte</option><option value="2" data-i18n="length.2">2 bytes</option><option value="4" data-i18n="length.4">4 bytes</option></select></label>
+              <label class="field"><span data-i18n="protocol.counterSource">Response sequence</span><select id="protocol-counter-source"><option value="request" data-i18n="counter.request">Reuse current request</option><option value="counter" data-i18n="counter.counter">Independent increment</option></select></label>
+              <label class="field"><span data-i18n="protocol.counterInitial">Counter initial value</span><input id="protocol-counter-initial" type="number" min="0"></label>
+              <label class="field"><span data-i18n="protocol.counterStep">Counter step</span><input id="protocol-counter-step" type="number"></label>
+              <label class="field"><span data-i18n="protocol.checksum">Checksum algorithm</span><select id="protocol-checksum"><option value="none" data-i18n="checksum.none">None</option><option value="xor8">XOR8</option><option value="sum8">SUM8</option><option value="sum16">SUM16</option><option value="crc8">CRC8</option><option value="crc16">CRC16</option><option value="crc32">CRC32</option></select></label>
+              <label class="field"><span data-i18n="protocol.checksumEndian">Checksum byte order</span><select id="protocol-checksum-endian"><option value="be" data-i18n="endian.be">Big-endian</option><option value="le" data-i18n="endian.le">Little-endian</option></select></label>
+              <label class="field"><span data-i18n="protocol.checksumFrom">Checksum start</span><input id="protocol-checksum-from" placeholder="0 or field name" spellcheck="false" data-i18n-placeholder="protocol.checksumFromPlaceholder"></label>
+              <label class="field"><span data-i18n="protocol.checksumTo">Checksum end (exclusive)</span><input id="protocol-checksum-to" placeholder="checksum or frameEnd" spellcheck="false"></label>
+              <label class="field"><span data-i18n="protocol.polynomial">CRC polynomial</span><input id="protocol-polynomial" placeholder="0x1021" spellcheck="false"></label>
+              <label class="field"><span data-i18n="protocol.initial">CRC initial value</span><input id="protocol-initial" placeholder="0xFFFF" spellcheck="false"></label>
+              <label class="field"><span data-i18n="protocol.xorOut">CRC final XOR</span><input id="protocol-xor-out" placeholder="0x0000" spellcheck="false"></label>
+              <div class="toolbar"><label class="echo"><span data-i18n="protocol.reflectIn">Reflect input</span><input id="protocol-reflect-in" type="checkbox"></label><label class="echo"><span data-i18n="protocol.reflectOut">Reflect output</span><input id="protocol-reflect-out" type="checkbox"></label></div>
+              <label class="field"><span data-i18n="protocol.maxFrame">Maximum full-frame size (bytes)</span><input id="protocol-max-frame" type="number" min="1" max="65536"></label>
+              <label class="field"><span data-i18n="protocol.timeout">Chunk receive timeout (ms)</span><input id="protocol-timeout" type="number" min="10" max="60000"></label>
             </div>
-            <p class="muted project-help">Req / Ans 只填写指令体。基础设置同时调整两方向的同类字段；长度修正值用于额外计入序号等字节。校验范围可填写从 0 开始的偏移、字段名或 frameEnd，并自动排除校验字段本身。</p>
+            <p class="muted project-help" data-i18n="protocol.help">Req / Ans contain only the command body. The basic settings adjust the same kind of field in both directions; the length adjustment accounts for extra bytes such as the sequence number. The checksum range can be a 0-based offset, a field name, or frameEnd, and automatically excludes the checksum field itself.</p>
             <details>
-              <summary>高级字段布局与转义规则</summary>
-              <label class="field">请求与响应的有序字段定义<textarea id="protocol-source" rows="16" spellcheck="false" wrap="off"></textarea></label>
-              <p class="muted">可为请求和响应设置不同布局、额外的固定整数、请求字段映射或转义。body 字段的位置决定指令体边界。修改后可试封装，保存时会校验配置。</p>
+              <summary data-i18n="protocol.advancedSummary">Advanced field layout and escape rules</summary>
+              <label class="field"><span data-i18n="protocol.sourceLabel">Ordered field definitions for request and response</span><textarea id="protocol-source" rows="16" spellcheck="false" wrap="off"></textarea></label>
+              <p class="muted" data-i18n="protocol.sourceHelp">Request and response can have different layouts, extra fixed integers, request-field mappings, or escapes. The body field's position determines the command-body boundary. Preview after editing; the configuration is validated on save.</p>
             </details>
             <details>
-              <summary>ECU 模拟</summary>
-              <label class="field">ECU 配置 JSON<textarea id="project-ecu" rows="12" spellcheck="false" wrap="off" placeholder="留空可关闭 ECU 模拟"></textarea></label>
-              <p class="muted">可配置 PID 采样值、VIN 与故障码。命中指令体规则时使用规则的响应。</p>
+              <summary data-i18n="protocol.ecuSummary">ECU simulation</summary>
+              <label class="field"><span data-i18n="protocol.ecuLabel">ECU configuration JSON</span><textarea id="project-ecu" rows="12" spellcheck="false" wrap="off" placeholder="Leave empty to disable ECU simulation" data-i18n-placeholder="protocol.ecuPlaceholder"></textarea></label>
+              <p class="muted" data-i18n="protocol.ecuHelp">Configure PID sample values, VIN, and fault codes. Matching command-body rules use the rule response.</p>
             </details>
             <div class="project-preview">
-              <label class="field">试封装指令体 Hex<input id="protocol-sample" value="12 34" spellcheck="false"></label>
-              <button id="protocol-preview" type="button">预览请求与响应封装</button>
+              <label class="field"><span data-i18n="protocol.sample">Sample command body to encapsulate (hex)</span><input id="protocol-sample" value="12 34" spellcheck="false"></label>
+              <button id="protocol-preview" type="button" data-i18n="protocol.preview">Preview request and response encapsulation</button>
               <pre id="protocol-result" hidden></pre>
             </div>
           </div>
         </details>
         <div class="panel panel-body toolbar" id="mock-group-inheritance" hidden>
-          <p class="muted" id="mock-project-owner"></p><button id="mock-root-settings" type="button">前往一级分组设置</button>
+          <p class="muted" id="mock-project-owner"></p><button id="mock-root-settings" type="button" data-i18n="mock.goRoot">Go to root group settings</button>
         </div>
         <section class="panel" id="mock-group-editor" aria-labelledby="mock-group-heading" hidden>
           <header class="panel-header">
-            <h3 id="mock-group-heading">分组设置</h3>
+            <h3 id="mock-group-heading" data-i18n="mock.groupSettings">Group settings</h3>
             <div class="toolbar">
-              <button id="mock-group-up" class="icon-btn" type="button" title="上移分组" aria-label="上移分组"><img class="icon" src="../node_modules/lucide-static/icons/arrow-up.svg" alt=""></button>
-              <button id="mock-group-down" class="icon-btn" type="button" title="下移分组" aria-label="下移分组"><img class="icon" src="../node_modules/lucide-static/icons/arrow-down.svg" alt=""></button>
-              <button id="mock-remove-group" type="button">删除分组</button>
-              <button id="mock-add-child" type="button"><img class="icon" src="../node_modules/lucide-static/icons/folder-plus.svg" alt="">添加子分组</button>
-              <button id="mock-import-tooling" type="button">导入工装 TXT</button>
-              <button id="mock-import-directory" type="button">导入工装目录</button>
+              <button id="mock-group-up" class="icon-btn" type="button" title="Move group up" aria-label="Move group up" data-i18n-title="mock.groupUp" data-i18n-aria-label="mock.groupUp"><img class="icon" src="../node_modules/lucide-static/icons/arrow-up.svg" alt=""></button>
+              <button id="mock-group-down" class="icon-btn" type="button" title="Move group down" aria-label="Move group down" data-i18n-title="mock.groupDown" data-i18n-aria-label="mock.groupDown"><img class="icon" src="../node_modules/lucide-static/icons/arrow-down.svg" alt=""></button>
+              <button id="mock-remove-group" type="button" data-i18n="mock.removeGroup">Delete group</button>
+              <button id="mock-add-child" type="button"><img class="icon" src="../node_modules/lucide-static/icons/folder-plus.svg" alt=""><span data-i18n="mock.addChild">Add subgroup</span></button>
+              <button id="mock-import-tooling" type="button" data-i18n="mock.importTooling">Import tooling TXT</button>
+              <button id="mock-import-directory" type="button" data-i18n="mock.importDirectory">Import tooling folder</button>
               <input id="mock-tooling-files" type="file" accept=".txt,.ini" multiple hidden>
               <input id="mock-tooling-directory" type="file" webkitdirectory hidden>
-              <button id="mock-add" type="button">添加 Mock 文本</button>
+              <button id="mock-add" type="button" data-i18n="mock.addRule">Add mock text</button>
             </div>
           </header>
           <div class="panel-body rule-fields">
-            <label class="field rule-name">分组名称<input id="mock-group-name" maxlength="64"></label>
+            <label class="field rule-name"><span data-i18n="mock.groupName">Group name</span><input id="mock-group-name" maxlength="64"></label>
             <p class="muted rule-name" id="mock-tooling-current" data-mock-root-only hidden></p>
             <div class="rule-section" data-mock-root-only>
-              <label class="field">匹配方式<select id="mock-match-type"><option value="text">UTF-8 文本</option><option value="json">JSON 字段</option><option value="hex">Hex 字节</option></select></label>
+              <label class="field"><span data-i18n="mock.matchType">Match type</span><select id="mock-match-type"><option value="text" data-i18n="matchType.text">UTF-8 text</option><option value="json" data-i18n="matchType.json">JSON fields</option><option value="hex" data-i18n="matchType.hex">Hex bytes</option></select></label>
               <p class="muted" id="mock-group-match-hint"></p>
             </div>
             <div class="rule-section" data-mock-root-only>
               <div id="mock-group-response-types"></div>
-              <button id="mock-add-response-type" type="button">添加响应格式</button>
-              <p class="muted">更多响应沿用最后一种格式。</p>
+              <button id="mock-add-response-type" type="button" data-i18n="mock.addResponseType">Add response format</button>
+              <p class="muted" data-i18n="mock.moreResponses">Additional responses reuse the last format.</p>
             </div>
           </div>
         </section>
         <div class="panel rule-editor" id="mock-rule-editor" hidden>
           <header class="panel-header">
-            <h3>Mock 文本</h3>
+            <h3 data-i18n="mock.ruleHeading">Mock text</h3>
             <div class="toolbar">
-              <button id="mock-edit-group" type="button">编辑分组</button>
-              <button id="mock-up" class="icon-btn" type="button" title="上移规则" aria-label="上移规则" data-mock-edit-only hidden><img class="icon" src="../node_modules/lucide-static/icons/arrow-up.svg" alt=""></button>
-              <button id="mock-down" class="icon-btn" type="button" title="下移规则" aria-label="下移规则" data-mock-edit-only hidden><img class="icon" src="../node_modules/lucide-static/icons/arrow-down.svg" alt=""></button>
-              <button id="mock-remove" class="icon-btn" type="button" title="删除规则" aria-label="删除规则" data-mock-edit-only hidden><img class="icon" src="../node_modules/lucide-static/icons/trash-2.svg" alt=""></button>
-              <button id="mock-edit-rule" type="button"><img class="icon" src="../node_modules/lucide-static/icons/pencil.svg" alt=""><span>修改</span></button>
+              <button id="mock-edit-group" type="button" data-i18n="mock.editGroup">Edit group</button>
+              <button id="mock-up" class="icon-btn" type="button" title="Move rule up" aria-label="Move rule up" data-i18n-title="mock.ruleUp" data-i18n-aria-label="mock.ruleUp" data-mock-edit-only hidden><img class="icon" src="../node_modules/lucide-static/icons/arrow-up.svg" alt=""></button>
+              <button id="mock-down" class="icon-btn" type="button" title="Move rule down" aria-label="Move rule down" data-i18n-title="mock.ruleDown" data-i18n-aria-label="mock.ruleDown" data-mock-edit-only hidden><img class="icon" src="../node_modules/lucide-static/icons/arrow-down.svg" alt=""></button>
+              <button id="mock-remove" class="icon-btn" type="button" title="Delete rule" aria-label="Delete rule" data-i18n-title="mock.removeRule" data-i18n-aria-label="mock.removeRule" data-mock-edit-only hidden><img class="icon" src="../node_modules/lucide-static/icons/trash-2.svg" alt=""></button>
+              <button id="mock-edit-rule" type="button"><img class="icon" src="../node_modules/lucide-static/icons/pencil.svg" alt=""><span data-i18n="common.edit">Edit</span></button>
             </div>
           </header>
           <div class="panel-body rule-fields">
-            <label class="field rule-name">规则名称<input id="mock-name" maxlength="64" placeholder="例如 查询设备状态" readonly></label>
+            <label class="field rule-name"><span data-i18n="mock.ruleName">Rule name</span><input id="mock-name" maxlength="64" placeholder="e.g. Query device status" readonly data-i18n-placeholder="mock.ruleNamePlaceholder"></label>
             <div class="project-grid rule-name">
-              <label class="field">仅在状态（留空为任意）<input id="mock-rule-state" maxlength="64" readonly></label>
-              <label class="field">命中后进入状态（留空保持）<input id="mock-rule-next-state" maxlength="64" readonly></label>
-              <label class="field">响应延迟（毫秒）<input id="mock-rule-delay" type="number" min="0" max="60000" readonly></label>
-              <label class="echo">此指令不产生响应<input id="mock-rule-silent" type="checkbox" disabled></label>
+              <label class="field"><span data-i18n="mock.when">Only in state (empty = any)</span><input id="mock-rule-state" maxlength="64" readonly></label>
+              <label class="field"><span data-i18n="mock.nextState">State after match (empty = keep)</span><input id="mock-rule-next-state" maxlength="64" readonly></label>
+              <label class="field"><span data-i18n="mock.delay">Response delay (ms)</span><input id="mock-rule-delay" type="number" min="0" max="60000" readonly></label>
+              <label class="echo"><span data-i18n="mock.silent">This command produces no response</span><input id="mock-rule-silent" type="checkbox" disabled></label>
             </div>
             <section class="rule-section" aria-labelledby="match-heading">
-              <div><h3 id="match-heading">请求匹配</h3><p class="muted" id="match-hint"></p></div>
-              <label class="field">请求指令体<textarea id="mock-match" rows="4" maxlength="524288" spellcheck="false" readonly></textarea></label>
+              <div><h3 id="match-heading" data-i18n="mock.matchHeading">Request match</h3><p class="muted" id="match-hint"></p></div>
+              <label class="field"><span data-i18n="mock.matchLabel">Request command body</span><textarea id="mock-match" rows="4" maxlength="524288" spellcheck="false" readonly></textarea></label>
             </section>
             <section class="rule-section" aria-labelledby="response-heading">
-              <div><h3 id="response-heading">响应指令体</h3><p class="muted">项目模式自动生成完整帧，再按配置分片通知。多条响应按列表顺序发送。</p></div>
+              <div><h3 id="response-heading" data-i18n="mock.responseHeading">Response command body</h3><p class="muted" data-i18n="mock.responseHelp">Project mode builds complete frames automatically, then chunks notifications per the settings. Multiple responses are sent in list order.</p></div>
               <div id="mock-responses"></div>
-              <button id="mock-add-response" type="button" data-mock-edit-only hidden>添加响应</button>
+              <button id="mock-add-response" type="button" data-mock-edit-only hidden data-i18n="mock.addResponse">Add response</button>
             </section>
           </div>
         </div>
@@ -272,24 +277,24 @@
           <header class="panel-header">
             <h3 id="mock-tooling-name"></h3>
             <div class="toolbar">
-              <button id="mock-tooling-group" type="button">编辑分组</button>
-              <button id="mock-remove-tooling" type="button" data-mock-edit-only hidden><img class="icon" src="../node_modules/lucide-static/icons/trash-2.svg" alt="">删除文本</button>
-              <button id="mock-edit-tooling" type="button"><img class="icon" src="../node_modules/lucide-static/icons/pencil.svg" alt=""><span>修改</span></button>
-              <button id="mock-use-tooling" type="button" class="primary">设为分组回包文本</button>
+              <button id="mock-tooling-group" type="button" data-i18n="mock.editGroup">Edit group</button>
+              <button id="mock-remove-tooling" type="button" data-mock-edit-only hidden><img class="icon" src="../node_modules/lucide-static/icons/trash-2.svg" alt=""><span data-i18n="mock.removeTooling">Delete text</span></button>
+              <button id="mock-edit-tooling" type="button"><img class="icon" src="../node_modules/lucide-static/icons/pencil.svg" alt=""><span data-i18n="common.edit">Edit</span></button>
+              <button id="mock-use-tooling" type="button" class="primary" data-i18n="mock.useTooling">Use as group reply text</button>
             </div>
           </header>
           <div class="panel-body mock-file-fields">
             <p class="muted" id="mock-tooling-status"></p>
-            <label class="field"><span>完整工装文本</span><span class="mock-text-lines"><textarea id="mock-tooling-text" rows="14" wrap="off" spellcheck="false" readonly></textarea><span id="mock-tooling-lines" aria-hidden="true" hidden></span></span></label>
+            <label class="field"><span data-i18n="mock.fullToolingText">Full tooling text</span><span class="mock-text-lines"><textarea id="mock-tooling-text" rows="14" wrap="off" spellcheck="false" readonly></textarea><span id="mock-tooling-lines" aria-hidden="true" hidden></span></span></label>
           </div>
         </section>
-        <p class="panel empty" id="mock-editor-empty">暂无 Mock 分组</p>
+        <p class="panel empty" id="mock-editor-empty" data-i18n="mock.editorEmpty">No mock groups yet</p>
         <section class="panel" aria-labelledby="mock-preview-heading">
-          <div class="panel-header"><h3 id="mock-preview-heading">试匹配</h3><span class="muted">使用当前一级分组的项目与协议设置</span></div>
+          <div class="panel-header"><h3 id="mock-preview-heading" data-i18n="mock.previewHeading">Try match</h3><span class="muted" data-i18n="mock.previewNote">Uses the current root group's project and protocol settings</span></div>
           <div class="panel-body mock-preview">
-            <label class="field">指令编码<select id="mock-encoding"><option value="text">UTF-8</option><option value="hex">Hex</option></select></label>
-            <label class="field">试匹配请求指令体<textarea id="mock-command" rows="1" maxlength="524288" spellcheck="false">GET_STATUS</textarea></label>
-            <button id="mock-try" type="button">试匹配</button>
+            <label class="field"><span data-i18n="mock.encoding">Command encoding</span><select id="mock-encoding"><option value="text">UTF-8</option><option value="hex">Hex</option></select></label>
+            <label class="field"><span data-i18n="mock.command">Request command body to test</span><textarea id="mock-command" rows="1" maxlength="524288" spellcheck="false">GET_STATUS</textarea></label>
+            <button id="mock-try" type="button" data-i18n="mock.try">Try match</button>
             <pre id="mock-result" aria-live="polite" hidden></pre>
           </div>
         </section>
@@ -298,62 +303,62 @@
   </main>
   <main id="page-devices" class="workspace-grid" hidden>
     <aside class="catalog" aria-labelledby="devices-catalog-heading">
-      <header class="catalog-heading"><h2 id="devices-catalog-heading" tabindex="-1">设备库</h2><button id="device-new" class="primary" type="button"><img class="icon" src="../node_modules/lucide-static/icons/plus.svg" alt="">新建模板</button></header>
+      <header class="catalog-heading"><h2 id="devices-catalog-heading" tabindex="-1" data-i18n="devices.heading">Device library</h2><button id="device-new" class="primary" type="button"><img class="icon" src="../node_modules/lucide-static/icons/plus.svg" alt=""><span data-i18n="devices.new">New template</span></button></header>
       <p id="devices-warning" class="feedback editor-feedback" role="status" hidden></p>
-      <div class="catalog-group"><img class="icon" src="../node_modules/lucide-static/icons/watch.svg" alt=""><span>内置设备</span><span id="device-builtin-count" class="tag"></span></div>
-      <ul id="device-builtin-list" class="entry-list" aria-label="内置设备"></ul>
-      <div class="catalog-group"><img class="icon" src="../node_modules/lucide-static/icons/cpu.svg" alt=""><span>自定义设备</span><span id="device-custom-count" class="tag"></span></div>
-      <ul id="device-custom-list" class="entry-list" aria-label="自定义设备"></ul>
-      <p id="device-list-empty" class="catalog-empty" hidden>暂无自定义设备，可从内置模板复制或新建模板。</p>
-      <div class="catalog-footer"><span class="muted">自定义设备保存在本机 Mock 库</span></div>
+      <div class="catalog-group"><img class="icon" src="../node_modules/lucide-static/icons/watch.svg" alt=""><span data-i18n="devices.builtin">Built-in devices</span><span id="device-builtin-count" class="tag"></span></div>
+      <ul id="device-builtin-list" class="entry-list" aria-label="Built-in devices" data-i18n-aria-label="devices.builtin"></ul>
+      <div class="catalog-group"><img class="icon" src="../node_modules/lucide-static/icons/cpu.svg" alt=""><span data-i18n="devices.custom">Custom devices</span><span id="device-custom-count" class="tag"></span></div>
+      <ul id="device-custom-list" class="entry-list" aria-label="Custom devices" data-i18n-aria-label="devices.custom"></ul>
+      <p id="device-list-empty" class="catalog-empty" hidden data-i18n="devices.listEmpty">No custom devices yet. Copy a built-in template or create a new one.</p>
+      <div class="catalog-footer"><span class="muted" data-i18n="devices.savedLocally">Custom devices are stored in the local Mock library</span></div>
     </aside>
     <section class="editor" aria-labelledby="device-heading">
       <header class="editor-heading">
-        <div><h2 id="device-heading">设备模板</h2><p class="muted" id="device-save-state">选择设备或新建模板后编辑 Profile JSON。</p></div>
+        <div><h2 id="device-heading" data-i18n="devices.editorHeading">Device template</h2><p class="muted" id="device-save-state" data-i18n="devices.saveHint">Select a device or create a new template to edit the Profile JSON.</p></div>
         <div class="toolbar">
           <span id="device-kind" class="tag"></span>
-          <button id="device-import-pack" type="button" title="从 .mjs / .js 文件导入受信任外部 Pack（会在主进程执行任意代码，可含 hooks；仅本次会话有效）"><img class="icon" src="../node_modules/lucide-static/icons/package-plus.svg" alt="">导入 Pack</button>
+          <button id="device-import-pack" type="button" title="Import a trusted external Pack from an .mjs / .js file (runs arbitrary code in the main process and may include hooks; this session only)" data-i18n-title="devices.importPackTitle"><img class="icon" src="../node_modules/lucide-static/icons/package-plus.svg" alt=""><span data-i18n="devices.importPack">Import Pack</span></button>
           <input id="device-import-pack-file" type="file" accept=".mjs,.js" hidden>
-          <button id="device-import" type="button" title="从 JSON 文件导入设备草稿"><img class="icon" src="../node_modules/lucide-static/icons/upload.svg" alt="">导入 JSON</button>
-          <button id="device-export" type="button" title="下载当前草稿为 JSON 文件"><img class="icon" src="../node_modules/lucide-static/icons/download.svg" alt="">导出 JSON</button>
+          <button id="device-import" type="button" title="Import a device draft from a JSON file" data-i18n-title="devices.importJsonTitle"><img class="icon" src="../node_modules/lucide-static/icons/upload.svg" alt=""><span data-i18n="devices.importJson">Import JSON</span></button>
+          <button id="device-export" type="button" title="Download the current draft as a JSON file" data-i18n-title="devices.exportJsonTitle"><img class="icon" src="../node_modules/lucide-static/icons/download.svg" alt=""><span data-i18n="devices.exportJson">Export JSON</span></button>
           <input id="device-import-file" type="file" accept=".json,application/json" hidden>
-          <button id="device-import-capture" type="button" title="从 ble2wifi-capture 抓包 JSON 生成 GATT 骨架草稿（含当前值，需补充 behavior 后保存；不写入设备库）"><img class="icon" src="../node_modules/lucide-static/icons/file-scan.svg" alt="">导入抓包</button>
+          <button id="device-import-capture" type="button" title="Build a GATT skeleton draft from a ble2wifi-capture JSON (includes current values; add behavior before saving; not written to the device library)" data-i18n-title="devices.importCaptureTitle"><img class="icon" src="../node_modules/lucide-static/icons/file-scan.svg" alt=""><span data-i18n="devices.importCapture">Import capture</span></button>
           <input id="device-import-capture-file" type="file" accept=".json,application/json" hidden>
-          <button id="device-copy" type="button">复制为自定义</button>
-          <button id="device-delete" type="button" class="danger">删除</button>
-          <button id="device-validate" type="button">校验 JSON</button>
-          <button id="device-save" class="primary" type="button"><img class="icon" src="../node_modules/lucide-static/icons/save.svg" alt="">保存设备</button>
+          <button id="device-copy" type="button" data-i18n="devices.copy">Copy as custom</button>
+          <button id="device-delete" type="button" class="danger" data-i18n="common.delete">Delete</button>
+          <button id="device-validate" type="button" data-i18n="devices.validate">Validate JSON</button>
+          <button id="device-save" class="primary" type="button"><img class="icon" src="../node_modules/lucide-static/icons/save.svg" alt=""><span data-i18n="devices.save">Save device</span></button>
         </div>
       </header>
       <p id="device-feedback" class="feedback editor-feedback" role="status" hidden></p>
       <div class="editor-body device-editor-body">
-        <p id="device-empty" class="panel empty">选择左侧设备，或新建空白模板。</p>
+        <p id="device-empty" class="panel empty" data-i18n="devices.empty">Select a device on the left, or create a blank template.</p>
         <div id="device-editor" hidden>
           <section class="panel">
-            <div class="panel-header"><h3>设备身份</h3><code id="device-id-label" class="muted"></code></div>
+            <div class="panel-header"><h3 data-i18n="devices.identity">Device identity</h3><code id="device-id-label" class="muted"></code></div>
             <div class="panel-body project-grid device-identity">
-              <label class="field">名称<input id="device-name" maxlength="64" autocomplete="off"></label>
-              <label class="field">说明<input id="device-description" maxlength="256" autocomplete="off"></label>
-              <label class="field">MAC 地址<input id="device-address" class="mono" maxlength="17" spellcheck="false"></label>
-              <label class="field">分类<input id="device-category" maxlength="32" autocomplete="off"></label>
+              <label class="field"><span data-i18n="devices.name">Name</span><input id="device-name" maxlength="64" autocomplete="off"></label>
+              <label class="field"><span data-i18n="devices.description">Description</span><input id="device-description" maxlength="256" autocomplete="off"></label>
+              <label class="field"><span data-i18n="devices.address">MAC address</span><input id="device-address" class="mono" maxlength="17" spellcheck="false"></label>
+              <label class="field"><span data-i18n="devices.category">Category</span><input id="device-category" maxlength="32" autocomplete="off"></label>
             </div>
           </section>
           <section class="panel">
-            <div class="panel-header"><h3>GATT 摘要</h3><span id="device-gatt-count" class="tag"></span></div>
+            <div class="panel-header"><h3 data-i18n="devices.gattSummary">GATT summary</h3><span id="device-gatt-count" class="tag"></span></div>
             <div class="panel-body device-gatt">
               <div id="device-gatt-summary"></div>
               <p id="device-behavior-summary" class="muted"></p>
-              <div class="behavior-template-bar" role="group" aria-label="插入行为模板">
-                <span class="behavior-template-label">插入行为模板</span>
-                <button id="device-insert-stream" type="button" title="按当前 GATT 的通知/指示特征追加一条周期通知流模板">通知流</button>
-                <button id="device-insert-rule" type="button" title="按当前 GATT 的写入与通知特征追加一条写规则模板">写规则</button>
-                <button id="device-remove-template" type="button" title="删除最近插入的一条行为模板">删除最后一条模板</button>
+              <div class="behavior-template-bar" role="group" aria-label="Insert behavior template" data-i18n-aria-label="devices.behaviorTemplateLabel">
+                <span class="behavior-template-label" data-i18n="devices.behaviorTemplateLabel">Insert behavior template</span>
+                <button id="device-insert-stream" type="button" title="Append a periodic notification stream template for the current GATT notify / indicate characteristic" data-i18n-title="devices.insertStreamTitle" data-i18n="devices.insertStream">Notification stream</button>
+                <button id="device-insert-rule" type="button" title="Append a write-rule template for the current GATT write and notify characteristics" data-i18n-title="devices.insertRuleTitle" data-i18n="devices.insertRule">Write rule</button>
+                <button id="device-remove-template" type="button" title="Remove the most recently inserted behavior template" data-i18n-title="devices.removeTemplateTitle" data-i18n="devices.removeTemplate">Remove last template</button>
               </div>
             </div>
           </section>
           <label class="field device-profile-field">DeviceProfile JSON<textarea id="device-profile-json" rows="24" spellcheck="false" wrap="off" aria-describedby="device-json-hint"></textarea></label>
           <p id="device-json-error" class="feedback error" role="alert" hidden></p>
-          <p class="muted" id="device-json-hint">Profile 按 DeviceProfile v3 校验；内置设备与外部 Pack 只读，复制为自定义后可保存。导入 JSON 仅载入未保存草稿，导出下载当前草稿；导入抓包读取 ble2wifi-capture JSON，生成含当前值的 GATT 骨架草稿（未保存，需补充 behavior 后保存）。导入 Pack 读取受信任 .mjs / .js（会在主进程执行任意代码，可含 hooks，仅本次会话有效）。保存失败不会写入设备库。</p>
+          <p class="muted" id="device-json-hint" data-i18n="devices.jsonHint">The Profile is validated against DeviceProfile v3. Built-in devices and external Packs are read-only; copy as custom to save. Import JSON loads an unsaved draft; Export downloads the current draft. Import capture reads a ble2wifi-capture JSON and generates a GATT skeleton draft with current values (unsaved; add behavior before saving). Import Pack reads a trusted .mjs / .js file (runs arbitrary code in the main process, may include hooks; this session only). Failed saves do not modify the device library.</p>
         </div>
       </div>
     </section>
@@ -361,75 +366,75 @@
   <main id="page-history" class="workspace-grid" hidden>
     <aside class="catalog" aria-labelledby="history-heading">
       <header class="catalog-heading">
-        <h2 id="history-heading">请求历史</h2>
+        <h2 id="history-heading" data-i18n="history.heading">Request history</h2>
         <span id="history-count" class="tag"></span>
-        <button id="history-clear" class="icon-btn" type="button" title="清空请求历史" aria-label="清空请求历史" disabled><img class="icon" src="../node_modules/lucide-static/icons/trash-2.svg" alt=""></button>
+        <button id="history-clear" class="icon-btn" type="button" title="Clear request history" aria-label="Clear request history" data-i18n-title="history.clear" data-i18n-aria-label="history.clear" disabled><img class="icon" src="../node_modules/lucide-static/icons/trash-2.svg" alt=""></button>
       </header>
-      <label class="search"><img class="icon" src="../node_modules/lucide-static/icons/search.svg" alt=""><input id="history-search" type="search" aria-label="搜索历史" placeholder="搜索文本名、载荷或会话"></label>
-      <ul id="history-current" class="entry-list" aria-label="进行中的记录" hidden></ul>
-      <ul id="history-entries" class="entry-list" aria-label="历史记录"></ul>
-      <p id="history-empty" class="catalog-empty">暂无监听记录</p>
-      <button id="history-more" type="button" class="history-more" hidden>加载更多</button>
-      <p class="catalog-footer muted">本机保留最近 1,000 条记录</p>
+      <label class="search"><img class="icon" src="../node_modules/lucide-static/icons/search.svg" alt=""><input id="history-search" type="search" aria-label="Search history" placeholder="Search text name, payload, or session" data-i18n-aria-label="history.searchAria" data-i18n-placeholder="history.searchPlaceholder"></label>
+      <ul id="history-current" class="entry-list" aria-label="In-progress records" data-i18n-aria-label="history.currentAria" hidden></ul>
+      <ul id="history-entries" class="entry-list" aria-label="History records" data-i18n-aria-label="history.entriesAria"></ul>
+      <p id="history-empty" class="catalog-empty" data-i18n="history.empty">No listening records yet</p>
+      <button id="history-more" type="button" class="history-more" hidden data-i18n="history.more">Load more</button>
+      <p class="catalog-footer muted" data-i18n="history.retention">The most recent 1,000 records are kept locally</p>
     </aside>
     <section class="editor" aria-labelledby="history-detail-heading">
-      <header class="editor-heading"><div><h2 id="history-detail-heading">记录详情</h2><p id="history-time" class="muted"></p></div><span id="history-status" class="tag" hidden></span></header>
+      <header class="editor-heading"><div><h2 id="history-detail-heading" data-i18n="history.detailHeading">Record details</h2><p id="history-time" class="muted"></p></div><span id="history-status" class="tag" hidden></span></header>
       <p id="history-warning" class="feedback error editor-feedback" role="status" hidden></p>
       <div id="history-frame-toolbar" class="history-frame-toolbar" hidden>
         <div class="toolbar history-find">
-          <label class="search"><img class="icon" src="../node_modules/lucide-static/icons/search.svg" alt=""><input id="history-frame-search" type="search" aria-label="在本条记录中搜索" placeholder="在本条记录中搜索" maxlength="2048"></label>
+          <label class="search"><img class="icon" src="../node_modules/lucide-static/icons/search.svg" alt=""><input id="history-frame-search" type="search" aria-label="Search in this record" placeholder="Search in this record" data-i18n-aria-label="history.frameSearchAria" data-i18n-placeholder="history.frameSearchAria" maxlength="2048"></label>
           <span id="history-frame-match-count" class="muted" role="status"></span>
-          <button id="history-previous-match" type="button" title="上一个匹配（Shift+Enter）" disabled>上一个</button>
-          <button id="history-next-match" type="button" title="下一个匹配（Enter）" disabled>下一个</button>
+          <button id="history-previous-match" type="button" title="Previous match (Shift+Enter)" data-i18n-title="history.previousMatchTitle" data-i18n="history.previousMatch" disabled>Previous</button>
+          <button id="history-next-match" type="button" title="Next match (Enter)" data-i18n-title="history.nextMatchTitle" data-i18n="history.nextMatch" disabled>Next</button>
         </div>
         <div class="toolbar history-view-controls">
-          <div class="toolbar" role="group" aria-label="消息显示方式">
-            <button type="button" data-history-format="content" aria-pressed="true">消息内容</button>
+          <div class="toolbar" role="group" aria-label="Message display mode" data-i18n-aria-label="history.viewAria">
+            <button type="button" data-history-format="content" aria-pressed="true" data-i18n="history.format.content">Message content</button>
             <button type="button" data-history-format="hex" aria-pressed="false">Hex</button>
-            <button type="button" data-history-format="json" aria-pressed="false">原始 JSON</button>
+            <button type="button" data-history-format="json" aria-pressed="false" data-i18n="history.format.json">Raw JSON</button>
           </div>
-          <div id="history-frame-pages" class="toolbar" role="group" aria-label="消息分页" hidden>
-            <button id="history-previous-page" type="button">上一页</button><span id="history-frame-page" class="muted"></span><button id="history-next-page" type="button">下一页</button>
+          <div id="history-frame-pages" class="toolbar" role="group" aria-label="Message pages" data-i18n-aria-label="history.pagesAria" hidden>
+            <button id="history-previous-page" type="button" data-i18n="history.previousPage">Previous page</button><span id="history-frame-page" class="muted"></span><button id="history-next-page" type="button" data-i18n="history.nextPage">Next page</button>
           </div>
         </div>
       </div>
       <div class="editor-body">
-        <p id="history-placeholder" class="panel empty">选择一条记录查看消息。</p>
+        <p id="history-placeholder" class="panel empty" data-i18n="history.placeholder">Select a record to view messages.</p>
         <dl id="history-meta" class="history-meta panel" hidden></dl>
-        <ol id="history-frames" class="history-frames" aria-label="消息列表"></ol>
+        <ol id="history-frames" class="history-frames" aria-label="Message list" data-i18n-aria-label="history.framesAria"></ol>
       </div>
     </section>
   </main>
   </div>
   <dialog id="mock-dialog" class="modal" aria-labelledby="mock-json-heading">
-    <div class="panel-header"><h2 id="mock-json-heading">Mock 规则文件</h2><button id="mock-pick-file" type="button">打开文件</button><input id="mock-file" type="file" accept=".txt,.ini,.json" hidden></div>
+    <div class="panel-header"><h2 id="mock-json-heading" data-i18n="mock.fileHeading">Mock rules file</h2><button id="mock-pick-file" type="button" data-i18n="mock.openFile">Open file</button><input id="mock-file" type="file" accept=".txt,.ini,.json" hidden></div>
     <div class="panel-body mock-file-fields">
-      <label class="field">格式<select id="mock-file-format"><option value="text">TXT · Req / Ans</option><option value="json">JSON · 分组</option></select></label>
+      <label class="field"><span data-i18n="mock.format">Format</span><select id="mock-file-format"><option value="text">TXT · Req / Ans</option><option value="json" data-i18n="mock.formatOption.json">JSON · Groups</option></select></label>
       <p id="mock-file-hint" class="muted"></p>
-      <label class="field">文件内容<textarea id="mock-source" rows="16" maxlength="4194304" spellcheck="false"></textarea></label>
+      <label class="field"><span data-i18n="mock.fileContent">File content</span><textarea id="mock-source" rows="16" maxlength="4194304" spellcheck="false"></textarea></label>
       <p id="mock-json-feedback" class="feedback" role="status" hidden></p>
     </div>
-    <div class="modal-footer"><button id="mock-json-cancel" type="button">取消</button><button id="mock-export" type="button">导出文件</button><button id="mock-json-apply" type="button" class="primary">应用到草稿</button></div>
+    <div class="modal-footer"><button id="mock-json-cancel" type="button" data-i18n="common.cancel">Cancel</button><button id="mock-export" type="button" data-i18n="mock.exportFile">Export file</button><button id="mock-json-apply" type="button" class="primary" data-i18n="mock.applyDraft">Apply to draft</button></div>
   </dialog>
-  <div id="mock-context-menu" class="mock-context-menu" role="menu" aria-label="Mock 目录操作" hidden></div>
+  <div id="mock-context-menu" class="mock-context-menu" role="menu" aria-label="Mock directory actions" data-i18n-aria-label="mock.contextMenuAria" hidden></div>
   <dialog id="mock-move-dialog" class="modal confirmation" aria-labelledby="mock-move-heading">
     <form method="dialog">
-      <div class="panel-header"><h2 id="mock-move-heading">移动到分组</h2></div>
-      <div class="panel-body"><label class="field">目标分组<select id="mock-move-destination" autofocus></select></label></div>
-      <div class="modal-footer"><button value="cancel">取消</button><button value="move" class="primary">移动</button></div>
+      <div class="panel-header"><h2 id="mock-move-heading" data-i18n="mock.moveHeading">Move to group</h2></div>
+      <div class="panel-body"><label class="field"><span data-i18n="mock.moveDestination">Destination group</span><select id="mock-move-destination" autofocus></select></label></div>
+      <div class="modal-footer"><button value="cancel" data-i18n="common.cancel">Cancel</button><button value="move" class="primary" data-i18n="mock.move">Move</button></div>
     </form>
   </dialog>
   <dialog id="mock-remove-dialog" class="modal confirmation" aria-labelledby="mock-remove-heading">
     <form method="dialog">
       <div class="panel-header"><h2 id="mock-remove-heading"></h2></div>
       <p class="panel-body" id="mock-remove-summary"></p>
-      <div class="modal-footer"><button value="cancel" autofocus>取消</button><button id="mock-confirm-action" value="confirm" class="danger"></button></div>
+      <div class="modal-footer"><button value="cancel" autofocus data-i18n="common.cancel">Cancel</button><button id="mock-confirm-action" value="confirm" class="danger"></button></div>
     </form>
   </dialog>
   <dialog id="history-dialog" class="modal confirmation" aria-labelledby="history-clear-heading">
-    <div class="panel-header"><h2 id="history-clear-heading">清空请求历史？</h2></div>
-    <p id="history-clear-detail" class="panel-body">这会删除本机保存的历史记录。</p>
-    <div class="modal-footer"><button id="history-cancel" type="button" autofocus>取消</button><button id="history-confirm" type="button" class="danger">清空历史</button></div>
+    <div class="panel-header"><h2 id="history-clear-heading" data-i18n="history.clearHeading">Clear request history?</h2></div>
+    <p id="history-clear-detail" class="panel-body" data-i18n="history.clearDetail">This deletes locally saved history records.</p>
+    <div class="modal-footer"><button id="history-cancel" type="button" autofocus data-i18n="common.cancel">Cancel</button><button id="history-confirm" type="button" class="danger" data-i18n="history.clearConfirm">Clear history</button></div>
   </dialog>
 </body>
 </html>

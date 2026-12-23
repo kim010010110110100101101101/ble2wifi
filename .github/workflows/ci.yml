@@ -1,7 +1,7 @@
 # BLE2WiFi continuous integration.
-# Mirrors the local test matrix in README.en.md / README.md; no emulator, physical device,
+# Mirrors the local test matrix in README.md / README.zh-CN.md; no physical device,
 # registry credential or real BLE hardware is required. Paths and commands are documented
-# in README.md and README.en.md.
+# in README.md and README.zh-CN.md.
 name: CI
 
 on:

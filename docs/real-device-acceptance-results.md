@@ -1,80 +1,82 @@
-# 真实目标 App / 真机验收实测记录（2026-12-23）
+# Real Target App / Real-Device Acceptance Measurement Record (2026-12-23)
 
-> 配套手册：[real-device-acceptance.md](real-device-acceptance.md)（准入、步骤、37 条用例矩阵、证据模板与边界）
-> 预检脚本：[scripts/real-device-preflight.mjs](../scripts/real-device-preflight.mjs)
-> 记录时间：2026-12-23 10:02–10:38 CST（UTC+8）；主机：macOS 15.7.4 / arm64，当前工作区 HEAD `958676d`（另有其他并行任务的未提交改动）。
-> **公开脱敏说明**：本文中的签名人姓名/邮箱、Apple Team ID、证书 ID、设备 UDID/CoreDevice ID、描述文件 UUID、设备名与局域网 IP 已替换为占位符（如 `<TEAM_ID>`、`<IPHONE16_UDID>`、`<MAC_LAN_IP>`）；原始实测日志未随仓库提交，Git 历史旧版本中的对应内容也已重写脱敏。验收结论不受影响。文中原有的 `HEAD`/提交短哈希属于历史重写前的记录，重写后哈希已变化。
+> **English** | [简体中文](real-device-acceptance-results.zh-CN.md)
+
+> Companion manual: [real-device-acceptance.md](real-device-acceptance.md) (entry, steps, 37-case matrix, evidence templates, and boundaries)
+> Preflight script: [scripts/real-device-preflight.mjs](../scripts/real-device-preflight.mjs)
+> Recorded: 2026-12-23 10:02–10:38 CST (UTC+8); host: macOS 15.7.4 / arm64; current workspace HEAD `958676d` (other parallel tasks had uncommitted changes).
+> **Public redaction note**: signer names/emails, Apple Team IDs, certificate IDs, device UDIDs/CoreDevice IDs, profile UUIDs, device names, and LAN IPs in this document have been replaced with placeholders (e.g. `<TEAM_ID>`, `<IPHONE16_UDID>`, `<MAC_LAN_IP>`); raw measurement logs were not committed with the repository, and corresponding content in older Git history versions has also been rewritten and redacted. Acceptance conclusions are unaffected. The original `HEAD`/short commit hashes in this document are records from before the historical rewrite; the hashes have changed after the rewrite.
 >
-> **本记录只写实际执行与观察到的内容。没有运行的用例标 BLOCKED / NOT RUN，不把 Demo、模拟器或上一轮结果写成真实目标 App 通过。**
+> **This record contains only what was actually executed and observed. Cases that were not run are marked BLOCKED / NOT RUN; Demo, simulator, or previous-round results are not written as real target app passes.**
 >
-> **Round 4 最终回归补充（lead，2026-12-23）**：本记录完成时引用的上一轮自动回归，已在 Round 4 改动合并后重跑：simulator 191、Electron 79、UI 41、Swift 13、tools 11、check 80 JS；Android 本轮仅重跑 Gradle 构建/POM（模拟器 smoke 未重跑）。真机相关结论不变：iPhone 16 Demo 4 次 smoke PASS；外部真实目标 App / Android 真机仍 BLOCKED。见 [protocol/ACCEPTANCE.md](../protocol/ACCEPTANCE.md)。
+> **Round 4 final regression addendum (lead, 2026-12-23)**: the previous-round automated regression cited when this record was completed was rerun after the Round 4 changes were merged: simulator 191, Electron 79, UI 41, Swift 13, tools 11, check 80 JS; the Android side only reran the Gradle build/POM in this round (emulator smoke not rerun). Real-device conclusions are unchanged: iPhone 16 Demo 4 smoke runs PASS; external real target app / Android real device remain BLOCKED. See [protocol/ACCEPTANCE.md](../protocol/ACCEPTANCE.md).
 
-## 1. 结论摘要
+## 1. Conclusion Summary
 
-### 1.1 一句话结论
+### 1.1 One-Sentence Conclusion
 
-**真实设备 Demo 预验证通过（非真实目标 App）**：在实体 **iPhone 16（iOS 27.2.1）** 上，仓库 Swift 与 Objective-C Demo 均完成真机签名、安装、启动，并通过 **LAN（`ws://<MAC_LAN_IP>:8765/ble` + Bearer Token）** 在本轮完成 4 次真机 Demo smoke，全部 PASS（Swift VCI、ObjC VCI、Swift ELM327 20 次收发/2 会话、Swift VCI ECU 14 次收发/2 会话）。
+**Real-device Demo pre-validation passed (non-real-target app)**: on a physical **iPhone 16 (iOS 27.2.1)**, both the repository's Swift and Objective-C Demos completed real-device signing, installation, and launch, and completed 4 real-device Demo smoke runs over **LAN (`ws://<MAC_LAN_IP>:8765/ble` + Bearer Token)** in this round, all PASS (Swift VCI, ObjC VCI, Swift ELM327 20 exchanges/2 sessions, Swift VCI ECU 14 exchanges/2 sessions).
 
-**不通过的层级（如实标注）**：
+**Levels that did not pass (stated honestly)**:
 
-- **外部真实目标 App 验收：BLOCKED**。本机没有外部“真实目标 App”，只有本项目 Demo/Smoke；E-01～E-04、目标 App 的 §2 准入登记均未执行。Demo 真机 PASS 不能计作真实目标 App 通过。
-- **Android 真机验收：BLOCKED**。`adb devices -l` 为空，无 Android 实体设备在线，本轮也没有 Android 模拟器在线；因此本轮未执行任何 Android 真机/模拟器用例。上一轮（2026-12-22）Android API 35 模拟器的 41/9/Echo 只作为**非真机历史证据**引用，不是本轮真机结果。
-- **iOS 真实目标 App 真机验收：BLOCKED**（同第一项）；本轮真机仅验证仓库 Demo，且只覆盖 Legacy 项目路径（VCI / ELM327 / VCI ECU），未在真机上覆盖通用设备的 pair / descriptor / indicate / MTU / 长写 / 故障注入等可选能力用例。
-- **真实 BLE 硬件 / SMP / 真实 ATT 等**：不在本 Mock 验收范围（见手册 §9）；本轮未做真实硬件对照。
+- **External real target app acceptance: BLOCKED**. This machine has no external “real target app”, only this project's Demo/Smoke; E-01–E-04 and the target app's §2 entry registration were not executed. Real-device Demo PASS must not be counted as a real target app pass.
+- **Android real-device acceptance: BLOCKED**. `adb devices -l` is empty: no Android physical device is online, and no Android emulator was online in this round either; therefore no Android real-device/emulator cases were executed this round. The previous round's (2026-12-22) Android API 35 emulator 41/9/Echo results are cited only as **non-real-device historical evidence**, not as this round's real-device results.
+- **iOS real target app acceptance: BLOCKED** (same as the first item); this round's real-device runs only verified repository Demos and only covered the Legacy project paths (VCI / ELM327 / VCI ECU), not the universal-device pair / descriptor / indicate / MTU / long-write / fault-injection optional capability cases on a real device.
+- **Real BLE hardware / SMP / real ATT etc.**: outside this Mock acceptance scope (see manual §9); no real-hardware comparison was performed this round.
 
-### 1.2 已完成 / 未完成一览
+### 1.2 Completed / Not Completed at a Glance
 
-| 项目 | 状态 | 证据 / 说明 |
+| Item | Status | Evidence / Notes |
 | --- | --- | --- |
-| 预检脚本与只读实测 | ✅ 完成 | 最终复跑生成于 2026-12-23T02:36:50.120Z（耗时 7758 ms）；更早一次 02:21:31.479Z（4437 ms）结果相同——默认状态 `blocked`（ok 17 / warn 1 / fail 1 / skip 0），唯一 fail 为无 Android 真机；详见 §3 |
-| iOS 工具链、真机、签名、描述文件、模拟器可用性 | ✅ 已核实 | Xcode 26.3 / Swift 6.2.4 / CocoaPods 1.16.2；iPhone 16 与 iPhone 12 connected；6 个有效签名身份；69 个描述文件（32 未过期），1 个通配描述文件匹配 Demo Bundle 且含已连接真机 UDID；iOS 26.3 模拟器 11 台可用（0 启动） |
-| iOS 真机编译可行性（无签名，arm64 iphoneos） | ✅ 通过 | Swift Demo 与 ObjC Demo 均 `BUILD SUCCEEDED`，产物 arm64，嵌入 `BLE2WiFi.framework`；见 §4.1 |
-| iOS 真机签名构建（iPhone 16） | ✅ 通过（自动签名） | 使用 team `<TEAM_ID>`、身份 `Apple Development: <签名人> (CERT_ID_5)`、Xcode 托管通配描述文件；Swift / ObjC 两个 Demo 均构建成功；手动模式尝试的原始失败已记录；见 §4.1–§4.2 |
-| iOS 真机安装与 Demo 运行 | ✅ 通过（4 个 smoke） | Swift VCI、ObjC VCI、Swift ELM327（20/2）、Swift VCI ECU（14/2）均在实体 iPhone 16 上 PASS；手机来源 IP `<PHONE_LAN_IP>` 出现在服务端活动日志；见 §4.3 |
-| iOS 真机产物清理 | ✅ 已清理 | 只卸载了本轮安装的 `dev.ble2wifi.iosdemo` 与 `dev.ble2wifi.iosobjcdemo`（`App uninstalled`）；未删除任何用户 App；未修改手机/系统设置；见 §4.5 |
-| Android 真机 / 模拟器本轮实测 | ⛔ BLOCKED / 未执行 | 无设备在线；本轮未跑 Android。SDK 35、JDK 17、既有 APK 产物可用（预检 ok）；见 §5 |
-| 外部真实目标 App 验收（iOS/Android） | ⛔ BLOCKED | 环境无外部目标 App；预检 `target-app` 为 warn；见 §6 |
-| 真机上的通用可选能力（pair/descriptor/indicate/MTU/长写/故障注入/多设备） | ⛔ 未在真机执行 | 本轮真机 Demo 仅用 Legacy VCI/ELM327/ECU 场景；这些能力此前仅在自动测试/模拟器验证，不能计作真机通过；见 §6 |
-| 真机手工 UI 联调、权限拒绝后恢复、前后台切换、长稳 | ⛔ 未执行 | 本轮均为命令行自动 smoke；相关人工步骤见手册 §3.3、§5 C-04/C-09/E-03/E-04；见 §6 |
-| 仓库自动回归（151 simulator / 75 electron / 37 UI / 13 Swift 等） | ↪ 引用上一轮，本轮未重跑 | 上一轮 2026-12-22 记录见 [protocol/ACCEPTANCE.md](../protocol/ACCEPTANCE.md)；仅作非真机回归背景；见 §2.4 |
+| Preflight script and read-only measurements | ✅ Completed | Final rerun generated at 2026-12-23T02:36:50.120Z (duration 7758 ms); an earlier run at 02:21:31.479Z (4437 ms) had the same result — default state `blocked` (ok 17 / warn 1 / fail 1 / skip 0), the only fail is no Android real device; see §3 |
+| iOS toolchain, real devices, signing, profiles, simulator availability | ✅ Verified | Xcode 26.3 / Swift 6.2.4 / CocoaPods 1.16.2; iPhone 16 and iPhone 12 connected; 6 valid signing identities; 69 profiles (32 unexpired), 1 wildcard profile matches the Demo Bundle and contains a connected real device UDID; 11 iOS 26.3 simulators available (0 booted) |
+| iOS real-device compile feasibility (unsigned, arm64 iphoneos) | ✅ Passed | Both Swift Demo and ObjC Demo `BUILD SUCCEEDED`, arm64 artifacts with embedded `BLE2WiFi.framework`; see §4.1 |
+| iOS real-device signed build (iPhone 16) | ✅ Passed (automatic signing) | team `<TEAM_ID>`, identity `Apple Development: <签名人> (CERT_ID_5)`, Xcode-managed wildcard profile; both Swift / ObjC Demos built successfully; the raw failure from the manual-mode attempt is recorded; see §4.1–§4.2 |
+| iOS real-device installation and Demo runs | ✅ Passed (4 smoke runs) | Swift VCI, ObjC VCI, Swift ELM327 (20/2), Swift VCI ECU (14/2) all PASS on the physical iPhone 16; phone source IP `<PHONE_LAN_IP>` appears in server activity logs; see §4.3 |
+| iOS real-device artifact cleanup | ✅ Cleaned | Only uninstalled the `dev.ble2wifi.iosdemo` and `dev.ble2wifi.iosobjcdemo` installed in this round (`App uninstalled`); no user apps deleted; no phone/system settings changed; see §4.5 |
+| Android real-device / emulator measurements this round | ⛔ BLOCKED / not executed | No device online; no Android runs this round. SDK 35, JDK 17, and existing APK artifacts available (preflight ok); see §5 |
+| External real target app acceptance (iOS/Android) | ⛔ BLOCKED | No external target app in the environment; preflight `target-app` is warn; see §6 |
+| Universal optional capabilities on real devices (pair/descriptor/indicate/MTU/long write/fault injection/multi-device) | ⛔ Not executed on real devices | This round's real-device Demo runs only used Legacy VCI/ELM327/ECU scenarios; these capabilities were previously verified only in automated tests/simulators and must not be counted as real-device passes; see §6 |
+| Real-device manual UI debugging, recovery after permission denial, foreground/background switching, long soak | ⛔ Not executed | This round used only command-line automated smoke; related manual steps are in manual §3.3, §5 C-04/C-09/E-03/E-04; see §6 |
+| Repository automated regression (151 simulator / 75 electron / 37 UI / 13 Swift, etc.) | ↪ Cited from previous round; not rerun this round | Previous round's 2026-12-22 record is in [protocol/ACCEPTANCE.md](../protocol/ACCEPTANCE.md); non-real-device regression background only; see §2.4 |
 
-### 1.3 允许使用的结论措辞（建议）
+### 1.3 Permitted Conclusion Wording (Recommended)
 
-> 2026-12-23：在 iPhone 16（iOS 27.2.1，UDID `<IPHONE16_UDID>`）上完成 BLE2WiFi **真实设备 Demo 预验证**：Swift/ObjC Demo 真机 arm64 编译、自动签名（team <TEAM_ID>）、安装与 LAN（Bearer Token）连接成功；Swift VCI、ObjC VCI、Swift ELM327、Swift VCI ECU 四个 Demo smoke PASS。测试后已卸载测试 App。**该结果不是真实目标 App 验收，也不覆盖真实 BLE 射频/SMP/ATT。** Android 真机（无设备）、外部真实目标 App（无宿主构建）、iOS 真机上的通用可选能力与手工/权限/长稳用例仍为 BLOCKED 或 NOT RUN，真实目标 App 验收结论为 **BLOCKED**。
+> 2026-12-23: BLE2WiFi **real-device Demo pre-validation** completed on iPhone 16 (iOS 27.2.1, UDID `<IPHONE16_UDID>`): Swift/ObjC Demos compiled for real-device arm64, automatically signed (team `<TEAM_ID>`), installed, and connected successfully over LAN (Bearer Token); Swift VCI, ObjC VCI, Swift ELM327, and Swift VCI ECU four Demo smoke runs PASS. Test apps were uninstalled after testing. **This result is not real target app acceptance, nor does it cover real BLE radio/SMP/ATT.** Android real device (no device), external real target app (no host build), universal optional capabilities on iOS real devices, and manual/permission/soak cases remain BLOCKED or NOT RUN; the real target app acceptance conclusion is **BLOCKED**.
 
-## 2. 环境实测事实
+## 2. Measured Environment Facts
 
-### 2.1 主机与工具链（2026-12-23 10:02–10:22 CST）
+### 2.1 Host and Toolchain (2026-12-23 10:02–10:22 CST)
 
-| 项 | 实测值 |
+| Item | Measured value |
 | --- | --- |
-| 操作系统 | macOS 15.7.4（Darwin 24.6.0，arm64，Apple Silicon） |
-| 工作目录 / HEAD | `<HOME>/Desktop/ble2wifi`；HEAD `958676d`（其他并行任务的未提交改动同时存在；本任务仅写 3 个交付文件） |
-| Node / npm | v22.12.0（要求 ≥22.12.0）/ npm 11.4.2 |
+| Operating system | macOS 15.7.4 (Darwin 24.6.0, arm64, Apple Silicon) |
+| Working directory / HEAD | `<HOME>/Desktop/ble2wifi`; HEAD `958676d` (uncommitted changes from other parallel tasks coexisted; this task wrote only 3 deliverable files) |
+| Node / npm | v22.12.0 (requirement ≥22.12.0) / npm 11.4.2 |
 | Git | 2.49.0 |
-| Xcode / Swift / CocoaPods | Xcode 26.3（Build 17C529）/ Swift 6.2.4 / CocoaPods 1.16.2 |
-| Java | 默认 `java` 22.0.1；另检测到 JDK 17：`<HOME>/Library/Java/JavaVirtualMachines/ms-17.0.15/Contents/Home`（Android 构建需用 JDK 17） |
-| adb | 1.0.41（Version 37.0.0-14910828），`/opt/homebrew/bin/adb`（PATH） |
-| Android SDK | `<HOME>/Library/Android/sdk`（默认路径，未设置 `ANDROID_HOME`）；platforms: `android-35`；build-tools: `35.0.0`；platform-tools 存在 |
-| 端口 8765 | 预检时空闲；本次临时 LAN 服务运行期间由临时 Node 进程监听（仅测试窗口），测试后已停止并确认释放 |
-| 局域网 | Mac Wi‑Fi IP `<MAC_LAN_IP>`（掩码 255.255.254.0，即 /23）；手机来源 IP `<PHONE_LAN_IP>`；系统防火墙读数 `Firewall is disabled. (State = 0)`（只读观察，未修改） |
+| Xcode / Swift / CocoaPods | Xcode 26.3 (Build 17C529) / Swift 6.2.4 / CocoaPods 1.16.2 |
+| Java | default `java` 22.0.1; JDK 17 also detected: `<HOME>/Library/Java/JavaVirtualMachines/ms-17.0.15/Contents/Home` (Android builds need JDK 17) |
+| adb | 1.0.41 (Version 37.0.0-14910828), `/opt/homebrew/bin/adb` (PATH) |
+| Android SDK | `<HOME>/Library/Android/sdk` (default path, `ANDROID_HOME` not set); platforms: `android-35`; build-tools: `35.0.0`; platform-tools present |
+| Port 8765 | Free at preflight time; listened on by a temporary Node process during this round's temporary LAN service (test window only), stopped after testing with release confirmed |
+| LAN | Mac Wi-Fi IP `<MAC_LAN_IP>` (mask 255.255.254.0, i.e. /23); phone source IP `<PHONE_LAN_IP>`; system firewall reading `Firewall is disabled. (State = 0)` (read-only observation, not modified) |
 
-### 2.2 iOS 真机与签名可用性
+### 2.2 iOS Real Devices and Signing Availability
 
-**设备（`xcrun devicectl list devices` / 预检 JSON）**
+**Devices (`xcrun devicectl list devices` / preflight JSON)**
 
-| 名称 | 型号 | OS | 连接/状态 | UDID（设备） | CoreDevice identifier | 本轮用途 |
+| Name | Model | OS | Connection/state | UDID (device) | CoreDevice identifier | Use in this round |
 | --- | --- | --- | --- | --- | --- | --- |
-| `iPhone16` | iPhone 16（iPhone17,3） | iOS 27.2.1（24B156） | connected / wired；paired；Developer Mode enabled；booted | `<IPHONE16_UDID>` | `<IPHONE16_COREDEVICE_ID>` | **本轮真机 Demo 目标设备** |
-| `<已脱敏设备名>` | iPhone 12（iPhone13,2） | iOS 18.3.2 | connected / wired；paired；Developer Mode enabled | `<IPHONE12_UDID>` | `<IPHONE12_COREDEVICE_ID>` | 未使用（仅预检可见） |
-| `iPhone` | iPhone 15 | iOS 26.3.1 | unavailable | `<IPHONE15_UDID>` | `<IPHONE15_COREDEVICE_ID>` | 未使用 |
-| `<已脱敏设备名>` | iPhone 14 | iOS 26.5 | unavailable | `<IPHONE14_UDID>` | `<IPHONE14_COREDEVICE_ID>` | 未使用 |
+| `iPhone16` | iPhone 16 (iPhone17,3) | iOS 27.2.1 (24B156) | connected / wired; paired; Developer Mode enabled; booted | `<IPHONE16_UDID>` | `<IPHONE16_COREDEVICE_ID>` | **Target device for this round's real-device Demo runs** |
+| `<已脱敏设备名>` | iPhone 12 (iPhone13,2) | iOS 18.3.2 | connected / wired; paired; Developer Mode enabled | `<IPHONE12_UDID>` | `<IPHONE12_COREDEVICE_ID>` | Unused (visible only in preflight) |
+| `iPhone` | iPhone 15 | iOS 26.3.1 | unavailable | `<IPHONE15_UDID>` | `<IPHONE15_COREDEVICE_ID>` | Unused |
+| `<已脱敏设备名>` | iPhone 14 | iOS 26.5 | unavailable | `<IPHONE14_UDID>` | `<IPHONE14_COREDEVICE_ID>` | Unused |
 
-- 共 4 条 CoreDevice 记录：**2 台 connected（iPhone 16、iPhone 12）**、2 台 unavailable；任务描述中的“2 台 connected iPhone”与实测一致（名称/型号以本表为准）。
-- 运行前查询 iPhone 16 锁屏状态：`passcodeRequired: false`、`unlockedSinceBoot: true`（`xcrun devicectl device info lockState`）。本轮未出现设备锁或“信任此电脑”弹窗阻断。
-- 安装前以 `xcrun devicectl device info apps --filter "bundleIdentifier CONTAINS 'ble2wifi'"` 查询，无已安装的 ble2wifi App。
+- 4 CoreDevice records total: **2 connected (iPhone 16, iPhone 12)**, 2 unavailable; the task description's “2 connected iPhones” matches the measurements (names/models per this table).
+- Queried iPhone 16 lock state before running: `passcodeRequired: false`, `unlockedSinceBoot: true` (`xcrun devicectl device info lockState`). No device-lock or “Trust This Computer” prompt blocked this round.
+- Before installation, `xcrun devicectl device info apps --filter "bundleIdentifier CONTAINS 'ble2wifi'"` was queried and showed no installed ble2wifi apps.
 
-**签名身份（`security find-identity -v -p codesigning`）**：6 个有效身份：
+**Signing identities (`security find-identity -v -p codesigning`)**: 6 valid identities:
 
 1. Apple Development: <已脱敏邮箱> (CERT_ID_1)
 2. Apple Development: <签名人> (CERT_ID_2)
@@ -83,118 +85,118 @@
 5. Apple Development: <签名人> (CERT_ID_5)
 6. Apple Development: <签名人> (CERT_ID_6)
 
-**描述文件**：预检扫描到 69 个 `.mobileprovision`（Xcode UserData 与 MobileDevice 目录去重后；可读 69，未过期 32）。其中匹配 Demo Bundle ID `dev.ble2wifi.iosdemo` 且含已连接真机 UDID 的未过期描述文件 **1 个**：
+**Profiles**: preflight scanned 69 `.mobileprovision` files (after deduplicating Xcode UserData and MobileDevice directories; 69 readable, 32 unexpired). Among them, **1** unexpired profile matches the Demo Bundle ID `dev.ble2wifi.iosdemo` and contains a connected real device UDID:
 
-- 名称 `iOS Team Provisioning Profile: *`（通配，`application-identifier = <TEAM_ID>.*`），Team `<TEAM_ID>`，到期 `2027-12-16T03:47:33Z`，UUID `<PROVISIONING_PROFILE_UUID>`；包含 iPhone 16 与 iPhone 12 两台已连接真机 UDID（还包含其他历史设备 UDID）。
-- 实测签名使用的身份为第 5 个 `Apple Development: <签名人> (CERT_ID_5)`；其证书 Subject OU 为 `<TEAM_ID>`，与上述通配描述文件 team 一致。
-- 未发现显式匹配 `dev.ble2wifi.iosdemo`/`dev.ble2wifi.iosobjcdemo` 的专用描述文件；两者均由该通配描述文件覆盖（自动签名实测成功）。
+- Name `iOS Team Provisioning Profile: *` (wildcard, `application-identifier = <TEAM_ID>.*`), Team `<TEAM_ID>`, expires `2027-12-16T03:47:33Z`, UUID `<PROVISIONING_PROFILE_UUID>`; contains UDIDs of both connected real devices, iPhone 16 and iPhone 12 (plus other historical device UDIDs).
+- The identity actually used for signing was the 5th, `Apple Development: <签名人> (CERT_ID_5)`; its certificate Subject OU is `<TEAM_ID>`, matching the wildcard profile's team.
+- No dedicated profiles explicitly matching `dev.ble2wifi.iosdemo`/`dev.ble2wifi.iosobjcdemo` were found; both are covered by this wildcard profile (automatic signing succeeded in the actual run).
 
-**模拟器**：`xcrun simctl list devices available` 显示 iOS 26.3 共 11 台可用（iPhone 17e、iPhone Air、BLE2WiFi WS Test、多台 iPad 等），预检时 0 台处于 Booted。仓库 `ios/demo/DerivedData` 下存在上一轮的 Swift/ObjC 模拟器构建产物（预检均可见）。本轮未启动模拟器、未重跑模拟器用例；模拟器结果不计入真机。
+**Simulators**: `xcrun simctl list devices available` shows 11 available iOS 26.3 simulators (iPhone 17e, iPhone Air, BLE2WiFi WS Test, several iPads, etc.), 0 Booted at preflight time. The repository's `ios/demo/DerivedData` contains previous-round Swift/ObjC simulator build artifacts (both visible to preflight). No simulators were booted and no simulator cases were rerun this round; simulator results do not count as real-device results.
 
-### 2.3 Android 可用性
+### 2.3 Android Availability
 
-- `adb devices -l` 仅有表头，**无任何设备/模拟器**（`adb devices -l` 为空）。预检因此报唯一 fail：`android-device`。
-- Android SDK 35 / build-tools 35.0.0 / JDK 17 路径存在；既有产物：
-  - `android/demo/build/outputs/apk/debug/ble2wifi-android-demo-debug.apk`：1.35 MB（1,413,357 B），mtime `2026-12-22T11:48:42.507Z`（上一轮构建，本轮未重建）；
-  - `android/sdk/build/demo-maven` 存在；
-  - 仓库 `simulator/fixtures/serve-generic-sdk.mjs`、`android/demo/p0-gatt-status-fixture.mjs` 存在。
-- 结论：**Android 真机与模拟器本轮均未运行**；相关用例为 BLOCKED/NOT RUN，详见 §5。
+- `adb devices -l` shows only the header, **no device/emulator at all** (`adb devices -l` is empty). Preflight therefore reports the only fail: `android-device`.
+- Android SDK 35 / build-tools 35.0.0 / JDK 17 paths exist; existing artifacts:
+  - `android/demo/build/outputs/apk/debug/ble2wifi-android-demo-debug.apk`: 1.35 MB (1,413,357 B), mtime `2026-12-22T11:48:42.507Z` (previous-round build, not rebuilt this round);
+  - `android/sdk/build/demo-maven` exists;
+  - repository `simulator/fixtures/serve-generic-sdk.mjs` and `android/demo/p0-gatt-status-fixture.mjs` exist.
+- Conclusion: **neither Android real devices nor emulators were run this round**; related cases are BLOCKED/NOT RUN, see §5.
 
-### 2.4 上一轮非真机证据（引用，不是本轮执行）
+### 2.4 Previous-Round Non-Real-Device Evidence (Cited, Not Executed in This Round)
 
-以下来自 [protocol/ACCEPTANCE.md](../protocol/ACCEPTANCE.md) 的 2026-12-22 记录（本轮未重跑，仅作为仓库自动回归/模拟器背景，**均非真机、非真实目标 App**）：
+The following comes from the 2026-12-22 record in [protocol/ACCEPTANCE.md](../protocol/ACCEPTANCE.md) (not rerun this round; background for repository automated regression/simulators only, **all non-real-device, non-real-target-app**):
 
-- 模拟器核心/协议/DSL/多设备/Schema/CLI/Legacy：151/151 通过；Electron 业务/WS/多设备：75/75；Playwright UI：37/37；Swift SDK 集成（Echo 6 + P0 3 + P1 3 + 通用 1）：13/13；合计 276 项通过。
-- Android API 35 模拟器（arm64）：`GenericSmokeActivity` **41 checks PASS**、`GattStatusSmokeActivity` **9 checks PASS**、旧 Echo（`IntegrationActivity`）**PASS**；验证的是 Debug Demo 经 Hook 字节码改写后的路径，**不是真机**。
-- 本轮只重跑了预检；没有重跑上述套件。上轮记录的复现命令见手册 §10.2。
+- Simulator core/protocol/DSL/multi-device/Schema/CLI/Legacy: 151/151 pass; Electron business/WS/multi-device: 75/75; Playwright UI: 37/37; Swift SDK integration (Echo 6 + P0 3 + P1 3 + universal 1): 13/13; total 276 items passed.
+- Android API 35 emulator (arm64): `GenericSmokeActivity` **41 checks PASS**, `GattStatusSmokeActivity` **9 checks PASS**, legacy Echo (`IntegrationActivity`) **PASS**; this verified the Debug Demo path after Hook bytecode rewriting, **not a real device**.
+- This round only reran preflight; the above suites were not rerun. Reproduction commands for the previous round's record are in manual §10.2.
 
-## 3. 预检实测摘要
+## 3. Preflight Measurement Summary
 
-### 3.1 最终预检命令与结果
+### 3.1 Final Preflight Commands and Results
 
-执行时间：最终复跑于 2026-12-23T02:36:50.120Z（本机 CST 10:36:50），耗时 7758 ms；早先一次复测于 02:21:31.479Z（耗时 4437 ms）结果完全一致（同为 blocked、ok 17 / warn 1 / fail 1 / skip 0）。预检均在 iOS 真机测试完成、临时服务停止、测试 App 卸载之后运行；临时目录中的 `preflight-final.json` 等为最终复跑输出。
+Execution time: final rerun at 2026-12-23T02:36:50.120Z (local CST 10:36:50), duration 7758 ms; an earlier retest at 02:21:31.479Z (duration 4437 ms) had exactly the same result (also blocked, ok 17 / warn 1 / fail 1 / skip 0). Both preflights ran after the iOS real-device testing finished, temporary services were stopped, and test apps were uninstalled; `preflight-final.json` etc. in the temporary directory are the final rerun outputs.
 
-| 命令 | 退出码 | 结果摘要 |
+| Command | Exit code | Result summary |
 | --- | --- | --- |
-| `node scripts/real-device-preflight.mjs --json`（默认诊断模式，target=all、strict=no） | **0** | `status=blocked`；counts `ok 17 / warn 1 / fail 1 / skip 0`；checks 19；tools 10 全可用；artifacts 20 全存在；iOS 探测 4 台（2 connected）；描述文件 69（32 未过期，匹配 Demo 1 个）；模拟器 11 台；端口 8765 空闲 |
-| `node scripts/real-device-preflight.mjs --target ios --strict --json` | **0** | `status=ready`；counts `ok 13 / warn 1 / fail 0 / skip 0`；唯一 warn 为 `target-app`（未声明外部真实目标 App）；无阻断项 |
-| `node scripts/real-device-preflight.mjs --target all --strict --json` | **1** | 阻断项：`android-device`（无在线 Android 实体设备）；其余同默认模式 |
-| `node scripts/real-device-preflight.mjs --target android --strict --json` | **1** | 阻断项：`android-device`；Android 工具链其余检查（adb/SDK/JDK/APK）为 ok |
-| `node scripts/real-device-preflight.mjs`（人读） | 0 | 输出工具链、Android、iOS 真机/签名/描述文件、模拟器、端口、产物、结论与后续步骤；与 JSON 同源 |
+| `node scripts/real-device-preflight.mjs --json` (default diagnostic mode, target=all, strict=no) | **0** | `status=blocked`; counts `ok 17 / warn 1 / fail 1 / skip 0`; 19 checks; all 10 tools available; all 20 artifacts exist; 4 iOS devices detected (2 connected); 69 profiles (32 unexpired, 1 matches Demo); 11 simulators; port 8765 free |
+| `node scripts/real-device-preflight.mjs --target ios --strict --json` | **0** | `status=ready`; counts `ok 13 / warn 1 / fail 0 / skip 0`; the only warn is `target-app` (external real target app not declared); no blockers |
+| `node scripts/real-device-preflight.mjs --target all --strict --json` | **1** | Blocker: `android-device` (no online Android physical device); the rest same as default mode |
+| `node scripts/real-device-preflight.mjs --target android --strict --json` | **1** | Blocker: `android-device`; other Android toolchain checks (adb/SDK/JDK/APK) are ok |
+| `node scripts/real-device-preflight.mjs` (human-readable) | 0 | Outputs toolchain, Android, iOS real devices/signing/profiles, simulators, port, artifacts, conclusions, and next steps; same source as JSON |
 
-**唯一 fail（阻断项）**
+**Only fail (blocker)**
 
-- `android-device`：未发现在线 Android 实体设备（`adb devices -l` 为空）；真机验收需要 `state=device` 的实体设备，模拟器结果只能作为非真机证据。
+- `android-device`: no online Android physical device found (`adb devices -l` empty); real-device acceptance requires a physical device with `state=device`; emulator results can only serve as non-real-device evidence.
 
-**唯一 warn（警告项）**
+**Only warn**
 
-- `target-app`：未声明外部真实目标 App（需 `--target-app --bundle-id <宿主 Bundle ID>`）；当前按仓库 Demo/示例对象预检，不能作为真实目标 App 验收证据。该 warn 不阻断 `--strict`。
+- `target-app`: no external real target app declared (requires `--target-app --bundle-id <宿主 Bundle ID>`, i.e. the host Bundle ID); preflight currently runs against the repository Demo/example subject and cannot serve as real target app acceptance evidence. This warn does not block `--strict`.
 
-**工具链检查（全部 ok）**：node v22.12.0；npm 11.4.2；git 2.49.0；java 默认 22.0.1 且检测到 JDK 17 路径；adb 1.0.41（PATH）；xcodebuild Xcode 26.3 Build 17C529；xcrun 可用；swift 6.2.4；pod 1.16.2；security 可用。
+**Toolchain checks (all ok)**: node v22.12.0; npm 11.4.2; git 2.49.0; java default 22.0.1 and JDK 17 path detected; adb 1.0.41 (PATH); xcodebuild Xcode 26.3 Build 17C529; xcrun available; swift 6.2.4; pod 1.16.2; security available.
 
-**产物检查（20/20 存在）**：simulator/node_modules、electron/node_modules、通用 fixture 服务与 Profile、Swift SDK 集成脚本、示例 Profile、VCI/ELM327/ECU 示例项目、Android GATT fixture、Gradle 工程、iOS Podfile/workspace/Pods Manifest、Android Maven、Android Debug APK（1.35 MB）、iOS Swift/ObjC 模拟器 .app（上一轮产物）、Swift SDK .build、electron/out（可选）。详细列表与时间戳可由重跑 `--json` 得到；本轮未修改这些产物（iOS 真机构建在 `/tmp` 的独立 DerivedData 中）。
+**Artifact checks (20/20 exist)**: simulator/node_modules, electron/node_modules, universal fixture service and Profiles, Swift SDK integration scripts, example Profiles, VCI/ELM327/ECU example projects, Android GATT fixture, Gradle project, iOS Podfile/workspace/Pods Manifest, Android Maven, Android Debug APK (1.35 MB), iOS Swift/ObjC simulator .app (previous-round artifacts), Swift SDK .build, electron/out (optional). The detailed list and timestamps can be obtained by rerunning `--json`; these artifacts were not modified this round (iOS real-device builds used a separate DerivedData under `/tmp`).
 
-### 3.2 预检脚本健壮性/边界验证
+### 3.2 Preflight Script Robustness / Boundary Verification
 
-| 场景 | 结果 |
+| Scenario | Result |
 | --- | --- |
-| 缺少外部工具（`env -i PATH=/nonexistent HOME=$HOME node scripts/real-device-preflight.mjs --json`） | 退出码 0，无崩溃、无 stderr；counts `ok 8 / warn 4 / fail 7 / skip 0`；npm/xcodebuild/xcrun/swift/pod/security 等标为不可用，adb 仍能通过 Android SDK 默认路径回退找到；`port` 记录 lsof 不可用并仅用回环连通性判断；`ios-profiles` 以 warn 说明无法解码 |
-| 端口被占用（临时 TCP 监听 127.0.0.1:18765 后运行 `--port 18765 --json`） | `port.inUse=true`、`port.ipv4=true`、lsof 捕获 1 条监听；`port` 检查为 fail；脚本不崩溃 |
-| 非法参数（`--bogus`） | 退出码 2 + usage |
-| `--target-app` 未配 `--bundle-id`（仍为 Demo 默认值） | 退出码 2 + 参数错误说明 |
-| `--target-app --bundle-id com.example.target --target ios --strict` | 退出码 0；counts ok 14 / warn 0 / fail 0；`target-app` 为 ok 仅表示“已声明外部目标”（预检不验证安装/接入）；因存在 team 通配描述文件，`ios-profiles` 以通配匹配为 ok（实测提示 `iOS Team Provisioning Profile: *` 含已连接设备）；这不代表 `com.example.target` App 真实存在或已验收 |
-| `--target ios --strict` | 退出码 0（见 §3.1） |
+| Missing external tools (`env -i PATH=/nonexistent HOME=$HOME node scripts/real-device-preflight.mjs --json`) | Exit code 0, no crash, no stderr; counts `ok 8 / warn 4 / fail 7 / skip 0`; npm/xcodebuild/xcrun/swift/pod/security etc. marked unavailable; adb can still be found via the Android SDK default path fallback; `port` records lsof unavailable and decides using only loopback connectivity; `ios-profiles` warns that it cannot decode |
+| Port occupied (after a temporary TCP listener on 127.0.0.1:18765, run `--port 18765 --json`) | `port.inUse=true`, `port.ipv4=true`, lsof captures 1 listener; the `port` check is fail; script does not crash |
+| Invalid argument (`--bogus`) | Exit code 2 + usage |
+| `--target-app` without `--bundle-id` (still the Demo default) | Exit code 2 + parameter error explanation |
+| `--target-app --bundle-id com.example.target --target ios --strict` | Exit code 0; counts ok 14 / warn 0 / fail 0; `target-app` ok only means “external target declared” (preflight does not verify installation/integration); because a team wildcard profile exists, `ios-profiles` returns ok via wildcard matching (actual hint `iOS Team Provisioning Profile: *` contains the connected device); this does not mean the `com.example.target` app really exists or has been accepted |
+| `--target ios --strict` | Exit code 0 (see §3.1) |
 
-说明：预检只读；不安装/卸载 App、不修改设备/系统设置、不写仓库文件；临时 JSON 文件只在系统临时目录。以上验证均在本次会话中执行；预检的“ready”仅表示环境具备执行条件，不代表验收通过。
+Note: preflight is read-only; it does not install/uninstall apps, modify device/system settings, or write repository files; temporary JSON files go only to the system temporary directory. All the above verifications were executed in this session; a preflight “ready” only means the environment has execution conditions, not acceptance pass.
 
 ---
 
-## 4. iOS 真机实测
+## 4. iOS Real-Device Measurements
 
-### 4.1 真机构建矩阵（2026-12-23 10:12–10:18 CST）
+### 4.1 Real-Device Build Matrix (2026-12-23 10:12–10:18 CST)
 
-所有构建均在 `ios/demo` 工作区执行，使用独立 `-derivedDataPath /tmp/ble2wifi-rda/dd-*`，**未改动 SDK/Demo 源码、未改动工程签名设置**（签名参数通过命令行覆盖）。两个 Demo 均使用现有 `ios/demo/Pods` 与 `BLE2WiFiDemo.xcworkspace`。
+All builds ran in the `ios/demo` workspace with a separate `-derivedDataPath /tmp/ble2wifi-rda/dd-*`; **no SDK/Demo source was changed and no project signing settings were changed** (signing parameters were overridden on the command line). Both Demos used the existing `ios/demo/Pods` and `BLE2WiFiDemo.xcworkspace`.
 
-| # | Scheme / 配置 | Destination | 签名参数 | 结果 | 产物与关键日志 |
+| # | Scheme / configuration | Destination | Signing parameters | Result | Artifacts and key logs |
 | --- | --- | --- | --- | --- | --- |
-| 1 | BLE2WiFiDemo Debug | `generic/platform=iOS` | `CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO` | **BUILD SUCCEEDED**（exit 0） | `dd-unsigned-swift/.../Debug-iphoneos/BLE2WiFiDemo.app`，主程序 arm64（iphoneos），内含 `Frameworks/BLE2WiFi.framework`；日志 `ios-unsigned-swift.log` 第 1029 行 `** BUILD SUCCEEDED **`、`SWIFT_EXIT=0` |
-| 2 | BLE2WiFiObjCDemo Debug | `generic/platform=iOS` | 同上（无签名） | **BUILD SUCCEEDED**（exit 0） | `dd-unsigned-objc/.../Debug-iphoneos/BLE2WiFiObjCDemo.app`，主程序 arm64，内含 `Frameworks/BLE2WiFi.framework`；日志 `ios-unsigned-objc.log` 第 1005 行 `** BUILD SUCCEEDED **`、`OBJC_EXIT=0` |
-| 3 | BLE2WiFiDemo Debug | `platform=iOS,id=<IPHONE16_UDID>`（iPhone 16） | `DEVELOPMENT_TEAM=<TEAM_ID> CODE_SIGN_STYLE=Manual PROVISIONING_PROFILE_SPECIFIER=<PROVISIONING_PROFILE_UUID>` | **BUILD FAILED**（exit 65） | 原始错误：`Provisioning profile "iOS Team Provisioning Profile: *" is Xcode managed, but signing settings require a manually managed profile. (in target 'BLE2WiFiDemo' from project 'BLE2WiFiDemo')`；日志 `ios-signed-swift.log` 第 1034–1035、1041 行 |
-| 4 | BLE2WiFiDemo Debug | 同上 | `DEVELOPMENT_TEAM=<TEAM_ID> CODE_SIGN_STYLE=Automatic -allowProvisioningUpdates` | **BUILD SUCCEEDED**（exit 0） | `dd-signed-swift/.../Debug-iphoneos/BLE2WiFiDemo.app`，已签名；日志 `ios-signed-swift-auto.log` 第 142–143 / 151–152 / 160–161 行：`Signing Identity: "Apple Development: <签名人> (CERT_ID_5)"`、`Provisioning Profile: "iOS Team Provisioning Profile: *"`；第 172 行 `** BUILD SUCCEEDED **`、第 174 行 `SIGNED_SWIFT_AUTO_EXIT=0` |
-| 5 | BLE2WiFiObjCDemo Debug | 同上 | 同上 | **BUILD SUCCEEDED**（exit 0） | `dd-signed-objc/.../Debug-iphoneos/BLE2WiFiObjCDemo.app`，已签名；日志 `ios-signed-objc.log` 第 1023–1024 行同一 Signing Identity / Provisioning Profile；第 1043 行 `** BUILD SUCCEEDED **`、第 1045 行 `SIGNED_OBJC_EXIT=0` |
+| 1 | BLE2WiFiDemo Debug | `generic/platform=iOS` | `CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO` | **BUILD SUCCEEDED** (exit 0) | `dd-unsigned-swift/.../Debug-iphoneos/BLE2WiFiDemo.app`, main binary arm64 (iphoneos), contains `Frameworks/BLE2WiFi.framework`; log `ios-unsigned-swift.log` line 1029 `** BUILD SUCCEEDED **`, `SWIFT_EXIT=0` |
+| 2 | BLE2WiFiObjCDemo Debug | `generic/platform=iOS` | same as above (unsigned) | **BUILD SUCCEEDED** (exit 0) | `dd-unsigned-objc/.../Debug-iphoneos/BLE2WiFiObjCDemo.app`, main binary arm64, contains `Frameworks/BLE2WiFi.framework`; log `ios-unsigned-objc.log` line 1005 `** BUILD SUCCEEDED **`, `OBJC_EXIT=0` |
+| 3 | BLE2WiFiDemo Debug | `platform=iOS,id=<IPHONE16_UDID>` (iPhone 16) | `DEVELOPMENT_TEAM=<TEAM_ID> CODE_SIGN_STYLE=Manual PROVISIONING_PROFILE_SPECIFIER=<PROVISIONING_PROFILE_UUID>` | **BUILD FAILED** (exit 65) | Raw error: `Provisioning profile "iOS Team Provisioning Profile: *" is Xcode managed, but signing settings require a manually managed profile. (in target 'BLE2WiFiDemo' from project 'BLE2WiFiDemo')`; log `ios-signed-swift.log` lines 1034–1035, 1041 |
+| 4 | BLE2WiFiDemo Debug | same as above | `DEVELOPMENT_TEAM=<TEAM_ID> CODE_SIGN_STYLE=Automatic -allowProvisioningUpdates` | **BUILD SUCCEEDED** (exit 0) | `dd-signed-swift/.../Debug-iphoneos/BLE2WiFiDemo.app`, signed; log `ios-signed-swift-auto.log` lines 142–143 / 151–152 / 160–161: `Signing Identity: "Apple Development: <签名人> (CERT_ID_5)"`, `Provisioning Profile: "iOS Team Provisioning Profile: *"`; line 172 `** BUILD SUCCEEDED **`, line 174 `SIGNED_SWIFT_AUTO_EXIT=0` |
+| 5 | BLE2WiFiObjCDemo Debug | same as above | same as above | **BUILD SUCCEEDED** (exit 0) | `dd-signed-objc/.../Debug-iphoneos/BLE2WiFiObjCDemo.app`, signed; log `ios-signed-objc.log` lines 1023–1024 show the same Signing Identity / Provisioning Profile; line 1043 `** BUILD SUCCEEDED **`, line 1045 `SIGNED_OBJC_EXIT=0` |
 
-**编译警告（非阻断，均未导致失败）**：两个 Demo 均出现：`warning: All interface orientations must be supported unless the app requires full screen.`、`warning: A launch storyboard or xib must be provided unless the app requires full screen.`、`appintentsmetadataprocessor ... Metadata extraction skipped. No AppIntents.framework dependency found.`；未出现 ObjC 与 Swift 混编、Pod 模块、arm64 或签名相关编译错误。真机 arm64 编译可行性经 #1/#2 证明；签名路径经 #4/#5 证明；#3 的失败与 #4 的解决方式已如实留档（对应手册 §3.4 排查表）。
+**Compiler warnings (non-blocking; none caused failure)**: both Demos showed: `warning: All interface orientations must be supported unless the app requires full screen.`, `warning: A launch storyboard or xib must be provided unless the app requires full screen.`, `appintentsmetadataprocessor ... Metadata extraction skipped. No AppIntents.framework dependency found.`; no ObjC/Swift mixed-compilation, Pod module, arm64, or signing-related compile errors occurred. Real-device arm64 compilation feasibility is proven by #1/#2; the signing path is proven by #4/#5; the failure in #3 and the fix via #4 are recorded honestly (corresponding to the manual §3.4 troubleshooting table).
 
-**签名产物核对（#4/#5）**
+**Signed artifact verification (#4/#5)**
 
-- Swift：`codesign -dvvv` → `Identifier=dev.ble2wifi.iosdemo`、`TeamIdentifier=<TEAM_ID>`、`Authority=Apple Development: <签名人> (CERT_ID_5)` / Apple WWDR / Apple Root CA；嵌入描述文件 `Name=iOS Team Provisioning Profile: *`、Team `<TEAM_ID>`、到期 `2027-12-16T03:47:33Z`、`application-identifier=<TEAM_ID>.*`，包含 iPhone 16 UDID；可执行文件为 Mach-O arm64。
-- ObjC：`codesign -dvvv` → `Identifier=dev.ble2wifi.iosobjcdemo`、`TeamIdentifier=<TEAM_ID>`、同一签名身份；可执行文件 `Mach-O 64-bit executable arm64`；同样嵌入 `BLE2WiFi.framework` 与同一通配描述文件。
-- 包内 Info.plist（Swift Debug 产物）：`CFBundleIdentifier=dev.ble2wifi.iosdemo`，`NSLocalNetworkUsageDescription=Connect to the BLE WebSocket simulator on your development network.`；包内另有 `mobile-diagnostics.json`（供内置 ELM327/VCI ECU 场景读取）。
-- 手动签名失败是预期外的模式不匹配（Xcode 托管 Profile 不能用于 Manual），不是证书/Profile 无效；改用自动签名后一次成功，未手工生成或篡改描述文件。
+- Swift: `codesign -dvvv` → `Identifier=dev.ble2wifi.iosdemo`, `TeamIdentifier=<TEAM_ID>`, `Authority=Apple Development: <签名人> (CERT_ID_5)` / Apple WWDR / Apple Root CA; embedded profile `Name=iOS Team Provisioning Profile: *`, Team `<TEAM_ID>`, expires `2027-12-16T03:47:33Z`, `application-identifier=<TEAM_ID>.*`, contains iPhone 16 UDID; executable is Mach-O arm64.
+- ObjC: `codesign -dvvv` → `Identifier=dev.ble2wifi.iosobjcdemo`, `TeamIdentifier=<TEAM_ID>`, same signing identity; executable `Mach-O 64-bit executable arm64`; likewise embeds `BLE2WiFi.framework` and the same wildcard profile.
+- Bundled Info.plist (Swift Debug artifact): `CFBundleIdentifier=dev.ble2wifi.iosdemo`, `NSLocalNetworkUsageDescription=Connect to the BLE WebSocket simulator on your development network.`; the bundle also contains `mobile-diagnostics.json` (read by the built-in ELM327/VCI ECU scenarios).
+- The manual-signing failure was an unexpected mode mismatch (an Xcode-managed Profile cannot be used with Manual), not an invalid certificate/Profile; switching to automatic signing succeeded on the first attempt, without manually generating or tampering with profiles.
 
-### 4.2 安装与运行前状态
+### 4.2 Pre-Install and Pre-Run State
 
-- 设备：iPhone 16，iOS 27.2.1（24B156），UDID `<IPHONE16_UDID>`，CoreDevice ID `<IPHONE16_COREDEVICE_ID>`，USB 有线连接（devicectl 报告 `transportType: wired`），paired，Developer Mode enabled，`lockState: passcodeRequired=false, unlockedSinceBoot=true`。
-- 安装日志：
-  - Swift：`App installed: bundleID: dev.ble2wifi.iosdemo; installationURL: file:///private/var/containers/Bundle/Application/B0B4D9C3-C392-42D0-B60E-EE57FB52210C/BLE2WiFiDemo.app/`（`ios-install.log`，exit 0）
-  - ObjC：`App installed: bundleID: dev.ble2wifi.iosobjcdemo; installationURL: file:///private/var/containers/Bundle/Application/E9EBA18D-24AF-42A5-8532-6D53C78BD567/BLE2WiFiObjCDemo.app/`（`ios-install-objc.log`，exit 0）
-- 异常说明：`xcrun devicectl device info apps --json-output ...` 在安装后仍返回 0 条 apps（安装前/后均如此），因此未把它作为安装证据；安装证据采用 `App installed` 日志、随后成功的进程启动（App 日志内 pid/进程号）与手机来源 IP 的服务端活动记录。安装前以同一命令按 `ble2wifi` 过滤为空，确认设备原先没有本项目 Demo。
-- 未修改手机系统设置、未关闭防火墙、未卸载任何用户 App；本轮只安装并运行了两个项目 Demo。
+- Device: iPhone 16, iOS 27.2.1 (24B156), UDID `<IPHONE16_UDID>`, CoreDevice ID `<IPHONE16_COREDEVICE_ID>`, USB wired connection (devicectl reports `transportType: wired`), paired, Developer Mode enabled, `lockState: passcodeRequired=false, unlockedSinceBoot=true`.
+- Install logs:
+  - Swift: `App installed: bundleID: dev.ble2wifi.iosdemo; installationURL: file:///private/var/containers/Bundle/Application/B0B4D9C3-C392-42D0-B60E-EE57FB52210C/BLE2WiFiDemo.app/` (`ios-install.log`, exit 0)
+  - ObjC: `App installed: bundleID: dev.ble2wifi.iosobjcdemo; installationURL: file:///private/var/containers/Bundle/Application/E9EBA18D-24AF-42A5-8532-6D53C78BD567/BLE2WiFiObjCDemo.app/` (`ios-install-objc.log`, exit 0)
+- Anomaly note: `xcrun devicectl device info apps --json-output ...` still returned 0 apps after installation (both before and after installation), so it was not used as installation evidence; installation evidence instead uses the `App installed` log, the subsequent successful process launch (app log pid/process number), and server activity records from the phone source IP. Before installation, the same command filtered by `ble2wifi` was empty, confirming the device had no prior Demo for this project.
+- No phone system settings were modified, the firewall was not disabled, and no user apps were uninstalled; this round only installed and ran the two project Demos.
 
-### 4.3 真机 Demo smoke 结果（4 次，全部 PASS）
+### 4.3 Real-Device Demo Smoke Results (4 Runs, All PASS)
 
-**测试拓扑**：Mac（`<MAC_LAN_IP>`）上以临时 Node 脚本启动 `startSimulator({host:'0.0.0.0', port:8765, bearerToken:<随机24字符>, project: <对应 Legacy 项目>})`，并记录 `onActivity` 到临时日志；iPhone 16 与 Mac 同一 Wi‑Fi（/23 网段，手机来源 IP `<PHONE_LAN_IP>`），通过 `ws://<MAC_LAN_IP>:8765/ble` + Bearer Token 连接。每次运行前服务端进程按项目重新启动并生成新随机 Token；Token 仅保存在 `/tmp` 的临时文件并在收尾删除，不写入本记录。启动使用 `xcrun devicectl device process launch --console --terminate-existing --device <IPHONE16_COREDEVICE_ID> <bundle> <参数>`，URL/Token/Payload/Expected 通过 `DEVICECTL_CHILD_BLE2WIFI_DEMO_*` 环境变量注入。
+**Test topology**: on the Mac (`<MAC_LAN_IP>`), a temporary Node script started `startSimulator({host:'0.0.0.0', port:8765, bearerToken:<随机24字符>, project: <对应 Legacy 项目>})` (a random 24-character bearerToken and the corresponding Legacy project) and logged `onActivity` to a temporary log; iPhone 16 was on the same Wi-Fi as the Mac (/23 subnet, phone source IP `<PHONE_LAN_IP>`), connecting via `ws://<MAC_LAN_IP>:8765/ble` + Bearer Token. Before each run the server process was restarted per project with a new random Token generated; Tokens were kept only in temporary files under `/tmp` and deleted at wrap-up, never written into this record. Launch used `xcrun devicectl device process launch --console --terminate-existing --device <IPHONE16_COREDEVICE_ID> <bundle> <参数>` (args), with URL/Token/Payload/Expected injected via `DEVICECTL_CHILD_BLE2WIFI_DEMO_*` environment variables.
 
-| # | 时间（CST，日志时间） | Scheme / Bundle | 参数 | 服务端项目 | 结果（日志原文） | 进程结束方式 |
+| # | Time (CST, log time) | Scheme / Bundle | Args | Server project | Result (raw log line) | Process termination |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 10:17:20–10:17:23 | Swift Demo / `dev.ble2wifi.iosdemo` | `--vci-smoke` + URL/TOKEN/PAYLOAD/EXPECTED（vci-smoke.txt 第 1/2 行） | `electron/project-vci-example.json` | `BLE2WiFiDemo: PASS: VCI notification matched` | 外层 `timeout 40` 在 PASS 后到期，日志显示 `App terminated due to signal 15`；wrapper exit **124**（不是 App 失败） |
-| 2 | 10:19:24–10:19:27 | ObjC Demo / `dev.ble2wifi.iosobjcdemo` | `--vci-smoke` + 同 payload/expected | 同上 | `BLE2WiFiObjCDemo: PASS: VCI notification matched` | 检测到 PASS 后以 `devicectl device process terminate --pid 4884` 发送 SIGTERM；日志 `App terminated due to signal 15`；console exit **1**（信号终止，不是失败） |
-| 3 | 10:20:04–10:20:05 | Swift Demo / `dev.ble2wifi.iosdemo` | `--elm327-smoke` + URL/TOKEN | `electron/project-elm327-example.json` | `BLE2WiFiDemo: PASS: ELM327 diagnostics (20 exchanges, 2 sessions)` | terminate PID 4886（signal 15）；console exit 1 |
-| 4 | 10:20:23–10:20:24 | Swift Demo / `dev.ble2wifi.iosdemo` | `--vci-ecu-smoke` + URL/TOKEN | `electron/project-ecu-vci-example.json` | `BLE2WiFiDemo: PASS: VCI ECU diagnostics (14 exchanges, 2 sessions)` | terminate PID 4887（signal 15）；console exit 1 |
+| 1 | 10:17:20–10:17:23 | Swift Demo / `dev.ble2wifi.iosdemo` | `--vci-smoke` + URL/TOKEN/PAYLOAD/EXPECTED (vci-smoke.txt lines 1/2) | `electron/project-vci-example.json` | `BLE2WiFiDemo: PASS: VCI notification matched` | outer `timeout 40` expired after PASS; log shows `App terminated due to signal 15`; wrapper exit **124** (not an app failure) |
+| 2 | 10:19:24–10:19:27 | ObjC Demo / `dev.ble2wifi.iosobjcdemo` | `--vci-smoke` + same payload/expected | same as above | `BLE2WiFiObjCDemo: PASS: VCI notification matched` | after detecting PASS, `devicectl device process terminate --pid 4884` sent SIGTERM; log `App terminated due to signal 15`; console exit **1** (terminated by signal, not a failure) |
+| 3 | 10:20:04–10:20:05 | Swift Demo / `dev.ble2wifi.iosdemo` | `--elm327-smoke` + URL/TOKEN | `electron/project-elm327-example.json` | `BLE2WiFiDemo: PASS: ELM327 diagnostics (20 exchanges, 2 sessions)` | terminate PID 4886 (signal 15); console exit 1 |
+| 4 | 10:20:23–10:20:24 | Swift Demo / `dev.ble2wifi.iosdemo` | `--vci-ecu-smoke` + URL/TOKEN | `electron/project-ecu-vci-example.json` | `BLE2WiFiDemo: PASS: VCI ECU diagnostics (14 exchanges, 2 sessions)` | terminate PID 4887 (signal 15); console exit 1 |
 
-> 退出码说明：四种运行的 wrapper/console 退出码（124 或 1）都源自**测试侧主动以 SIGTERM 结束进程**（Demo 在 PASS 后不会自行退出）；每次判定 PASS 的依据是日志中的 `PASS:` 行与服务端活动记录。全部原始日志均保留（见 §7），未截断/未伪造。
+> Exit-code note: the wrapper/console exit codes of all four runs (124 or 1) all come from **the test side actively terminating the process with SIGTERM** (the Demo does not exit by itself after PASS); the PASS verdict for each run is based on the `PASS:` line in the log and server activity records. All raw logs are retained (see §7), untruncated and unforged.
 
-**运行 1 — Swift Demo VCI smoke（10:17:20–10:17:23）关键日志**
+**Run 1 — Swift Demo VCI smoke (10:17:20–10:17:23) key logs**
 
 ```text
 2026-12-23 10:17:20.284 BLE2WiFiDemo[4879:1767438] BLE2WiFiDemo: Waiting for central
@@ -214,138 +216,138 @@
 2026-12-23 10:17:23.150 BLE2WiFiDemo[4879:1767438] BLE2WiFiDemo: PASS: VCI notification matched
 ```
 
-服务端活动（来自手机 IP `<PHONE_LAN_IP>:54684`）：`tcp.open → scan.start → scan.result → scan.stop → connect → discover → subscribe → 4×write → protocol.request → mock.hit → protocol.response → 4×notification → disconnect → socket.close`；服务端记录写请求 4 次（对应 69 B 分 4 片）、通知 4 次（对应 78 B 分 4 片）。（注：同一活动日志中 02:17:09 的 `<MAC_LAN_IP>:62703` 是运行前 Mac 本机的 LAN 探针，不是手机流量。）
+Server activity (from phone IP `<PHONE_LAN_IP>:54684`): `tcp.open → scan.start → scan.result → scan.stop → connect → discover → subscribe → 4×write → protocol.request → mock.hit → protocol.response → 4×notification → disconnect → socket.close`; the server records 4 write requests (corresponding to 69 B split into 4 fragments) and 4 notifications (corresponding to 78 B split into 4 fragments). (Note: `<MAC_LAN_IP>:62703` at 02:17:09 in the same activity log is a pre-run LAN probe from the Mac itself, not phone traffic.)
 
-**运行 2 — ObjC Demo VCI smoke（10:19:26–27）关键日志**
+**Run 2 — ObjC Demo VCI smoke (10:19:26–27) key logs**
 
 ```text
 2026-12-23 10:19:27.344 BLE2WiFiObjCDemo[4884:1768760] BLE2WiFiObjCDemo: PASS: VCI notification matched
 ```
 
-- 服务端活动：手机来源 `<PHONE_LAN_IP>:54688`；`tcp.open → scan.start/result → scan.stop → connect → discover → subscribe → 4×write → protocol.request → mock.hit → protocol.response → 4×notification → disconnect → socket.close`；结束时进程 PID 4884 被 terminate（signal 15）。
-- 证明 Objective-C 兼容头 + Pod 桥接在真实 iPhone 上完成与 Swift 相同的 VCI 往返（69 B/4 片写、78 B/4 片通知、PASS）。
+- Server activity: phone source `<PHONE_LAN_IP>:54688`; `tcp.open → scan.start/result → scan.stop → connect → discover → subscribe → 4×write → protocol.request → mock.hit → protocol.response → 4×notification → disconnect → socket.close`; at the end process PID 4884 was terminated (signal 15).
+- Proves the Objective-C compatibility header + Pod bridge completed the same VCI round trip on a real iPhone as Swift (69 B/4-fragment write, 78 B/4-fragment notification, PASS).
 
-**运行 3 — Swift Demo ELM327 smoke（10:20:04–05）关键日志**
+**Run 3 — Swift Demo ELM327 smoke (10:20:04–05) key logs**
 
 ```text
 2026-12-23 10:20:05.762 BLE2WiFiDemo[4886:1769328] BLE2WiFiDemo: PASS: ELM327 diagnostics (20 exchanges, 2 sessions)
 ```
 
-Demo trace 显示（节选）：`Found BLE2WiFi ELM327 [-42 dBm]`、`MAC 02:00:00:00:00:02`、会话 1/2：ATZ/ATE0/ATH1/ATRV/0100/010C/ATSH7E0/010C/0902 VIN across fragments/03/04/ATSH7E1/03/0155 + `Read matched FFF1 · 10 B` + `Disconnected`；会话 2/2：重连后 ATE0/ATH1/ATSH7E0/010C/03 + `Read matched FFF1 · 1 B` + `Disconnected`。共 20 次写、2 次读；服务端记录 20 次写请求、2 次读请求、32 次通知（含 VIN 86 B 分片通知）、2 次会话；手机来源 `<PHONE_LAN_IP>:54690`。进程 PID 4886 由 terminate 以 signal 15 结束。
+Demo trace shows (excerpt): `Found BLE2WiFi ELM327 [-42 dBm]`, `MAC 02:00:00:00:00:02`, session 1/2: ATZ/ATE0/ATH1/ATRV/0100/010C/ATSH7E0/010C/0902 VIN across fragments/03/04/ATSH7E1/03/0155 + `Read matched FFF1 · 10 B` + `Disconnected`; session 2/2: after reconnecting ATE0/ATH1/ATSH7E0/010C/03 + `Read matched FFF1 · 1 B` + `Disconnected`. Total 20 writes, 2 reads; the server records 20 write requests, 2 read requests, 32 notifications (including VIN 86 B fragmented notifications), 2 sessions; phone source `<PHONE_LAN_IP>:54690`. Process PID 4886 was terminated by terminate with signal 15.
 
-**运行 4 — Swift Demo VCI ECU smoke（10:20:23–24）关键日志**
+**Run 4 — Swift Demo VCI ECU smoke (10:20:23–24) key logs**
 
 ```text
 2026-12-23 10:20:24.980 BLE2WiFiDemo[4887:1769556] BLE2WiFiDemo: PASS: VCI ECU diagnostics (14 exchanges, 2 sessions)
 ```
 
-Demo trace 显示（节选）：`Found BLE2WiFi VCI ECU [-42 dBm]`、`MAC 02:00:00:00:00:01`、2 个 GATT 会话；包含 `0100 · Supported PIDs`、`010C · Initial RPM`、`03 · Stored DTCs`、重连后 `010C · RPM restarts from first sample`、`03 · Stored DTCs restored`、`010D · Response carries wrapped VCI sequence`、`Read matched FFF1 · 13 B`、`Disconnected`。服务端记录 14 次写请求、2 次读请求、15 次通知、1 次 `scenario.retry`、2 个订阅/发现/连接会话；手机来源 `<PHONE_LAN_IP>:54691`。进程 PID 4887 由 terminate 以 signal 15 结束。
+Demo trace shows (excerpt): `Found BLE2WiFi VCI ECU [-42 dBm]`, `MAC 02:00:00:00:00:01`, 2 GATT sessions; includes `0100 · Supported PIDs`, `010C · Initial RPM`, `03 · Stored DTCs`, after reconnecting `010C · RPM restarts from first sample`, `03 · Stored DTCs restored`, `010D · Response carries wrapped VCI sequence`, `Read matched FFF1 · 13 B`, `Disconnected`. The server records 14 write requests, 2 read requests, 15 notifications, 1 `scenario.retry`, 2 subscription/discovery/connection sessions; phone source `<PHONE_LAN_IP>:54691`. Process PID 4887 was terminated by terminate with signal 15.
 
-**服务端活动汇总（临时 helper 日志）**
+**Server activity summary (temporary helper log)**
 
-| 运行 | 活动事件数 | 手机来源 tcp.open | 写请求 / 读请求 / 通知数 | 其他观察 |
+| Run | Activity event count | Phone source tcp.open | Write requests / read requests / notifications | Other observations |
 | --- | --- | --- | --- | --- |
-| 1 Swift VCI | 68（含 Mac 探针与两次 VCI 运行；其中 Swift 运行一段） | <PHONE_LAN_IP>:54684 | Swift 段：4 写 / 0 读 / 4 通知（另含本机探针 1 次 scan） | protocol.request、mock.hit、protocol.response 各 1；disconnect 后 socket.close |
-| 2 ObjC VCI | 同上（追加） | <PHONE_LAN_IP>:54688 | 4 写 / 0 读 / 4 通知 | 同上；独立会话 |
-| 3 ELM327 | 165 | <PHONE_LAN_IP>:54690 | 20 写 / 2 读 / 32 通知 | 2 次 scan/connect/discover/subscribe/disconnect；2 次 protocol.request 会话 |
-| 4 VCI ECU | 118 | <PHONE_LAN_IP>:54691 | 14 写 / 2 读 / 15 通知 | 1 次 `scenario.retry`；2 次会话；protocol.request 14 / mock.hit 13 / protocol.response 14 |
+| 1 Swift VCI | 68 (including Mac probe and two VCI runs; the Swift run is one segment) | <PHONE_LAN_IP>:54684 | Swift segment: 4 writes / 0 reads / 4 notifications (plus 1 local probe scan) | protocol.request, mock.hit, protocol.response 1 each; socket.close after disconnect |
+| 2 ObjC VCI | same as above (appended) | <PHONE_LAN_IP>:54688 | 4 writes / 0 reads / 4 notifications | Same as above; independent session |
+| 3 ELM327 | 165 | <PHONE_LAN_IP>:54690 | 20 writes / 2 reads / 32 notifications | 2× scan/connect/discover/subscribe/disconnect; 2 protocol.request sessions |
+| 4 VCI ECU | 118 | <PHONE_LAN_IP>:54691 | 14 writes / 2 reads / 15 notifications | 1 `scenario.retry`; 2 sessions; protocol.request 14 / mock.hit 13 / protocol.response 14 |
 
-### 4.4 真机结果对应的用例覆盖（只按实际执行计）
+### 4.4 Case Coverage Corresponding to Real-Device Results (Counted Only for Actual Execution)
 
-| 手册用例 | 本轮真机证据 | 结果 |
+| Manual case | Real-device evidence this round | Result |
 | --- | --- | --- |
-| D-02 VCI 指令体回归（Swift + ObjC） | 运行 1、运行 2（VCI 项目、69 B/4 片写、78 B/4 片通知、PASS）；两者均真机 | **真机 Demo 预验证 PASS（非真实目标 App）** |
-| D-03 ELM327 回归 | 运行 3（20 exchanges / 2 sessions，VIN 分片/读回/重连/DTC 保留，PASS） | **真机 Demo 预验证 PASS（非真实目标 App）** |
-| D-04 VCI ECU 回归 | 运行 4（14 exchanges / 2 sessions，重试/回绕/读回/重连，PASS） | **真机 Demo 预验证 PASS（非真实目标 App）** |
-| D-01 旧 Echo 回归（真机） | 本轮真机仅运行 VCI/ELM327/ECU 项目，未用 Echo 服务重跑 D-01；Android 无设备 | **NOT RUN（真机）**；历史非真机证据见 §5 |
-| D-05 默认/旧客户端兼容 | VCI/ELM327/ECU 属 Legacy 路径且成功，体现了 Legacy 行为保持；未在真机上逐项验证默认 512 B/字段形状/旧 SDK 兼容 | **部分路径已走过，但未完成用例 → NOT RUN（不计 PASS）** |
-| D-06 Thinkcar 自动接入 | 无 thinkcar_ediag 宿主构建/无真实宿主 App | **N/A / BLOCKED** |
-| A/B/C 组 | Demo 在真机上实际走过 Legacy 的 scan → connect → discover → subscribe → write（分片）→ notification → read（ELM327/ECU）→ disconnect/reconnect 路径，可作为链路层旁证；但**未在真机上执行**通用设备的 pair/descriptor/indicate/MTU/长写（MTU 分片）/故障注入/多设备/多连接/权限拒绝/前后台/多设备 UI 等用例，且未在真实目标 App 上执行 | **NOT RUN / BLOCKED（不计为 §5 PASS）** |
-| E-01～E-04 目标 App 专项 | 无外部真实目标 App | **BLOCKED** |
+| D-02 VCI command-body regression (Swift + ObjC) | Run 1, Run 2 (VCI project, 69 B/4-fragment write, 78 B/4-fragment notification, PASS); both on real devices | **Real-device Demo pre-validation PASS (non-real-target app)** |
+| D-03 ELM327 regression | Run 3 (20 exchanges / 2 sessions, VIN fragmentation/read-back/reconnect/DTC retention, PASS) | **Real-device Demo pre-validation PASS (non-real-target app)** |
+| D-04 VCI ECU regression | Run 4 (14 exchanges / 2 sessions, retry/wrap/read-back/reconnect, PASS) | **Real-device Demo pre-validation PASS (non-real-target app)** |
+| D-01 Legacy Echo regression (real device) | This round's real-device runs used only VCI/ELM327/ECU projects and did not rerun D-01 with the Echo service; no Android device | **NOT RUN (real device)**; historical non-real-device evidence in §5 |
+| D-05 Default/legacy client compatibility | VCI/ELM327/ECU are Legacy paths and succeeded, showing Legacy behavior is preserved; default 512 B/field shapes/legacy SDK compatibility were not verified item by item on a real device | **Some paths were exercised, but the case was not completed → NOT RUN (not counted as PASS)** |
+| D-06 Thinkcar auto-integration | No thinkcar_ediag host build / no real host app | **N/A / BLOCKED** |
+| Groups A/B/C | The Demo actually traversed the Legacy scan → connect → discover → subscribe → write (fragmented) → notification → read (ELM327/ECU) → disconnect/reconnect path on a real device, which can serve as link-layer corroboration; but **did not execute on a real device** the universal-device pair/descriptor/indicate/MTU/long write (MTU fragmentation)/fault injection/multi-device/multi-connection/permission denial/foreground-background/multi-device UI cases, and did not execute them on a real target app | **NOT RUN / BLOCKED (not counted as §5 PASS)** |
+| E-01–E-04 target app specifics | No external real target app | **BLOCKED** |
 
-> 换言之：本轮真实设备证据只覆盖“仓库 Swift/ObjC Demo × iPhone 16 × Legacy 项目的 4 个 smoke”；矩阵 37 条中，仅 D-02/D-03/D-04 在真机 Demo 层通过，其余 34 条未完成（其中 D-01/D-05 真机 NOT RUN，D-06 及 E 组 BLOCKED，A/B/C 组未在真机/目标 App 执行）。
+> In other words: this round's real-device evidence only covers “repository Swift/ObjC Demo × iPhone 16 × Legacy project's 4 smoke runs”; among the 37 cases in the matrix, only D-02/D-03/D-04 passed at the real-device Demo level; the other 34 are incomplete (D-01/D-05 are real-device NOT RUN, D-06 and group E are BLOCKED, groups A/B/C were not executed on real devices/target app).
 
-### 4.5 权限、网络与清理观察
+### 4.5 Permission, Network, and Cleanup Observations
 
-- 本地网络权限：iPhone 16 首次安装并由 devicectl 启动 Demo 后，App 直接经 LAN 建立 WebSocket（HTTP 101，手机 IP <PHONE_LAN_IP> → Mac IP <MAC_LAN_IP>:8765）；本轮**未观察到**权限弹窗阻断，也未见需要人工点“允许”的等待（Swift 首次日志显示 `waitsForConnectivity=1`，约 2.7 s 内完成连接）。这仅是本次设备/系统版本（iOS 27.2.1）的观察，不能推断 iOS 14+ 不需要 `NSLocalNetworkUsageDescription` 或不需要人工处理权限；目标 App/其他设备仍必须按手册 §3.1 声明并由持有人处理弹窗/拒绝后的恢复。
-- 未验证拒绝本地网络权限、切 Wi‑Fi/飞行模式、防火墙拦截、Token 错误(401)、路径错误(404) 等在真机上的失败/恢复（C-09/E-03 仍 NOT RUN）。
-- 收尾时已停止所有临时 LAN 服务并确认 8765 空闲；删除含 Token 的临时文件（`/tmp/ble2wifi-rda/*token*.txt` 等）；测试用临时脚本与构建产物只在 `/tmp/ble2wifi-rda`，未提交仓库。
-- 测试 App 卸载（仅本轮安装的两个）：
-  - `xcrun devicectl device uninstall app --device <IPHONE16_COREDEVICE_ID> dev.ble2wifi.iosdemo` → `App uninstalled.`（exit 0）
-  - `xcrun devicectl device uninstall app --device <IPHONE16_COREDEVICE_ID> dev.ble2wifi.iosobjcdemo` → `App uninstalled.`（exit 0）
-- 未修改手机系统设置、开发者模式、防火墙或 Wi‑Fi 配置；未删除任何用户 App；未使用 iPhone 12；未安装任何 Android App。
-
----
-
-## 5. Android 实测状态（本轮未执行，如实记录）
-
-- 预检：`adb devices -l` 无设备；`android-device` = fail；`adb、Android SDK（android-35 / build-tools 35.0.0）、JDK 17 路径、APK 产物`均可用（ok）；`--target android --strict` 退出码 1，阻断项仅为 `android-device`。
-- 本轮**没有**运行 Android 真机、Android 模拟器或 Android Gradle 构建；没有 Android 日志/截图/验收结果。既有 `ble2wifi-android-demo-debug.apk`（1.35 MB，2026-12-22 19:48 CST）是上一轮产物，仅经预检确认存在，未重新安装/验证。
-- 上一轮（2026-12-22，见 [protocol/ACCEPTANCE.md](../protocol/ACCEPTANCE.md)）Android API 35 模拟器结果，仅作**非真机历史证据**引用：
-  - 通用 SDK smoke：`PASS: Android generic SDK smoke (41 checks)`（含 2A19 一次性 0x02 读故障→重试、bond 广播近似、auto indication.ack、descriptor 2901/2903、requestMtu(517) 700 B 514+186 分片、requestMtu(100) 后 97×7+21、并发分片 FIFO 等）；
-  - GATT 状态 smoke：`PASS: Android GATT status smoke (9 checks)`；
-  - 旧 Echo：`PASS: BLE echo matched`；
-  - 上述运行在 API 35 arm64 模拟器（`emulator-5554`，非真机）上完成，且不是本轮重新执行。
-- Android 真机验收解除条件：连接实体 Android 设备（开启开发者选项/USB 调试并在手机上允许调试授权），直到 `adb devices -l` 显示 `<serial> device`；随后按手册 §4.4 运行 smoke，并按 §5/§8 在目标 App 上执行矩阵与记录。
+- Local Network permission: after first installing the Demo on iPhone 16 and launching it via devicectl, the app directly established the LAN WebSocket (HTTP 101, phone IP `<PHONE_LAN_IP>` → Mac IP `<MAC_LAN_IP>:8765`); this round **did not observe** a permission prompt blocking it, nor any wait for a manual “Allow” tap (the Swift first-run log showed `waitsForConnectivity=1`, completing the connection in about 2.7 s). This is only an observation for this device/OS version (iOS 27.2.1) and cannot be generalized to infer that iOS 14+ does not need `NSLocalNetworkUsageDescription` or does not need manual permission handling; the target app/other devices must still declare it per manual §3.1 and have the holder handle prompts/recovery after denial.
+- Did not verify denying Local Network permission, switching Wi-Fi/airplane mode, firewall blocking, wrong Token (401), or wrong path (404) on a real device (C-09/E-03 remain NOT RUN).
+- At wrap-up, all temporary LAN services were stopped and 8765 was confirmed free; temporary files containing Tokens (`/tmp/ble2wifi-rda/*token*.txt` etc.) were deleted; temporary test scripts and build artifacts exist only under `/tmp/ble2wifi-rda` and were not committed.
+- Test app uninstall (only the two installed this round):
+  - `xcrun devicectl device uninstall app --device <IPHONE16_COREDEVICE_ID> dev.ble2wifi.iosdemo` → `App uninstalled.` (exit 0)
+  - `xcrun devicectl device uninstall app --device <IPHONE16_COREDEVICE_ID> dev.ble2wifi.iosobjcdemo` → `App uninstalled.` (exit 0)
+- No phone system settings, Developer Mode, firewall, or Wi-Fi configuration were modified; no user apps were deleted; iPhone 12 was not used; no Android app was installed.
 
 ---
 
-## 6. 未完成项、阻塞原因与后续人工步骤
+## 5. Android Measurement Status (Not Executed in This Round; Recorded Honestly)
 
-### 6.1 阻塞/未执行清单
+- Preflight: `adb devices -l` has no device; `android-device` = fail; `adb`, Android SDK (`android-35` / build-tools `35.0.0`), the JDK 17 path, and the APK artifact are all available (ok); `--target android --strict` exits 1 with the only blocker `android-device`.
+- This round **did not** run Android real devices, Android emulators, or Android Gradle builds; there are no Android logs/screenshots/acceptance results. The existing `ble2wifi-android-demo-debug.apk` (1.35 MB, 2026-12-22 19:48 CST) is a previous-round artifact, only confirmed to exist by preflight and not reinstalled/verified.
+- Previous-round (2026-12-22, see [protocol/ACCEPTANCE.md](../protocol/ACCEPTANCE.md)) Android API 35 emulator results are cited only as **non-real-device historical evidence**:
+  - Universal SDK smoke: `PASS: Android generic SDK smoke (41 checks)` (including 2A19 one-time 0x02 read fault→retry, bond broadcast approximation, auto indication.ack, descriptors 2901/2903, `requestMtu(517)` 700 B 514+186 fragmentation, `requestMtu(100)` followed by 97×7+21, concurrent fragmented-write FIFO, etc.);
+  - GATT status smoke: `PASS: Android GATT status smoke (9 checks)`;
+  - Legacy Echo: `PASS: BLE echo matched`;
+  - The above ran on an API 35 arm64 emulator (`emulator-5554`, non-real-device) and were not re-executed this round.
+- Android real-device acceptance unblock condition: connect a physical Android device (enable developer options/USB debugging and allow debugging authorization on the phone) until `adb devices -l` shows `<serial> device`; then run smoke per manual §4.4 and execute the matrix and record it on the target app per §5/§8.
 
-| 项目（对应手册用例） | 状态 | 阻塞原因 / 已尝试 | 解除条件 / 后续步骤 |
+---
+
+## 6. Incomplete Items, Blockers, and Follow-Up Manual Steps
+
+### 6.1 Blocked / Not Executed List
+
+| Item (corresponding manual case) | Status | Blocker / Attempted | Unblock condition / Next steps |
 | --- | --- | --- | --- |
-| Android 真机全部用例（A/B/C/D 适用项） | **BLOCKED** | `adb devices -l` 为空；无 Android 实体设备；未尝试刷机/改设置 | 连接 Android 真机并授权 USB 调试；`adb devices -l` 出现 `device`；重跑 `node scripts/real-device-preflight.mjs --target android --strict` 至退出 0；按手册 §4.4/§5 执行并记录 |
-| Android 真实目标 App 验收（E-01～E-04） | **BLOCKED** | 无 Android 目标 App 构建/接入；也无设备 | 获取宿主 Debug 构建（Hook 接入、`ble2wifi.packages` 覆盖调用包）、填写 §2 登记；安装到真机后执行 E 组 |
-| 外部真实目标 App 准入登记（手册 §2） | **BLOCKED** | 环境中只有本仓库 Demo/Smoke；预检 `target-app` 为 warn，提示未声明真实目标 App | 获取真实宿主 App（iOS/Android Debug 构建）、目标 Profile/Pack、签名与设备信息；用 `--target-app --bundle-id <宿主 Bundle ID>` 复跑预检并归档 |
-| iOS 真实目标 App 真机验收（E-01～E-04） | **BLOCKED** | 无 iOS 目标 App；本轮仅 Demo 真机验证 | 将宿主 App 按手册 §3.1 接入（Pod + 条件编译/兼容头、本地网络权限、签名团队），真机安装并解锁/处理权限；执行 E 组及适用 A/B/C；不得用本轮 Demo PASS 代替 |
-| iOS 真机通用可选能力/故障注入/多设备（B-06～B-12、C-01～C-10 中通用部分） | **NOT RUN（真机）** | 本轮真机只运行 Legacy VCI/ELM327/ECU Demo；Demo 自动模式未覆盖通用 Profile/故障注入/多设备/权限失败；自动测试与模拟器结果不算真机 | 在目标 App 或设备端测试入口上按 §5 执行；为真机准备 F-GEN/F-STATUS/自定义 faults/多设备等场景（LAN 模式下需 token 的启动方式见 §3.2）；逐项留证 |
-| 真机手工 UI 联调、权限拒绝后恢复、前后台、弱网/切换网络、长稳（C-04/C-09/E-03/E-04） | **NOT RUN** | 本轮为命令行自动 smoke，未做手工 UI 与权限/网络操作；需设备持有人在场 | 设备持有人在 iPhone 16 上手动执行：拒绝/允许本地网络权限、切后台/前台、切网；按 §5 采集截图/录屏与日志；安排长稳轮次 |
-| 旧 Echo 真机回归（D-01） | **NOT RUN（真机）** | 本轮真机未用 Echo 服务重跑；Android 无设备；仅引用上轮模拟器 Echo PASS | iOS：启动 `node simulator/server.mjs` 并用 Demo 自填 Hex 或目标 App 运行；Android：有设备后执行 `IntegrationActivity --ez smoke true` |
-| iOS 真机上的默认/旧客户端逐项兼容（D-05）与 Thinkcar（D-06） | **NOT RUN / N/A** | D-05 仅通过 Legacy VCI/ELM327/ECU 间接走过；D-06 无 thinkcar_ediag 宿主 | D-05 按手册逐项验证 old shapes/512 B；D-06 需在 Thinkcar 宿主上按 [ios/README.md](../ios/README.md#thinkcar-诊断-app-自动接入) 单独验收 |
-| 真实 BLE 外设/真实硬件、SMP/系统配对、真实 ATT MTU/分段 | **不在范围 / 未验证** | Mock 边界（手册 §9）；环境中无真实目标硬件与真实协议配置 | 若需真实硬件验收，另立真实外设/车辆 ECU 对照计划；不得用本 Mock 结果替代 |
+| All Android real-device cases (applicable A/B/C/D) | **BLOCKED** | `adb devices -l` is empty; no Android physical device; did not attempt flashing/modifying settings | Connect an Android real device and authorize USB debugging; `adb devices -l` shows `device`; rerun `node scripts/real-device-preflight.mjs --target android --strict` until exit 0; execute per manual §4.4/§5 and record |
+| Android real target app acceptance (E-01–E-04) | **BLOCKED** | No Android target app build/integration; no device either | Obtain a host Debug build (Hook integrated, `ble2wifi.packages` covers calling packages), fill in the §2 registration; install on a real device then execute group E |
+| External real target app entry registration (manual §2) | **BLOCKED** | The environment only has this repository's Demo/Smoke; preflight `target-app` is warn, indicating no real target app declared | Obtain the real host app (iOS/Android Debug build), target Profile/Pack, signing, and device info; rerun preflight with `--target-app --bundle-id <host Bundle ID>` and archive |
+| iOS real target app real-device acceptance (E-01–E-04) | **BLOCKED** | No iOS target app; this round only verified Demos on real devices | Integrate the host app per manual §3.1 (Pod + conditional compilation/compatibility header, Local Network permission, signing team), install on a real device and unlock/handle permissions; execute group E and applicable A/B/C; do not substitute this round's Demo PASS |
+| iOS real-device universal optional capabilities/fault injection/multi-device (B-06–B-12, universal parts of C-01–C-10) | **NOT RUN (real device)** | This round's real-device runs only exercised the Legacy VCI/ELM327/ECU Demo; Demo auto mode did not cover universal Profile/fault injection/multi-device/permission failure; automated test and simulator results do not count as real devices | Execute per §5 on the target app or a device-side test entry; prepare F-GEN/F-STATUS/custom faults/multi-device scenarios for real devices (for LAN mode token-requiring startup see §3.2); retain evidence item by item |
+| Real-device manual UI debugging, recovery after permission denial, foreground/background, weak network/switching network, long soak (C-04/C-09/E-03/E-04) | **NOT RUN** | This round was command-line automated smoke, without manual UI and permission/network operations; the device holder must be present | The device holder manually performs on iPhone 16: deny/allow Local Network permission, switch background/foreground, switch networks; collect screenshots/recordings and logs per §5; schedule a soak round |
+| Legacy Echo real-device regression (D-01) | **NOT RUN (real device)** | This round's real-device runs did not rerun with the Echo service; Android has no device; only the previous-round emulator Echo PASS is cited | iOS: start `node simulator/server.mjs` and run the Demo with self-filled Hex or the target app; Android: after a device is available run `IntegrationActivity --ez smoke true` |
+| Per-item compatibility of defaults/legacy clients on iOS real devices (D-05) and Thinkcar (D-06) | **NOT RUN / N/A** | D-05 was only indirectly exercised via Legacy VCI/ELM327/ECU; D-06 has no thinkcar_ediag host | D-05: verify old shapes/512 B item by item per manual; D-06: requires separate acceptance on the Thinkcar host per [ios/README.md](../ios/README.md#thinkcar-diagnostic-app-auto-integration) |
+| Real BLE peripherals/real hardware, SMP/system pairing, real ATT MTU/segmentation | **Out of scope / not verified** | Mock boundaries (manual §9); no real target hardware or real protocol configuration in the environment | If real-hardware acceptance is needed, establish a separate real-peripheral/vehicle-ECU comparison plan; do not substitute this Mock result |
 
-### 6.2 建议的后续人工步骤（按顺序）
+### 6.2 Recommended Follow-Up Manual Steps (In Order)
 
-1. **先补目标 App 与准入**：拿到真实宿主 App 的 Debug 构建与目标 Profile/Pack；按手册 §2.1 填写登记表；运行 `node scripts/real-device-preflight.mjs --target-app --bundle-id <宿主 Bundle ID> --target ios --strict`（Android 同理），保存 JSON 与日志。
-2. **Android 真机**：连接设备 → 在手机上允许 USB 调试（及厂商 ROM 的 USB 安装权限）→ 确认 `adb devices -l` 为 `device` → 重跑预检（应无 fail）→ 构建/安装 Debug Demo → 依次跑 Echo、GenericSmoke(41)、GattStatusSmoke(9) → 再在真实目标 App 上执行 §5 用例并记录。
-3. **iOS 真实目标 App**：在 Xcode 选择已登录的 Team 或使用自动签名（若遇 Xcode 托管描述文件，使用 Automatic 而非 Manual）；真机安装后由设备持有人解锁并处理首次权限弹窗/信任提示；先跑 Demo/目标 App 的关键路径，再补 §5 的 A/B/C 通用能力、故障与恢复、多设备等用例，留存完整日志与截图。
-4. **清理与归档**：每轮结束按手册 §8.3 停止服务、释放端口、仅卸载本次测试 App，脱敏 Token/UDID，填写记录并由验收负责人签核。
+1. **First supply the target app and entry**: obtain the real host app's Debug build and target Profile/Pack; fill in the registration table per manual §2.1; run `node scripts/real-device-preflight.mjs --target-app --bundle-id <宿主 Bundle ID> --target ios --strict` (using the host Bundle ID; similarly for Android), save JSON and logs.
+2. **Android real device**: connect the device → allow USB debugging on the phone (and vendor ROM USB installation permission) → confirm `adb devices -l` is `device` → rerun preflight (no fail expected) → build/install the Debug Demo → run Echo, GenericSmoke(41), GattStatusSmoke(9) in order → then execute the §5 cases on the real target app and record.
+3. **iOS real target app**: in Xcode choose a logged-in Team or use automatic signing (if you hit an Xcode-managed profile, use Automatic rather than Manual); after installing on the real device, have the device holder unlock it and handle first-run permission prompts/trust prompts; first run the Demo/target app's key paths, then supplement §5's A/B/C universal capabilities, faults and recovery, multi-device, etc., retaining full logs and screenshots.
+4. **Cleanup and archive**: at the end of each round, follow manual §8.3 to stop services, release the port, uninstall only the apps installed in this round, redact Tokens/UDIDs, fill in the record, and have the acceptance owner sign off.
 
 ---
 
-## 7. 会话内证据文件（未提交；临时目录）
+## 7. In-Session Evidence Files (Uncommitted; Temporary Directory)
 
-本轮原始证据保存在本机临时目录 `/tmp/ble2wifi-rda/`（不是仓库交付物；重启机器后可能丢失；本记录已摘录关键内容；Token 文件在收尾时删除）：
+The raw evidence from this round is kept in the local temporary directory `/tmp/ble2wifi-rda/` (not a repository deliverable; may be lost after a machine restart; key content is excerpted in this record; Token files were deleted at wrap-up):
 
-| 文件 | 大小（约） | 内容 |
+| File | Size (approx.) | Content |
 | --- | --- | --- |
-| `preflight-final.json` / `preflight-ios-strict.json` / `preflight-android-strict.json` / `preflight-all-strict.json` | — | 最终预检 JSON（默认、iOS strict、Android strict、all strict） |
-| `ios-unsigned-swift.log` / `ios-unsigned-objc.log` | 174,695 / 169,821 B | 无签名 arm64 iphoneos 编译完整日志（含 BUILD SUCCEEDED） |
-| `ios-signed-swift.log` | 173,584 B | 手动签名失败完整日志（原始 Provisioning profile 错误） |
-| `ios-signed-swift-auto.log` | 25,269 B | 自动签名成功完整日志（Signing Identity / Profile / BUILD SUCCEEDED） |
-| `ios-signed-objc.log` | 172,458 B | ObjC 自动签名成功完整日志 |
-| `ios-install.log` / `ios-install-objc.log` | 438 / 446 B | 两次 `devicectl install app` 输出（App installed + bundleID） |
-| `ios-launch-vci.log` | 2,550 B | Swift VCI 真机运行完整 console 日志（含 PASS） |
-| `ios-launch-objc-vci.log` | 2,581 B | ObjC VCI 真机运行完整 console 日志（含 PASS） |
-| `ios-launch-elm327.log` | 8,883 B | Swift ELM327 真机运行完整 console 日志（含完整 trace 与 PASS） |
-| `ios-launch-vci-ecu.log` | 7,159 B | Swift VCI ECU 真机运行完整 console 日志（含完整 trace 与 PASS） |
-| `lan-server-activity.log` / `lan-elm-activity.log` / `lan-ecu-activity.log` | 20,754 / 51,985 / 38,545 B | 三次临时 LAN 服务的 `onActivity` JSON 行日志（含手机 IP、ops、protocol.request/hit/response、notification 等） |
-| `serve-vci-lan.mjs` / `serve-project-lan.mjs` | — | 本次真机测试用临时 LAN 启动脚本（仅在 `/tmp`，未提交；按手册 §3.2 可重建） |
+| `preflight-final.json` / `preflight-ios-strict.json` / `preflight-android-strict.json` / `preflight-all-strict.json` | — | Final preflight JSON (default, iOS strict, Android strict, all strict) |
+| `ios-unsigned-swift.log` / `ios-unsigned-objc.log` | 174,695 / 169,821 B | Full unsigned arm64 iphoneos compile logs (including BUILD SUCCEEDED) |
+| `ios-signed-swift.log` | 173,584 B | Full manual-signing failure log (raw Provisioning profile error) |
+| `ios-signed-swift-auto.log` | 25,269 B | Full automatic-signing success log (Signing Identity / Profile / BUILD SUCCEEDED) |
+| `ios-signed-objc.log` | 172,458 B | Full ObjC automatic-signing success log |
+| `ios-install.log` / `ios-install-objc.log` | 438 / 446 B | Two `devicectl install app` outputs (App installed + bundleID) |
+| `ios-launch-vci.log` | 2,550 B | Full Swift VCI real-device console log (including PASS) |
+| `ios-launch-objc-vci.log` | 2,581 B | Full ObjC VCI real-device console log (including PASS) |
+| `ios-launch-elm327.log` | 8,883 B | Full Swift ELM327 real-device console log (including full trace and PASS) |
+| `ios-launch-vci-ecu.log` | 7,159 B | Full Swift VCI ECU real-device console log (including full trace and PASS) |
+| `lan-server-activity.log` / `lan-elm-activity.log` / `lan-ecu-activity.log` | 20,754 / 51,985 / 38,545 B | Three temporary LAN services' `onActivity` JSON-line logs (including phone IP, ops, protocol.request/hit/response, notification, etc.) |
+| `serve-vci-lan.mjs` / `serve-project-lan.mjs` | — | Temporary LAN launch scripts for this real-device test (only in `/tmp`, uncommitted; reproducible per manual §3.2) |
 
-未采集的取证形式（如实说明）：本轮真机证据为**命令行 console 日志 + 服务端活动日志**，**没有真机截图/录屏**，也没有 pcap；如需 UI 级验收证据，需按手册 §6 在人工联调时补充截图/录屏。仓库交付物只新增/修改：`docs/real-device-acceptance.md`、`docs/real-device-acceptance-results.md`、`scripts/real-device-preflight.mjs`；未改 SDK/Demo 源码与其他仓库文件。
+Evidence forms not collected (stated honestly): this round's real-device evidence is **command-line console logs + server activity logs**; there are **no real-device screenshots/screen recordings**, nor pcap; if UI-level acceptance evidence is needed, supplement screenshots/recordings during manual debugging per manual §6. Repository deliverables only added/modified: `docs/real-device-acceptance.md`, `docs/real-device-acceptance-results.md`, `scripts/real-device-preflight.mjs`; no SDK/Demo source or other repository files were changed.
 
 ---
 
-## 8. 如实声明与验收检查
+## 8. Honest Statement and Acceptance Checks
 
-- [x] 预检脚本已实际运行：默认诊断、`--json`、`--strict`（all/ios/android）、缺工具环境、占用端口、非法参数均验证；默认与诊断不伪造阻断为通过。
-- [x] iOS 真机编译/签名/安装/运行均为本轮真实执行；失败尝试（手动签名）与成功尝试（自动签名）日志均保留；未改源码。
-- [x] 4 个真机 Demo PASS 均来自设备 console 日志原文，并有手机来源 IP 的服务端活动日志互证；退出码/信号终止原因已说明，未伪装成正常退出。
-- [x] 测试 App 已从 iPhone 16 卸载（仅本任务安装的两个）；未删除用户 App、未改系统设置/防火墙、未使用 iPhone 12。
-- [x] 未声称 Android 真机通过；未声称外部真实目标 App 通过；未声称 iOS 真实目标 App 通过；未声称通用可选能力已在真机验证；未把上轮模拟器/自动测试当本轮真机结果。
-- [x] 未在真机验证的项目均标 BLOCKED / NOT RUN；后续人工步骤已列出。
-- [ ] 真实目标 App 验收：**BLOCKED**（无外部目标 App；Android 无真机）。待条件具备后按手册重新执行并另立记录，不沿用本记录作为目标 App 验收结果。
+- [x] Preflight script actually ran: default diagnostic, `--json`, `--strict` (all/ios/android), missing-tools environment, occupied port, and invalid arguments were all verified; default and diagnostic modes did not fabricate blockers as passes.
+- [x] iOS real-device compile/sign/install/run were all actually executed this round; logs for both the failed attempt (manual signing) and the successful attempt (automatic signing) are retained; no source was modified.
+- [x] All 4 real-device Demo PASSes come from raw device console log text, corroborated by server activity logs from the phone source IP; exit codes/signal termination reasons are explained and were not disguised as normal exits.
+- [x] Test apps were uninstalled from iPhone 16 (only the two installed by this task); no user apps deleted, no system settings/firewall changed, iPhone 12 not used.
+- [x] Did not claim Android real-device pass; did not claim external real target app pass; did not claim iOS real target app pass; did not claim universal optional capabilities were verified on real devices; did not count previous-round simulator/automated tests as this round's real-device results.
+- [x] Items not verified on real devices are all marked BLOCKED / NOT RUN; follow-up manual steps are listed.
+- [ ] Real target app acceptance: **BLOCKED** (no external target app; no Android real device). When conditions are available, re-execute per the manual and create a separate record; do not reuse this record as target app acceptance results.
 
-**签核**：执行/记录：acceptance-dev（子任务执行者），2026-12-23；验收负责人/设备持有人签核：待补（本轮为自动预检与真机 Demo 预验证，不构成真实目标 App 验收签字）。
+**Sign-off**: Executed/recorded by: acceptance-dev (subtask executor), 2026-12-23; acceptance owner/device holder sign-off: pending (this round is automated preflight and real-device Demo pre-validation, not real target app acceptance sign-off).

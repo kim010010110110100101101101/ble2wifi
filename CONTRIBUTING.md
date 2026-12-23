@@ -40,9 +40,20 @@ Optional suites:
 - Release readiness: `npm run release:check` (`node scripts/release-check.mjs`).
 - Tooling tests and hooks/Pack smoke: `npm run test:tools`, `npm run example:hooks-pack`.
 
-The [English README](README.en.md) and [Chinese README](README.md) document the full test matrix.
-Longer design and protocol documents live under [`docs/`](docs) and are mostly in Chinese;
-English contributions to documentation are welcome.
+The [English README](README.md) is the primary README and the [Chinese README](README.zh-CN.md)
+is its translation. Longer design and protocol documents under [`docs/`](docs) and [`protocol/`](protocol)
+are English by default, with a Chinese translation alongside each as `*.zh-CN.md`; every guide
+starts with an English / 简体中文 switcher. Contributions and corrections to either language are welcome.
+
+### Language and tone
+
+- Write code comments, docstrings and commit messages in English. User-facing UI strings must go
+  through the Electron i18n dictionary (English default + Simplified Chinese); CLI output and
+  protocol fields stay stable across languages.
+- Documentation defaults to English at its normal path. Update the matching `*.zh-CN.md` copy when
+  you change behavior described there, and keep commands, field names and numbers identical in both.
+- Keep error text and log keywords searchable: do not translate protocol fields, op names, GATT/ATT
+  status names, command flags or file names.
 
 ## Making changes
 
@@ -51,8 +62,9 @@ English contributions to documentation are welcome.
 3. Add or update tests for the behavior you change. Test fixtures should use temporary
    directories, loopback ports and random tokens; never rely on a real device or external network
    for the default Node suites.
-4. Update affected documentation (for example `README.md`, `README.en.md`, `docs/`, `README`
-   files inside `electron/`, `ios/`, `android/`), and `CHANGELOG.md` for user-visible changes.
+4. Update affected documentation (for example `README.md` + `README.zh-CN.md`, the matching
+   `docs/*.md` + `docs/*.zh-CN.md` pair, and README files inside `electron/`, `ios/`, `android/`),
+   and `CHANGELOG.md` for user-visible changes.
 5. Run the relevant checks/tests before opening the pull request and include the commands and
    results in the description. State clearly which platform/hardware verification you could not
    perform.

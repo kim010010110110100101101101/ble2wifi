@@ -9,6 +9,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { useChinese, LANGUAGE_STORAGE_KEY } from './language.mjs';
 
 const electronDir = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const preloadFile = join(electronDir, 'preload.cjs');
@@ -27,13 +28,22 @@ let app;
 let page;
 let userDataDir;
 
-test.beforeEach(async () => {
-  userDataDir = await mkdtemp(join(tmpdir(), 'ble2wifi-electron-native-'));
+async function launchNative() {
   const env = { ...process.env };
   // The harness may export ELECTRON_RUN_AS_NODE=1; Electron must boot as a GUI app here.
   delete env.ELECTRON_RUN_AS_NODE;
-  app = await electron.launch({ args: ['.', '--user-data-dir=' + userDataDir], cwd: electronDir, env, timeout: 60_000 });
-  page = await app.firstWindow();
+  const instance = await electron.launch({ args: ['.', '--user-data-dir=' + userDataDir], cwd: electronDir, env, timeout: 60_000 });
+  const window = await instance.firstWindow();
+  await window.waitForLoadState('domcontentloaded');
+  return { instance, window };
+}
+
+test.beforeEach(async () => {
+  userDataDir = await mkdtemp(join(tmpdir(), 'ble2wifi-electron-native-'));
+  ({ instance: app, window: page } = await launchNative());
+  // Existing native assertions expect the original Chinese UI; select it explicitly.
+  await useChinese(page);
+  await page.reload();
   await page.waitForLoadState('domcontentloaded');
 });
 
@@ -66,7 +76,7 @@ test('native window loads the sandboxed preload bridge and isolated state', asyn
     return { count: windows.length, title: windows[0]?.getTitle() ?? null, url: windows[0]?.webContents.getURL() ?? null };
   });
   expect(windowInfo.count).toBe(1);
-  expect(windowInfo.title).toBe('BLE2WiFi · 独立 Mock 库');
+  expect(windowInfo.title).toBe('BLE2WiFi · 联调台');
   expect(windowInfo.url).toContain('/ui/index.html');
 
   const surface = await page.evaluate(() => ({
@@ -209,4 +219,37 @@ test('native save dialog path writes an exported file through main-process IPC',
     await window.bleBridge.saveMockFile('json', JSON.stringify({ groups: [] })));
   expect(cancelled.error).toBeUndefined();
   expect(cancelled.value).toBe(false);
+});
+
+test('native language switch persists across an Electron restart', async () => {
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
+  await expect(page.locator('#language-chinese')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#language-english')).toHaveAttribute('aria-pressed', 'false');
+
+  await page.locator('#language-english').click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(page).toHaveTitle('BLE2WiFi · Workbench');
+  await expect(page.locator('.workspace')).toHaveText('Workbench');
+  await expect(page.locator('#status')).toHaveText('Not listening');
+  await expect(page.locator('#language-english')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#language-chinese')).toHaveAttribute('aria-pressed', 'false');
+
+  await page.locator('#language-chinese').click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
+  await expect(page).toHaveTitle('BLE2WiFi · 联调台');
+  await expect(page.locator('#status')).toHaveText('未监听');
+  expect(await page.evaluate((key) => localStorage.getItem(key), LANGUAGE_STORAGE_KEY)).toBe('zh-CN');
+
+  const previous = app;
+  app = undefined;
+  page = undefined;
+  await previous.close();
+
+  ({ instance: app, window: page } = await launchNative());
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
+  await expect(page).toHaveTitle('BLE2WiFi · 联调台');
+  await expect(page.locator('.workspace')).toHaveText('联调台');
+  await expect(page.locator('#status')).toHaveText('未监听');
+  await expect(page.locator('#language-chinese')).toHaveAttribute('aria-pressed', 'true');
+  expect(await page.evaluate((key) => localStorage.getItem(key), LANGUAGE_STORAGE_KEY)).toBe('zh-CN');
 });

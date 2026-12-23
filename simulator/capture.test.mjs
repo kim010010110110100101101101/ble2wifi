@@ -702,7 +702,7 @@ test('CLI replay：错误预期退出 1 并输出步骤信息', async (t) => {
 
 test('CLI replay --url：支持 --token 对已运行模拟器回放', async () => {
   await withExampleServer(async ({ url }) => {
-    // 省略 ws:// 前缀也应可用（CLI 会补 ws://，replay 根路径自动补 /ble）。
+    // Omitting the ws:// prefix also works (the CLI adds ws://, and replay appends /ble to a root path).
     const plain = await runCli(['replay', '--capture', exampleCapturePath, '--url', url.replace('ws://', '')], { timeout: 20000 });
     assert.equal(plain.code, 0, plain.stderr);
     assert.ok(plain.stdout.includes('PASS: 回放通过'));

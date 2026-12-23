@@ -1,8 +1,10 @@
-# SDK 覆盖矩阵与兼容性自检
+# SDK Coverage Matrix and Compatibility Self-Check
 
-> 机器可读清单：[sdk-coverage.json](../sdk-coverage.json) · 自检 CLI：[scripts/sdk-selfcheck.mjs](../scripts/sdk-selfcheck.mjs) · 测试：[scripts/sdk-selfcheck.test.mjs](../scripts/sdk-selfcheck.test.mjs) · fixture：[scripts/fixtures/sdk-selfcheck/](../scripts/fixtures/sdk-selfcheck/)
+> **English** | [简体中文](sdk-coverage.zh-CN.md)
 
-本文档是 BLE2WiFi iOS / Android SDK 的**真实支持矩阵**（逐项对照源码核对，2026-12-23），并说明宿主 App 兼容性自检工具 `sdk-selfcheck` 的用法、报告阅读方式与已知静态分析边界。
+> Machine-readable inventory: [sdk-coverage.json](../sdk-coverage.json) · Self-check CLI: [scripts/sdk-selfcheck.mjs](../scripts/sdk-selfcheck.mjs) · Tests: [scripts/sdk-selfcheck.test.mjs](../scripts/sdk-selfcheck.test.mjs) · Fixtures: [scripts/fixtures/sdk-selfcheck/](../scripts/fixtures/sdk-selfcheck/)
+
+This document is the **real support matrix** of the BLE2WiFi iOS / Android SDKs (verified item by item against the source code, 2026-12-23) and explains how to use the host-app compatibility self-check tool `sdk-selfcheck`, how to read its reports, and the known limits of static analysis.
 
 ```text
 状态（与 sdk-coverage.json / 自检报告共用）:
@@ -11,26 +13,24 @@
   localOnly   只在 SDK 本地产生行为/回调，没有 WS 事件源（不失败，但不要期待真实链路效果）
   unknown     静态扫描无法确定（未收录 BLE 类型 token 或需人工确认的 API）；默认 exit 0
 ```
+Verification basis:
 
-核对依据：
-
-- iOS：[Central.swift](../ios/sdk/Sources/BLE2WiFi/Central.swift)、[Peripheral.swift](../ios/sdk/Sources/BLE2WiFi/Peripheral.swift)、[Socket.swift](../ios/sdk/Sources/BLE2WiFi/Socket.swift)、[GenericSdkTests.swift](../ios/sdk/Tests/GenericSdkTests.swift)、[ios/README.md](../ios/README.md)。
-- Android：[BridgeBle.java](../android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java)、[BridgeSocket.java](../android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeSocket.java)、[BleVisitor.java](../android/sdk/hook/src/main/java/dev/ble2wifi/hook/BleVisitor.java)、[BleHookPlugin.java](../android/sdk/hook/src/main/java/dev/ble2wifi/hook/BleHookPlugin.java)、[android/README.md](../android/README.md)。
-- 协议：[protocol/README.md](../protocol/README.md)、[device-profile-v3.md](device-profile-v3.md)、[protocol/ACCEPTANCE.md](../protocol/ACCEPTANCE.md)。
+- iOS: [Central.swift](../ios/sdk/Sources/BLE2WiFi/Central.swift), [Peripheral.swift](../ios/sdk/Sources/BLE2WiFi/Peripheral.swift), [Socket.swift](../ios/sdk/Sources/BLE2WiFi/Socket.swift), [GenericSdkTests.swift](../ios/sdk/Tests/GenericSdkTests.swift), [ios/README.md](../ios/README.md).
+- Android: [BridgeBle.java](../android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java), [BridgeSocket.java](../android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeSocket.java), [BleVisitor.java](../android/sdk/hook/src/main/java/dev/ble2wifi/hook/BleVisitor.java), [BleHookPlugin.java](../android/sdk/hook/src/main/java/dev/ble2wifi/hook/BleHookPlugin.java), [android/README.md](../android/README.md).
+- Protocol: [protocol/README.md](../protocol/README.md), [device-profile-v3.md](device-profile-v3.md), [protocol/ACCEPTANCE.md](../protocol/ACCEPTANCE.md).
 
 ---
 
-## 1. iOS（Swift / Objective-C）
+## 1. iOS (Swift / Objective-C)
 
-iOS 采用**显式兼容层**：SDK 导出与 CoreBluetooth 同名的 Swift 类型（`CBCentralManager`、`CBPeripheral` 等）与 Objective-C 的 `BLE2WiFi*` 类，宿主在 Debug 通过编译条件 / 兼容头切换 import。**仅添加 Pod 不会自动接管任意 CoreBluetooth 调用。**
+iOS uses an **explicit compatibility layer**: the SDK exports Swift types named like their CoreBluetooth counterparts (`CBCentralManager`, `CBPeripheral`, etc.) and Objective-C `BLE2WiFi*` classes, and the host switches imports in Debug via compilation conditions / the compatibility header. **Adding the Pod alone does not automatically take over arbitrary CoreBluetooth calls.**
 
-### 1.1 接入方式
+### 1.1 Integration
 
 ```ruby
 # Podfile（仅 Debug 链接；路径按宿主 Podfile 位置调整）
 pod 'BLE2WiFi', :path => '../ble2wifi/ios/sdk', :configurations => ['Debug']
 ```
-
 ```swift
 // Swift：SWIFT_ACTIVE_COMPILATION_CONDITIONS 增加 BLE2WIFI
 #if BLE2WIFI
@@ -42,7 +42,6 @@ import CoreBluetooth
 // 创建 CBCentralManager 之前（主线程/任意线程均可，configure 是线程安全的）
 try BLE2WiFiConfiguration.configure(url: url, bearerToken: token, allowInsecure: true)
 ```
-
 ```objc
 // Objective-C：GCC_PREPROCESSOR_DEFINITIONS 增加 BLE2WIFI=1
 // 在需要切换的 .m 文件导入兼容头（Demo 的 BLEMode.h）
@@ -51,138 +50,137 @@ try BLE2WiFiConfiguration.configure(url: url, bearerToken: token, allowInsecure:
 NSError *error = nil;
 BOOL ok = [BLE2WiFiBridge configureWithEndpoint:endpoint bearerToken:token allowInsecure:YES error:&error];
 ```
+Required steps:
 
-必做项：
+1. Add the Pod only in Debug (`:configurations => ['Debug']`); Release uses system CoreBluetooth.
+2. Swift uses the conditional import `#if BLE2WIFI`; ObjC defines `BLE2WIFI=1` and imports the compatibility header.
+3. Call `BLE2WiFiConfiguration.configure(...)` / `+[BLE2WiFiBridge configureWith...]` before creating `CBCentralManager`.
+4. Real-device LAN: the host `Info.plist` must contain `NSLocalNetworkUsageDescription` (iOS 14+; CocoaPods does not add it automatically); `ws://` requires `allowInsecure: true`. ATS is not a blocker for this WS link (see [ios/README.md](../ios/README.md) for details).
+5. Only source files that explicitly import the compatibility module/header are switched; `CoreBluetooth.*` qualified names, ObjC files that do not import the compatibility header, and prebuilt SDKs are not taken over.
 
-1. 仅在 Debug 配置添加 Pod（`:configurations => ['Debug']`）；Release 使用系统 CoreBluetooth。
-2. Swift 用 `#if BLE2WIFI` 条件导入；ObjC 定义 `BLE2WIFI=1` 并导入兼容头。
-3. 创建 `CBCentralManager` 前调用 `BLE2WiFiConfiguration.configure(...)` / `+[BLE2WiFiBridge configureWith...]`。
-4. 真机局域网：宿主 `Info.plist` 必须含 `NSLocalNetworkUsageDescription`（iOS 14+，CocoaPods 不会自动添加）；`ws://` 需 `allowInsecure: true`。ATS 不是该 WS 链路的阻塞项（详见 [ios/README.md](../ios/README.md)）。
-5. 只切换显式导入兼容模块/兼容头的源文件；`CoreBluetooth.*` 限定名、未导入兼容头的 ObjC 文件、预编译 SDK 不会被接管。
+> The Demo's `BLEMode.h` maps `CBCentralManager/CBCentralManagerDelegate/CBPeripheral/CBPeripheralDelegate/CBService/CBCharacteristic/CBDescriptor`; ObjC hosts can add `#define CBDescriptor BLE2WiFiDescriptor` for `CBDescriptor` in their own compatibility header in the same way.
 
-> Demo 的 `BLEMode.h` 映射了 `CBCentralManager/CBCentralManagerDelegate/CBPeripheral/CBPeripheralDelegate/CBService/CBCharacteristic/CBDescriptor`；ObjC 宿主可按同样方式在自己的兼容头中为 `CBDescriptor` 加 `#define CBDescriptor BLE2WiFiDescriptor`。
-
-### 1.2 支持的 API
+### 1.2 Supported APIs
 
 **CBCentralManager / CBCentralManagerDelegate**
 
-| API | 状态 | 说明 |
+| API | Status | Notes |
 | --- | --- | --- |
-| `init(delegate:queue:)`、`init(delegate:queue:options:)` | supported | init 后异步打开 WS；`options` 只识别 `BLE2WiFiReconnect`（Bool，WS 断线指数退避重连 0.5s→8s） |
-| `scanForPeripherals(withServices:options:)` | supported | 映射 `scan.start`；`serviceUUIDs` 过滤；`options` 只识别 `CBCentralManagerScanOptionAllowDuplicatesKey` |
-| `stopScan()` | supported | 映射 `scan.stop` |
-| `connect(_:options:)` | supported | 映射 `connect`；`options` 未读取 |
-| `cancelPeripheralConnection(_:)` | supported | 映射 `disconnect` |
-| `retrievePeripherals(withIdentifiers:)` | supported | 只返回已缓存（扫描/连接过）的 peripheral，未知 identifier 返回 `[]` |
-| `retrieveConnectedPeripherals(withServices:)` | supported | 只返回当前已连接 link，可按服务 UUID 过滤 |
-| `synchronizeCallbacks(_:)` | **localOnly** | 只在中央队列执行 block，无 WS 交互 |
-| `state` / `isScanning` / `delegate` | supported | `state` 由 WS 状态驱动：未配置或 socket 关闭 → `.poweredOff`，WS 打开 → `.poweredOn`；不会出现 `.unsupported/.unauthorized/.resetting` |
-| `centralManagerDidUpdateState(_:)` | supported | required 回调 |
-| `centralManager(_:didDiscoverPeripheral:advertisementData:rssi:)` | supported | `scan.result` → 回调；`advertisementData` 见常量 |
-| `centralManager(_:didConnectPeripheral:)` | supported | connect 成功 |
-| `centralManager(_:didFailToConnectPeripheral:error:)` | supported | 连接中失败 |
-| `centralManager(_:didDisconnectPeripheral:error:)` | supported | 主动 cancel / 远端 `disconnected` / socket 关闭 |
+| `init(delegate:queue:)`, `init(delegate:queue:options:)` | supported | Opens the WS asynchronously after init; `options` only recognizes `BLE2WiFiReconnect` (Bool; exponential-backoff reconnect on WS disconnect, 0.5s→8s) |
+| `scanForPeripherals(withServices:options:)` | supported | Maps to `scan.start`; `serviceUUIDs` filter; `options` only recognizes `CBCentralManagerScanOptionAllowDuplicatesKey` |
+| `stopScan()` | supported | Maps to `scan.stop` |
+| `connect(_:options:)` | supported | Maps to `connect`; `options` is not read |
+| `cancelPeripheralConnection(_:)` | supported | Maps to `disconnect` |
+| `retrievePeripherals(withIdentifiers:)` | supported | Returns only cached (scanned/connected) peripherals; unknown identifiers return `[]` |
+| `retrieveConnectedPeripherals(withServices:)` | supported | Returns only currently connected links, optionally filtered by service UUID |
+| `synchronizeCallbacks(_:)` | **localOnly** | Only runs the block on the central queue; no WS interaction |
+| `state` / `isScanning` / `delegate` | supported | `state` is driven by WS state: not configured or socket closed → `.poweredOff`; WS open → `.poweredOn`; `.unsupported/.unauthorized/.resetting` never occur |
+| `centralManagerDidUpdateState(_:)` | supported | Required callback |
+| `centralManager(_:didDiscoverPeripheral:advertisementData:rssi:)` | supported | `scan.result` → callback; for `advertisementData`, see the constants |
+| `centralManager(_:didConnectPeripheral:)` | supported | Connect succeeded |
+| `centralManager(_:didFailToConnectPeripheral:error:)` | supported | Failure during connection |
+| `centralManager(_:didDisconnectPeripheral:error:)` | supported | Explicit cancel / remote `disconnected` / socket close |
 
 **CBPeripheral / CBPeripheralDelegate**
 
-| API | 状态 | 说明 |
+| API | Status | Notes |
 | --- | --- | --- |
-| `discoverServices(_:)` | supported | 映射 `discover`；可按 service UUID 过滤 |
-| `discoverCharacteristics(_:for:)` | supported | 本地从 discover 结果生成；按 UUID 过滤 |
-| `discoverDescriptors(for:)` | supported | 本地生成 `CBDescriptor`；CCCD `0x2902` 自动合成，自定义 descriptor 来自 discover |
-| `readValue(for: CBCharacteristic)` | supported | 映射 `read`；结果写入 `characteristic.value` 后回调 `didUpdateValueFor` |
-| `readValue(for: CBDescriptor)` | supported | 映射 `descriptor.read` |
-| `writeValue(_:for:type:)` | supported | 映射 `write`；`.withResponse` 完成后回调 `didWriteValueFor`；已知 `mtu` 时自动 `offset/final` 分片 |
-| `writeValue(_:for descriptor:)` | supported | 映射 `descriptor.write` |
-| `setNotifyValue(_:for:)` | supported | 映射 `subscribe`；回调 `didUpdateNotificationStateFor` |
-| `maximumWriteValueLength(for:)` | supported | 返回 connect 的 `maxWriteLength`（默认 512）；两种 write type 返回同一值 |
-| `pair()` / `pair(completion:)` | supported | BLE2WiFi 扩展：发送 `pair`，经 `didCompletePairing` / completion 回调；失败带 `gattStatus 0x05` |
-| `isPaired` / `maximumWriteLength` / `mtu` / `bridgeAddress` | supported | BLE2WiFi 扩展属性；`mtu` 来自 connect 结果，`bridgeAddress` 来自 `scan.result.address` |
-| `identifier` / `name` / `state` / `services` / `delegate` | supported | 常规属性；`identifier` 由 `scan.result.deviceId` 映射 |
-| `readRSSI()` | **localOnly** | 用最近 `scan.result` 的 RSSI（无则 `-60`）本地回调 `didReadRSSI`；无 WS 请求 |
-| `discoverIncludedServices(_:for:)` | **localOnly** | 本地把 `includedServices` 设为 `[]` 并回调；WS 无 included services 数据源 |
-| `canSendWriteWithoutResponse` | **localOnly** | 仅等于 `state == .connected`；无流控，也不会触发 `peripheralIsReady` |
-| `didDiscoverServices` / `didDiscoverCharacteristicsFor` / `didDiscoverDescriptorsFor` | supported | 发现回调 |
-| `didUpdateValueFor`（特征 / 描述符）` | supported | 读值 / 通知 / 描述符读 |
-| `didWriteValueFor`（特征 / 描述符）` | supported | withResponse 写完成（分片仅最终一次） |
-| `didUpdateNotificationStateFor` | supported | setNotifyValue 回调 |
-| `didCompletePairing` | supported | BLE2WiFi 扩展回调 |
-| `didReadRSSI`、`didDiscoverIncludedServicesFor` | **localOnly** | 仅由本地 `readRSSI()` / `discoverIncludedServices` 触发 |
-| `didModifyServices` | **unsupported** | 协议有声明但 SDK 从不调用（无 WS 事件源） |
-| `peripheralIsReady(toSendWriteWithoutResponse:)` | **unsupported** | `CBPeripheralDelegate` 未声明该回调 |
-| `didOpenL2CAPChannel` / `openL2CAPChannel` | **unsupported** | 未实现 L2CAP |
-| `didUpdateANCSAuthorizationFor` | **unsupported** | 未声明，不处理 ANCS 授权 |
+| `discoverServices(_:)` | supported | Maps to `discover`; can filter by service UUID |
+| `discoverCharacteristics(_:for:)` | supported | Generated locally from discover results; filtered by UUID |
+| `discoverDescriptors(for:)` | supported | Generates `CBDescriptor` locally; CCCD `0x2902` is synthesized automatically, custom descriptors come from discover |
+| `readValue(for: CBCharacteristic)` | supported | Maps to `read`; the result is written to `characteristic.value`, then `didUpdateValueFor` is called |
+| `readValue(for: CBDescriptor)` | supported | Maps to `descriptor.read` |
+| `writeValue(_:for:type:)` | supported | Maps to `write`; `.withResponse` calls `didWriteValueFor` on completion; automatically splits into `offset/final` fragments when `mtu` is known |
+| `writeValue(_:for descriptor:)` | supported | Maps to `descriptor.write` |
+| `setNotifyValue(_:for:)` | supported | Maps to `subscribe`; calls back `didUpdateNotificationStateFor` |
+| `maximumWriteValueLength(for:)` | supported | Returns the `maxWriteLength` from connect (default 512); both write types return the same value |
+| `pair()` / `pair(completion:)` | supported | BLE2WiFi extension: sends `pair`, reports back via `didCompletePairing` / completion; failure carries `gattStatus 0x05` |
+| `isPaired` / `maximumWriteLength` / `mtu` / `bridgeAddress` | supported | BLE2WiFi extension properties; `mtu` comes from the connect result, `bridgeAddress` from `scan.result.address` |
+| `identifier` / `name` / `state` / `services` / `delegate` | supported | Regular properties; `identifier` is mapped from `scan.result.deviceId` |
+| `readRSSI()` | **localOnly** | Uses the RSSI from the latest `scan.result` (or `-60` if none) and calls back `didReadRSSI` locally; no WS request |
+| `discoverIncludedServices(_:for:)` | **localOnly** | Locally sets `includedServices` to `[]` and calls back; WS has no included-services data source |
+| `canSendWriteWithoutResponse` | **localOnly** | Only equals `state == .connected`; no flow control and never triggers `peripheralIsReady` |
+| `didDiscoverServices` / `didDiscoverCharacteristicsFor` / `didDiscoverDescriptorsFor` | supported | Discovery callbacks |
+| `didUpdateValueFor` (characteristic / descriptor) | supported | Value reads / notifications / descriptor reads |
+| `didWriteValueFor` (characteristic / descriptor) | supported | withResponse write completion (only once for the final fragment) |
+| `didUpdateNotificationStateFor` | supported | setNotifyValue callback |
+| `didCompletePairing` | supported | BLE2WiFi extension callback |
+| `didReadRSSI`, `didDiscoverIncludedServicesFor` | **localOnly** | Triggered only by the local `readRSSI()` / `discoverIncludedServices` |
+| `didModifyServices` | **unsupported** | Declared in the protocol but never invoked by the SDK (no WS event source) |
+| `peripheralIsReady(toSendWriteWithoutResponse:)` | **unsupported** | `CBPeripheralDelegate` does not declare this callback |
+| `didOpenL2CAPChannel` / `openL2CAPChannel` | **unsupported** | L2CAP is not implemented |
+| `didUpdateANCSAuthorizationFor` | **unsupported** | Not declared; ANCS authorization is not handled |
 
 **CBService / CBCharacteristic / CBDescriptor**
 
-- `CBService`：`uuid`、`peripheral`、`characteristics` 可用；`isPrimary` 恒 `true`、`includedServices` 在 discover 前为 `nil` 之后恒 `[]`（**localOnly**）。
-- `CBCharacteristic`：`uuid`、`properties`、`service`、`value`、`isNotifying`、`descriptors` 可用（`descriptors` 在 `discoverDescriptors(for:)` 前为 `nil`，与 CoreBluetooth 的惰性语义一致）。
-- `CBDescriptor`：`uuid`、`characteristic`、`value` 可用，经 `readValue(for:)` / `writeValue(_:for:)` 读写。
+- `CBService`: `uuid`, `peripheral`, `characteristics` are available; `isPrimary` is always `true`, and `includedServices` is `nil` before discover and always `[]` afterwards (**localOnly**).
+- `CBCharacteristic`: `uuid`, `properties`, `service`, `value`, `isNotifying`, `descriptors` are available (`descriptors` is `nil` before `discoverDescriptors(for:)`, consistent with CoreBluetooth's lazy semantics).
+- `CBDescriptor`: `uuid`, `characteristic`, `value` are available and can be read/written via `readValue(for:)` / `writeValue(_:for:)`.
 
-**常量与配置类型**
+**Constants and configuration types**
 
-| 常量 / 类型 | 说明 |
+| Constant / Type | Notes |
 | --- | --- |
 | `CBAdvertisementDataLocalNameKey` | `scan.result.name` |
 | `CBAdvertisementDataServiceUUIDsKey` | `scan.result.serviceUuids` |
-| `CBAdvertisementDataIsConnectable` | 恒 `true` |
-| `CBAdvertisementDataManufacturerDataKey` | `scan.result.manufacturerData`（完整 raw `Data`） |
+| `CBAdvertisementDataIsConnectable` | Always `true` |
+| `CBAdvertisementDataManufacturerDataKey` | `scan.result.manufacturerData` (complete raw `Data`) |
 | `CBAdvertisementDataServiceDataKey` | `scan.result.serviceData` → `[CBUUID: Data]` |
 | `CBAdvertisementDataTxPowerLevelKey` | `scan.result.txPower` → `NSNumber` |
-| `CBCentralManagerScanOptionAllowDuplicatesKey` | 唯一被识别的 scan option |
-| `CBManagerState` / `CBPeripheralState` / `CBCharacteristicProperties` / `CBCharacteristicWriteType` / `CBAdvertisementData` / `CBUUID` | CoreBluetooth 的 typealias；ObjC 常量（`CBManagerStatePoweredOn`、`CBCharacteristicPropertyNotify`、`CBCharacteristicWriteWithoutResponse` 等）直接来自 CoreBluetooth |
-| `BLE2WiFiConfiguration` | `configure(url:bearerToken:allowInsecure:)`、`configure(endpoint:bearerToken:allowInsecure:)`、`endpoint`、`configurationRequiredNotification` |
-| `ObjectiveCBridge`（ObjC `BLE2WiFiBridge`） | `configureWithURL:bearerToken:allowInsecure:error:`、`configureWithEndpoint:bearerToken:allowInsecure:error:` |
-| `BLE2WiFiError` | `message`、`errorDescription`、`gattStatus`（失败 result 的可选 `1...255` 状态） |
-| `BLE2WiFiReconnect` | 自定义 init option key，Boolean |
+| `CBCentralManagerScanOptionAllowDuplicatesKey` | The only recognized scan option |
+| `CBManagerState` / `CBPeripheralState` / `CBCharacteristicProperties` / `CBCharacteristicWriteType` / `CBAdvertisementData` / `CBUUID` | CoreBluetooth typealiases; ObjC constants (`CBManagerStatePoweredOn`, `CBCharacteristicPropertyNotify`, `CBCharacteristicWriteWithoutResponse`, etc.) come directly from CoreBluetooth |
+| `BLE2WiFiConfiguration` | `configure(url:bearerToken:allowInsecure:)`, `configure(endpoint:bearerToken:allowInsecure:)`, `endpoint`, `configurationRequiredNotification` |
+| `ObjectiveCBridge` (ObjC `BLE2WiFiBridge`) | `configureWithURL:bearerToken:allowInsecure:error:`, `configureWithEndpoint:bearerToken:allowInsecure:error:` |
+| `BLE2WiFiError` | `message`, `errorDescription`, `gattStatus` (optional `1...255` status on failed results) |
+| `BLE2WiFiReconnect` | Custom init option key, Boolean |
 
-### 1.3 iOS 缺口清单
+### 1.3 iOS Gap List
 
-**明确不支持 / 不会生效（unsupported）**
+**Explicitly unsupported / will not take effect (unsupported)**
 
-| 项 | 原因 / 建议 |
+| Item | Reason / Recommendation |
 | --- | --- |
-| `CBPeripheralManager`、`CBPeripheralManagerDelegate`、`CBATTRequest`、`CBMutableService`、`CBMutableCharacteristic`、`CBPeripheralManagerAuthorizationStatus` | SDK 只实现 Central 角色；这些类型未定义，引用会落回系统 CoreBluetooth（若同时 import）或编译失败。外设/广播请用真实蓝牙。 |
-| `CBCentralManagerOptionRestoreIdentifierKey`、`willRestoreState` | 未实现状态恢复；init option 被忽略。 |
-| `CBCentralManagerOptionShowPowerAlertKey` | init options 只读取 `BLE2WiFiReconnect`，其余忽略。 |
-| `CBCentralManagerScanOptionSolicitedServiceUUIDsKey` | scan options 只读取 `AllowDuplicates`；改用 `serviceUUIDs` 参数过滤。 |
-| `CBConnectPeripheralOptionEnableAutoReconnect`、`CBConnectPeripheralOptionNotifyOnConnectionKey` 等 `CBConnectPeripheralOption*` | `connect(options:)` 未读取 options；自动重连只用 init 的 `BLE2WiFiReconnect`。 |
-| `CBPeripheral.openL2CAPChannel` / `didOpenL2CAPChannel` | 未实现 L2CAP 通道 API 与回调。 |
-| `peripheralIsReady(toSendWriteWithoutResponse:)` | delegate 未声明；`canSendWriteWithoutResponse` 仅等于 connected，无流控事件。 |
-| `peripheral(_:didModifyServices:)` | 协议里有声明（可选），但 SDK 从不调用。 |
-| `centralManager(_:didUpdateANCSAuthorizationFor:)` | 协议未声明，SDK 不处理 ANCS。 |
-| `CoreBluetooth.<Type>` 显式模块限定（如 `CoreBluetooth.CBCentralManager`） | 不会切换，仍走系统 CoreBluetooth；请用 `#if BLE2WIFI` 选择 import 并直接写类型名。 |
-| 后台扫描 / `UIBackgroundModes=bluetooth-central` / 状态恢复 | SDK 不提供后台 BLE；仅适合前台 Debug 联调。 |
+| `CBPeripheralManager`, `CBPeripheralManagerDelegate`, `CBATTRequest`, `CBMutableService`, `CBMutableCharacteristic`, `CBPeripheralManagerAuthorizationStatus` | The SDK implements only the Central role; these types are undefined, so references fall back to system CoreBluetooth (if also imported) or fail to compile. Use real Bluetooth for peripheral/advertising work. |
+| `CBCentralManagerOptionRestoreIdentifierKey`, `willRestoreState` | State restoration is not implemented; the init option is ignored. |
+| `CBCentralManagerOptionShowPowerAlertKey` | init options only read `BLE2WiFiReconnect`; the rest are ignored. |
+| `CBCentralManagerScanOptionSolicitedServiceUUIDsKey` | scan options only read `AllowDuplicates`; use the `serviceUUIDs` parameter for filtering instead. |
+| `CBConnectPeripheralOptionEnableAutoReconnect`, `CBConnectPeripheralOptionNotifyOnConnectionKey`, etc. (`CBConnectPeripheralOption*`) | `connect(options:)` does not read options; automatic reconnect only uses the init `BLE2WiFiReconnect`. |
+| `CBPeripheral.openL2CAPChannel` / `didOpenL2CAPChannel` | L2CAP channel APIs and callbacks are not implemented. |
+| `peripheralIsReady(toSendWriteWithoutResponse:)` | Not declared on the delegate; `canSendWriteWithoutResponse` merely equals connected, with no flow-control event. |
+| `peripheral(_:didModifyServices:)` | Declared in the protocol (optional) but never invoked by the SDK. |
+| `centralManager(_:didUpdateANCSAuthorizationFor:)` | Not declared in the protocol; the SDK does not handle ANCS. |
+| `CoreBluetooth.<Type>` explicit module qualification (e.g., `CoreBluetooth.CBCentralManager`) | Not switched; still uses system CoreBluetooth. Use `#if BLE2WIFI` to choose the import and write the bare type name. |
+| Background scanning / `UIBackgroundModes=bluetooth-central` / state restoration | The SDK provides no background BLE; suitable only for foreground Debug integration. |
 
-**部分支持 / 语义近似（需要知道的边界）**
+**Partial support / approximate semantics (boundaries you need to know)**
 
-- 写入分片：**只有已知 `mtu`**（来自 connect 结果的 `mtu`）且超过 `min(mtu-3, maximumWriteLength)` 时自动 `offset/final` 分片；`mtu == nil` 时保持单次 `write`。`withResponse` 仅最终块回调一次。
-- iOS **没有公开的 MTU 请求 API**；`mtu` 只来自 connect 结果，不能主动协商。
-- `maximumWriteValueLength(for:)` 两种 write type 返回同一值。
-- `state` 是 WS 连接状态，不是真实射频状态。
-- `readRSSI`、`discoverIncludedServices`、`synchronizeCallbacks`、`canSendWriteWithoutResponse`、`isPrimary`、`includedServices` 是 localOnly（见上表）。
-- `pair` 是 mock 配对门禁（首次 GATT 操作遇 `Link is not paired` / `gattStatus 0x05` 会自动 `pair` 后重试一次）；无 SMP、链路加密、系统配对弹窗。
-- `retrievePeripherals` 只覆盖已缓存 peripheral；`retrieveConnectedPeripherals` 只覆盖已连接 link。
-- 读取/写入前需已 `discover` 到对应 characteristic/descriptor；对象归属校验不通过会本地报错。
-- WS 断线后若未启用 `BLE2WiFiReconnect`，需要重新创建 `CBCentralManager`；`configure` 新地址后也建议重新创建。
-- 回调在传入 queue（默认 main）执行；`synchronizeCallbacks` 只做队列同步。
+- Write fragmentation: automatic `offset/final` fragmentation happens **only when `mtu` is known** (from the connect result's `mtu`) and the payload exceeds `min(mtu-3, maximumWriteLength)`; when `mtu == nil`, a single `write` is kept. `withResponse` calls back once only for the final chunk.
+- iOS has **no public MTU request API**; `mtu` only comes from the connect result and cannot be negotiated actively.
+- `maximumWriteValueLength(for:)` returns the same value for both write types.
+- `state` is the WS connection state, not the real radio state.
+- `readRSSI`, `discoverIncludedServices`, `synchronizeCallbacks`, `canSendWriteWithoutResponse`, `isPrimary`, `includedServices` are localOnly (see the table above).
+- `pair` is a mock pairing gate (the first GATT operation that hits `Link is not paired` / `gattStatus 0x05` automatically `pair`s and retries once); there is no SMP, link encryption, or system pairing prompt.
+- `retrievePeripherals` only covers cached peripherals; `retrieveConnectedPeripherals` only covers connected links.
+- Reads/writes require the corresponding characteristic/descriptor to have been discovered first; a failed object ownership check produces a local error.
+- If `BLE2WiFiReconnect` is not enabled, a WS disconnect requires recreating `CBCentralManager`; recreating it is also recommended after `configure` with a new address.
+- Callbacks run on the supplied queue (main by default); `synchronizeCallbacks` only performs queue synchronization.
 
-### 1.4 iOS 备注
+### 1.4 iOS Notes
 
-- 仅 Central / GATT Client；不模拟真实射频、SMP 配对/加密、系统配对弹窗、后台扫描、状态恢复、HID/ANCS 系统服务。
-- `CBUUID`、`CBManagerState` 等仍是 CoreBluetooth typealias；`CBUUID(string:)` 等由 CoreBluetooth 提供。
-- `CBPeripheralDelegate` 的 `didReadRSSI` / `didDiscoverIncludedServicesFor` 属于 localOnly（无 WS 事件源）。
-- `didModifyServices` 仅声明不调用；`peripheralIsReady`、`didUpdateANCSAuthorizationFor`、L2CAP、`CBPeripheralManager` 未实现。
-- `init(options:)` 只识别 `BLE2WiFiReconnect`；`scan options` 只识别 `AllowDuplicates`；`connect options` 忽略。
-- `configure` 线程安全（内部 NSLock）；建议在创建 manager 前调用。`endpoint` 可读回当前配置。
+- Central / GATT Client only; it does not simulate real radio, SMP pairing/encryption, system pairing prompts, background scanning, state restoration, or HID/ANCS system services.
+- `CBUUID`, `CBManagerState`, etc. remain CoreBluetooth typealiases; `CBUUID(string:)` and similar APIs are provided by CoreBluetooth.
+- `CBPeripheralDelegate`'s `didReadRSSI` / `didDiscoverIncludedServicesFor` are localOnly (no WS event source).
+- `didModifyServices` is declared but never invoked; `peripheralIsReady`, `didUpdateANCSAuthorizationFor`, L2CAP, and `CBPeripheralManager` are not implemented.
+- `init(options:)` only recognizes `BLE2WiFiReconnect`; `scan options` only recognizes `AllowDuplicates`; `connect options` is ignored.
+- `configure` is thread-safe (internal NSLock); calling it before creating the manager is recommended. `endpoint` reads back the current configuration.
 
 ---
 
-## 2. Android（Java / Kotlin + Gradle Hook）
+## 2. Android (Java / Kotlin + Gradle Hook)
 
-Android 采用**Gradle 字节码 Hook**：只在 Debug 构建对 `ble2wifi.packages` 前缀内的项目源码做类型/调用重映射，把 `android.bluetooth.*` 类型替换为 `dev.ble2wifi.BridgeBle` 内嵌类。
+Android uses a **Gradle bytecode Hook**: only in Debug builds does it remap types/calls in project source classes under the `ble2wifi.packages` prefixes, replacing `android.bluetooth.*` types with embedded classes in `dev.ble2wifi.BridgeBle`.
 
-### 2.1 接入方式
+### 2.1 Integration
 
 ```gradle
 // App 模块 build.gradle
@@ -192,33 +190,30 @@ plugins {
 }
 dependencies { debugImplementation 'dev.ble2wifi:runtime:0.1.1' }
 ```
-
 ```properties
 # gradle.properties：覆盖使用 BLE 类型与回调的源码包（逗号分隔）
 ble2wifi.packages=com.example.app.ble
 ```
-
 ```java
 // Debug 启动代码、主线程、开始扫描之前
 BridgeBle.configure("ws://127.0.0.1:8765/ble", null, true);
 BluetoothManager manager = getSystemService(BluetoothManager.class); // 必须是 Class 重载
 ```
+Required steps:
 
-必做项：
+1. Add the SDK Maven repository to `pluginManagement.repositories` / `dependencyResolutionManagement.repositories` in `settings.gradle` (see [android/demo/settings.gradle](../android/demo/settings.gradle)).
+2. Apply the `dev.ble2wifi.hook` plugin in the app module and add `debugImplementation 'dev.ble2wifi:runtime:0.1.1'`.
+3. Set `ble2wifi.packages=<包前缀>` (comma-separated package prefixes) in `gradle.properties`; an empty value instruments nothing.
+4. Call `BridgeBle.configure(url, bearerToken, allowInsecure)` on the main thread in Debug startup code.
+5. Plaintext `ws://` requires Debug manifest `android:usesCleartextTraffic="true"` or a network security config (`BridgeBle.configure` detects this and throws with an explanation); `wss://` does not.
+6. On Android 17 (API 37), targetSdk ≥ 37 requires the `ACCESS_LOCAL_NETWORK` runtime permission before accessing the LAN (declared in the runtime's merged manifest).
+7. Release does not link the runtime and is not instrumented.
 
-1. `settings.gradle` 的 `pluginManagement.repositories` / `dependencyResolutionManagement.repositories` 加入 SDK Maven 仓库（参见 [android/demo/settings.gradle](../android/demo/settings.gradle)）。
-2. App 模块应用 `dev.ble2wifi.hook` 插件并 `debugImplementation 'dev.ble2wifi:runtime:0.1.1'`。
-3. `gradle.properties` 设置 `ble2wifi.packages=<包前缀>`（逗号分隔）；空值不插桩。
-4. Debug 启动代码在主线程调用 `BridgeBle.configure(url, bearerToken, allowInsecure)`。
-5. `ws://` 明文需 Debug manifest 的 `android:usesCleartextTraffic="true"` 或 network security config（`BridgeBle.configure` 会检测并抛出说明）；`wss://` 不需要。
-6. targetSdk ≥ 37（Android 17）访问局域网前需请求 `ACCESS_LOCAL_NETWORK` 运行时权限（Runtime 合并清单已声明）。
-7. Release 不链接 runtime、不插桩。
+### 2.2 Supported APIs
 
-### 2.2 支持的 API
+Types remapped by the Hook (`BleVisitor.TYPES`):
 
-Hook 重映射的类型（`BleVisitor.TYPES`）：
-
-| 原类型 | 映射到 |
+| Original type | Mapped to |
 | --- | --- |
 | `android.bluetooth.BluetoothManager` | `BridgeBle$Manager` |
 | `android.bluetooth.BluetoothAdapter` | `BridgeBle$Adapter` |
@@ -230,178 +225,178 @@ Hook 重映射的类型（`BleVisitor.TYPES`）：
 | `android.bluetooth.le.ScanResult` | `BridgeBle$ScanResult` |
 | `android.bluetooth.le.ScanRecord` | `BridgeBle$ScanRecord` |
 
-另外 Hook 改写 `Context.getSystemService(Class)` 与 `Context.registerReceiver` / `unregisterReceiver`（见 2.4）。
+In addition, the Hook rewrites `Context.getSystemService(Class)` and `Context.registerReceiver` / `unregisterReceiver` (see 2.4).
 
-`BluetoothGattService` / `BluetoothGattCharacteristic` / `BluetoothGattDescriptor` / `BluetoothProfile` / `BluetoothStatusCodes` / `ScanFilter` / `ScanSettings` / `ParcelUuid` 仍是系统类：BridgeBle 在 discover 时构造并填充它们，`getUuid()` / `getProperties()` / `getValue()` / `setValue()` 等正常可用。
+`BluetoothGattService` / `BluetoothGattCharacteristic` / `BluetoothGattDescriptor` / `BluetoothProfile` / `BluetoothStatusCodes` / `ScanFilter` / `ScanSettings` / `ParcelUuid` remain system classes: BridgeBle constructs and populates them during discover, so `getUuid()` / `getProperties()` / `getValue()` / `setValue()` and similar methods work normally.
 
 **BridgeBle / Manager / Adapter / Device**
 
-| API | 状态 | 说明 |
+| API | Status | Notes |
 | --- | --- | --- |
-| `BridgeBle.configure(Context, url, token, allowInsecure)` / `configure(url, token, allowInsecure)` | supported | 主线程调用；校验 `wss://` 或 `ws:// + allowInsecure`；会关闭旧 socket 并新建 Session |
-| `BridgeBle.getSystemService(Context, Class)` | supported | Hook 把 `Context.getSystemService(Class)` 改写到这里 |
-| `BridgeBle.registerReceiver` / `unregisterReceiver` | supported | Hook 改写 Context 对应方法，用于 bond/UUID 广播代理 |
-| `BluetoothManager.getAdapter()` | supported | 返回 mock Adapter |
-| `getConnectionState(device, profile)` | supported | 仅 GATT profile；按已连接 link 返回 CONNECTED / DISCONNECTED |
-| `getConnectedDevices(profile)` / `getDevicesMatchingConnectionStates(profile, states)` | supported | 仅 GATT profile / 仅匹配 STATE_CONNECTED |
-| `BluetoothAdapter.getDefaultAdapter()` | supported | 返回 mock Adapter（静态调用也被重映射） |
-| `isEnabled()` / `getState()` | supported | enabled = 已 configure 且 socket 未关闭；STATE_ON / STATE_OFF |
-| `getBluetoothLeScanner()` | supported | enabled 时返回 Scanner，否则 `null` |
-| `getRemoteDevice(String)` / `getRemoteDevice(byte[])` / `getRemoteLeDevice(String, int)` | supported | 按地址构造/缓存 Device，校验 MAC 格式 |
-| `getBondedDevices()` | supported | 返回 mock bond 为 BONDED 的设备 |
-| `checkBluetoothAddress(String)` | supported | 标准 MAC 校验 |
-| `BluetoothDevice.getAddress()` / `getName()` | supported | 来自 `scan.result` / 构造参数 |
-| `getUuids()` / `fetchUuidsWithSdp()` | supported | `getUuids` 为上次 discover 缓存（discover 前 `null`）；`fetchUuidsWithSdp` 在连接时广播 `ACTION_UUID` |
-| `createBond()` / `createBond(int)` | supported | mock bond：BONDING 广播 → pair 成功 → BONDED；失败 → NONE |
-| `getBondState()` | supported | mock bond 状态 |
-| `connectGatt(Context, boolean, GattCallback[, transport[, phy[, Handler]]])` | supported | 4 个重载均映射 connect；只接受 `TRANSPORT_LE` / `TRANSPORT_AUTO`，其它 transport 失败 |
+| `BridgeBle.configure(Context, url, token, allowInsecure)` / `configure(url, token, allowInsecure)` | supported | Must be called on the main thread; validates `wss://` or `ws:// + allowInsecure`; closes the old socket and creates a new Session |
+| `BridgeBle.getSystemService(Context, Class)` | supported | The Hook rewrites `Context.getSystemService(Class)` to call this |
+| `BridgeBle.registerReceiver` / `unregisterReceiver` | supported | The Hook rewrites the corresponding Context methods; used for bond/UUID broadcast proxying |
+| `BluetoothManager.getAdapter()` | supported | Returns the mock Adapter |
+| `getConnectionState(device, profile)` | supported | GATT profile only; returns CONNECTED / DISCONNECTED based on connected links |
+| `getConnectedDevices(profile)` / `getDevicesMatchingConnectionStates(profile, states)` | supported | GATT profile only / matches STATE_CONNECTED only |
+| `BluetoothAdapter.getDefaultAdapter()` | supported | Returns the mock Adapter (static calls are remapped too) |
+| `isEnabled()` / `getState()` | supported | enabled = configured and socket not closed; STATE_ON / STATE_OFF |
+| `getBluetoothLeScanner()` | supported | Returns Scanner when enabled, otherwise `null` |
+| `getRemoteDevice(String)` / `getRemoteDevice(byte[])` / `getRemoteLeDevice(String, int)` | supported | Constructs/caches a Device by address; validates MAC format |
+| `getBondedDevices()` | supported | Returns devices whose mock bond is BONDED |
+| `checkBluetoothAddress(String)` | supported | Standard MAC validation |
+| `BluetoothDevice.getAddress()` / `getName()` | supported | From `scan.result` / constructor arguments |
+| `getUuids()` / `fetchUuidsWithSdp()` | supported | `getUuids` returns the last discover cache (`null` before discover); `fetchUuidsWithSdp` broadcasts `ACTION_UUID` on connect |
+| `createBond()` / `createBond(int)` | supported | Mock bond: BONDING broadcast → pair success → BONDED; failure → NONE |
+| `getBondState()` | supported | Mock bond state |
+| `connectGatt(Context, boolean, GattCallback[, transport[, phy[, Handler]]])` | supported | All 4 overloads map to connect; only `TRANSPORT_LE` / `TRANSPORT_AUTO` are accepted, other transports fail |
 
 **Scanner / ScanCallback / ScanResult / ScanRecord**
 
-| API | 状态 | 说明 |
+| API | Status | Notes |
 | --- | --- | --- |
-| `startScan(ScanCallback)` | supported | 全量扫描，映射 `scan.start` |
-| `startScan(List<ScanFilter>, ScanSettings, ScanCallback)` | supported | 支持 `deviceAddress` / `deviceName` / `serviceUuid(+mask)` 过滤；不支持的 settings/filter 触发 `onScanFailed(FEATURE_UNSUPPORTED)` |
-| `stopScan(ScanCallback)` | supported | 映射 `scan.stop`（仅停止匹配的 callback） |
-| `onScanResult(int, ScanResult)` / `onScanFailed(int)` | supported | 扫描回调 / 失败回调（1/3/4） |
-| `ScanResult.getDevice()` / `getRssi()` / `getScanRecord()` / `getTimestampNanos()` | supported | scan.result 字段 |
-| `isConnectable()` / `isLegacy()` / `getDataStatus()` / `getPrimaryPhy()` / `getSecondaryPhy()` / `getAdvertisingSid()` / `getTxPower()` / `getPeriodicAdvertisingInterval()` | supported | 常量 / 扫描值；`getTxPower` 缺失为 `TX_POWER_NOT_PRESENT` |
-| `ScanRecord.getDeviceName()` / `getServiceUuids()` / `getManufacturerSpecificData(...)` / `getServiceData(...)` / `getTxPowerLevel()` | supported | 广播字段；`manufacturerData` 前 2 字节按 little-endian company id 拆分（<2 字节不放入 SparseArray） |
-| `ScanRecord.getAppearance()` / `getRawManufacturerData()` | supported | **Mock 自有扩展**（android.jar 无此方法；普通源码需按扩展调用或反射）；缺失 `appearance` 为 `-1`，raw 缺失为 `null` |
-| `ScanRecord.getBytes()` / `getAdvertisingDataMap()` / `getAdvertiseFlags()` / `getServiceSolicitationUuids()` / `toString()` | supported | 由 `scan.result` 结构化字段合成完整 AD 字节（含可选 `advertiseFlags`、`serviceSolicitationUuids`；默认 flags `0x06`），getter 与 AD map 从同一份字节读取；支持自定义 WS fixture 或 Profile 扩展字段；服务端不保存原始空口广播 |
-| `ScanResult` `Parcelable` / `equals` / `hashCode` / `DATA_TYPE_*` / `ScanCallback.SCAN_FAILED_*` 常量 | supported | Mock 自洽的 Parcelable 往返；常量与 android-35 对齐，`scripts/android-api-diff.mjs` 审计 |
+| `startScan(ScanCallback)` | supported | Full scan, maps to `scan.start` |
+| `startScan(List<ScanFilter>, ScanSettings, ScanCallback)` | supported | Supports `deviceAddress` / `deviceName` / `serviceUuid(+mask)` filters; unsupported settings/filters trigger `onScanFailed(FEATURE_UNSUPPORTED)` |
+| `stopScan(ScanCallback)` | supported | Maps to `scan.stop` (stops only the matching callback) |
+| `onScanResult(int, ScanResult)` / `onScanFailed(int)` | supported | Scan callback / failure callback (1/3/4) |
+| `ScanResult.getDevice()` / `getRssi()` / `getScanRecord()` / `getTimestampNanos()` | supported | `scan.result` fields |
+| `isConnectable()` / `isLegacy()` / `getDataStatus()` / `getPrimaryPhy()` / `getSecondaryPhy()` / `getAdvertisingSid()` / `getTxPower()` / `getPeriodicAdvertisingInterval()` | supported | Constants / scan values; missing `getTxPower` is `TX_POWER_NOT_PRESENT` |
+| `ScanRecord.getDeviceName()` / `getServiceUuids()` / `getManufacturerSpecificData(...)` / `getServiceData(...)` / `getTxPowerLevel()` | supported | Advertisement fields; the first 2 bytes of `manufacturerData` are split off as a little-endian company id (<2 bytes are not added to the SparseArray) |
+| `ScanRecord.getAppearance()` / `getRawManufacturerData()` | supported | **Mock-specific extensions** (not present in android.jar; ordinary source must call them as extensions or via reflection); missing `appearance` is `-1`, missing raw data is `null` |
+| `ScanRecord.getBytes()` / `getAdvertisingDataMap()` / `getAdvertiseFlags()` / `getServiceSolicitationUuids()` / `toString()` | supported | Synthesizes complete AD bytes from structured `scan.result` fields (including optional `advertiseFlags`, `serviceSolicitationUuids`; default flags `0x06`); getters and the AD map read from the same bytes; supports custom WS fixtures or Profile extension fields; the server does not retain raw over-the-air advertisements |
+| `ScanResult` `Parcelable` / `equals` / `hashCode` / `DATA_TYPE_*` / `ScanCallback.SCAN_FAILED_*` constants | supported | Self-consistent mock Parcelable round-trip; constants aligned with android-35 and audited by `scripts/android-api-diff.mjs` |
 
 **BluetoothGatt / BluetoothGattCallback**
 
-| API | 状态 | 说明 |
+| API | Status | Notes |
 | --- | --- | --- |
-| `discoverServices()` | supported | 映射 `discover`；解析 services/characteristics/descriptors 并回调 `onServicesDiscovered` |
-| `getServices()` / `getService(UUID)` | supported | 返回已发现服务（discover 前为空） |
-| `readCharacteristic(c)` | supported | 映射 `read`；成功写入 `characteristic.value` 并回调 4 参 `onCharacteristicRead` |
-| `writeCharacteristic(c)` / `writeCharacteristic(c, byte[], int)` | supported | 映射 `write`；`writeLimit` 内可发；已知 mtu 时自动 `offset/final` 分片；FIFO 串行 |
-| `setCharacteristicNotification(c, boolean)` | supported | **仅本地通知注册**（不发送 `subscribe`、不写 CCCD）；仅 notify/indicate 特征接受 |
-| `writeDescriptor(d)` / `writeDescriptor(d, byte[])` | supported | CCCD 写入驱动 `subscribe`（ENABLE_NOTIFICATION / ENABLE_INDICATION / DISABLE；重复相同值幂等，不重复触发服务端 hooks/rules，仍回调 `onDescriptorWrite`）；自定义 descriptor → `descriptor.write`；通知交付需本地注册开启且 CCCD 已订阅 |
-| `readDescriptor(d)` | supported | CCCD 本地回 `cccdValue`；自定义 descriptor → `descriptor.read`；回调 4 参 `onDescriptorRead` |
-| `requestMtu(int)` | supported | 映射 `mtu.request`（23..517）；更新该 link 分片阈值并回调 `onMtuChanged`；**不是真实 ATT MTU 交换** |
-| `connect()` | supported | 同一 mock Gatt 重新连接（断开后可复用） |
-| `disconnect()` / `close()` | supported | `disconnect` 会回调 `onConnectionStateChange(DISCONNECTED)`；`close` 不回调 |
-| `getConnectionState(device)` / `getConnectedDevices()` / `getDevicesMatchingConnectionStates(int[])` | supported | 按该 Gatt 连接状态返回 |
-| `onConnectionStateChange` / `onServicesDiscovered` | supported | 连接 / 发现回调 |
-| `onCharacteristicRead`（3 参 / 4 参）` | supported | SDK 调用 4 参（`byte[] value, int status`）；3 参默认委托 |
-| `onCharacteristicWrite` | supported | 写完成/失败（分片只回调一次） |
-| `onCharacteristicChanged`（2 参 / 3 参）` | supported | SDK 调用 3 参（`byte[] value`）；2 参默认委托 |
-| `onDescriptorRead`（3 参 / 4 参）` / `onDescriptorWrite` | supported | 3 参默认委托到 4 参 |
-| `onMtuChanged` | supported | requestMtu 回调 |
-| `requestConnectionPriority` / `readRemoteRssi` / `beginReliableWrite` / `executeReliableWrite` / `abortReliableWrite` / `readPhy` / `setPreferredPhy` | **localOnly** | 见 2.3 |
-| `onConnectionPriorityChanged` / `onReadRemoteRssi` / `onReliableWriteCompleted` / `onPhyUpdate` / `onPhyRead` / `onServiceChanged` | **localOnly** | 见 2.3 |
+| `discoverServices()` | supported | Maps to `discover`; parses services/characteristics/descriptors and calls back `onServicesDiscovered` |
+| `getServices()` / `getService(UUID)` | supported | Returns discovered services (empty before discover) |
+| `readCharacteristic(c)` | supported | Maps to `read`; on success writes `characteristic.value` and calls back the 4-arg `onCharacteristicRead` |
+| `writeCharacteristic(c)` / `writeCharacteristic(c, byte[], int)` | supported | Maps to `write`; allowed within `writeLimit`; automatically splits into `offset/final` fragments when mtu is known; FIFO serialized |
+| `setCharacteristicNotification(c, boolean)` | supported | **Local notification registration only** (does not send `subscribe` or write CCCD); accepted only for notify/indicate characteristics |
+| `writeDescriptor(d)` / `writeDescriptor(d, byte[])` | supported | CCCD writes drive `subscribe` (ENABLE_NOTIFICATION / ENABLE_INDICATION / DISABLE; repeating the same value is idempotent, does not re-trigger server hooks/rules, still calls back `onDescriptorWrite`); custom descriptors → `descriptor.write`; notification delivery requires local registration enabled and CCCD subscribed |
+| `readDescriptor(d)` | supported | CCCD returns `cccdValue` locally; custom descriptors → `descriptor.read`; calls back the 4-arg `onDescriptorRead` |
+| `requestMtu(int)` | supported | Maps to `mtu.request` (23..517); updates that link's fragmentation threshold and calls back `onMtuChanged`; **not a real ATT MTU exchange** |
+| `connect()` | supported | Reconnects the same mock Gatt (reusable after disconnect) |
+| `disconnect()` / `close()` | supported | `disconnect` calls back `onConnectionStateChange(DISCONNECTED)`; `close` does not call back |
+| `getConnectionState(device)` / `getConnectedDevices()` / `getDevicesMatchingConnectionStates(int[])` | supported | Returns based on this Gatt's connection state |
+| `onConnectionStateChange` / `onServicesDiscovered` | supported | Connection / discovery callbacks |
+| `onCharacteristicRead` (3-arg / 4-arg) | supported | The SDK calls the 4-arg form (`byte[] value, int status`); the 3-arg form delegates by default |
+| `onCharacteristicWrite` | supported | Write completion/failure (called only once for fragmented writes) |
+| `onCharacteristicChanged` (2-arg / 3-arg) | supported | The SDK calls the 3-arg form (`byte[] value`); the 2-arg form delegates by default |
+| `onDescriptorRead` (3-arg / 4-arg) / `onDescriptorWrite` | supported | The 3-arg form delegates to the 4-arg form by default |
+| `onMtuChanged` | supported | requestMtu callback |
+| `requestConnectionPriority` / `readRemoteRssi` / `beginReliableWrite` / `executeReliableWrite` / `abortReliableWrite` / `readPhy` / `setPreferredPhy` | **localOnly** | See 2.3 |
+| `onConnectionPriorityChanged` / `onReadRemoteRssi` / `onReliableWriteCompleted` / `onPhyUpdate` / `onPhyRead` / `onServiceChanged` | **localOnly** | See 2.3 |
 
-**主要常量**
+**Main constants**
 
-- `BluetoothGatt.GATT_SUCCESS` (0)、`GATT_FAILURE` (257) 及 `GATT_READ_NOT_PERMITTED` 2 / `GATT_WRITE_NOT_PERMITTED` 3 / `GATT_INSUFFICIENT_AUTHENTICATION` 5 / `GATT_REQUEST_NOT_SUPPORTED` 6 / `GATT_INVALID_OFFSET` 7 / `GATT_INSUFFICIENT_AUTHORIZATION` 8 / `GATT_INVALID_ATTRIBUTE_LENGTH` 13 / `GATT_INSUFFICIENT_ENCRYPTION` 15 / `GATT_CONNECTION_CONGESTED` 143 / `GATT_CONNECTION_TIMEOUT` 147。
-- `BluetoothGatt.CONNECTION_PRIORITY_BALANCED` / `HIGH` / `LOW_POWER` / `DCK`；`BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT` / `WRITE_TYPE_NO_RESPONSE`；`BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE` / `ENABLE_INDICATION_VALUE` / `DISABLE_NOTIFICATION_VALUE`。
-- `BluetoothDevice.BOND_NONE` / `BOND_BONDING` / `BOND_BONDED`、`TRANSPORT_AUTO` / `TRANSPORT_LE` / `TRANSPORT_BREDR`、`PHY_LE_1M` / `2M` / `CODED`；`BluetoothAdapter.STATE_ON` / `OFF` / `TURNING_ON` / `TURNING_OFF`；`BluetoothProfile.STATE_CONNECTED` / `STATE_DISCONNECTED` / `GATT`。
-- `ScanCallback.SCAN_FAILED_ALREADY_STARTED` 1 / `INTERNAL_ERROR` 3 / `FEATURE_UNSUPPORTED` 4；`ScanSettings.CALLBACK_TYPE_ALL_MATCHES`；`ScanResult.DATA_COMPLETE` / `TX_POWER_NOT_PRESENT` / `PHY_UNUSED` / `SID_NOT_PRESENT`；`BluetoothStatusCodes.SUCCESS` / `ERROR_UNKNOWN`。
-- `ScanFilter.Builder.setDeviceName` / `setDeviceAddress` / `setServiceUuid(+mask)` 受支持。
+- `BluetoothGatt.GATT_SUCCESS` (0), `GATT_FAILURE` (257), and `GATT_READ_NOT_PERMITTED` 2 / `GATT_WRITE_NOT_PERMITTED` 3 / `GATT_INSUFFICIENT_AUTHENTICATION` 5 / `GATT_REQUEST_NOT_SUPPORTED` 6 / `GATT_INVALID_OFFSET` 7 / `GATT_INSUFFICIENT_AUTHORIZATION` 8 / `GATT_INVALID_ATTRIBUTE_LENGTH` 13 / `GATT_INSUFFICIENT_ENCRYPTION` 15 / `GATT_CONNECTION_CONGESTED` 143 / `GATT_CONNECTION_TIMEOUT` 147.
+- `BluetoothGatt.CONNECTION_PRIORITY_BALANCED` / `HIGH` / `LOW_POWER` / `DCK`; `BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT` / `WRITE_TYPE_NO_RESPONSE`; `BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE` / `ENABLE_INDICATION_VALUE` / `DISABLE_NOTIFICATION_VALUE`.
+- `BluetoothDevice.BOND_NONE` / `BOND_BONDING` / `BOND_BONDED`, `TRANSPORT_AUTO` / `TRANSPORT_LE` / `TRANSPORT_BREDR`, `PHY_LE_1M` / `2M` / `CODED`; `BluetoothAdapter.STATE_ON` / `OFF` / `TURNING_ON` / `TURNING_OFF`; `BluetoothProfile.STATE_CONNECTED` / `STATE_DISCONNECTED` / `GATT`.
+- `ScanCallback.SCAN_FAILED_ALREADY_STARTED` 1 / `INTERNAL_ERROR` 3 / `FEATURE_UNSUPPORTED` 4; `ScanSettings.CALLBACK_TYPE_ALL_MATCHES`; `ScanResult.DATA_COMPLETE` / `TX_POWER_NOT_PRESENT` / `PHY_UNUSED` / `SID_NOT_PRESENT`; `BluetoothStatusCodes.SUCCESS` / `ERROR_UNKNOWN`.
+- `ScanFilter.Builder.setDeviceName` / `setDeviceAddress` / `setServiceUuid(+mask)` are supported.
 
-### 2.3 Android 缺口清单
+### 2.3 Android Gap List
 
-**明确不支持 / 不会生效（unsupported）**
+**Explicitly unsupported / will not take effect (unsupported)**
 
-| 项 | 原因 / 建议 |
+| Item | Reason / Recommendation |
 | --- | --- |
-| `BluetoothLeAdvertiser`、`startAdvertising` / `stopAdvertising`、`getBluetoothLeAdvertiser` | 未实现 BLE 外设广播；`getBluetoothLeAdvertiser()` 恒 `null`。仅 Central 可用。 |
-| `BluetoothGattServer`、`openGattServer` | 未实现 GATT Server 角色。 |
-| `BluetoothAdapter.startLeScan` / `stopLeScan` / `LeScanCallback` | 旧版 LE 扫描 API 未映射（Hook TYPES 无 `LeScanCallback`，Adapter 无 `startLeScan` 方法）；改用 `BluetoothLeScanner.startScan(...)`。 |
-| `BluetoothAdapter.startDiscovery` | 经典 discovery 未模拟（恒 `false`）。`cancelDiscovery` / `isDiscovering` 是 localOnly。 |
-| PendingIntent 版 `startScan` / `stopScan` | `startScan(..., PendingIntent)` 返回 `ERROR_UNKNOWN`；`stopScan(PendingIntent)` 空实现。改用 `ScanCallback` 版。 |
-| `ScanSettings.Builder.setReportDelay(long)` | reportDelay ≠ 0 会 `onScanFailed(SCAN_FAILED_FEATURE_UNSUPPORTED)`。 |
-| `ScanFilter.Builder.setManufacturerData` / `setServiceData` / `setServiceSolicitationUuid` | 会 `onScanFailed(SCAN_FAILED_FEATURE_UNSUPPORTED)`；仅 `deviceAddress` / `deviceName` / `serviceUuid(+mask)`。 |
-| `getSystemService(Context.BLUETOOTH_SERVICE)` / `getSystemService("bluetooth")` | **Hook 只改写 `getSystemService(Class)` 重载**；字符串/常量重载返回系统真实 `BluetoothManager`，不会走 mock。改用 `getSystemService(BluetoothManager.class)`。 |
-| `ContextCompat.getSystemService` / `ContextCompat.registerReceiver` / `unregisterReceiver` | androidx.core 辅助方法在预编译依赖内，Hook 不改写；直接调用 Context 方法。 |
-| 反射访问 `android.bluetooth.*`（`Class.forName` / `getDeclaredMethod` 等） | Hook 是字节码静态改写，反射 / 预编译依赖不会重映射。 |
-| `onBatchScanResults(List<ScanResult>)` | 批处理扫描未实现，不会调用；结果总是逐条 `onScanResult`。 |
-| `onCharacteristicChanged` 4 参状态重载（`…, byte[] value, int status`） | 该重载只声明不调用；SDK 只调用 3 参 `onCharacteristicChanged(gatt, characteristic, byte[] value)`。覆盖 3 参（旧 2 参默认委托）。 |
-| `BluetoothDevice.createRfcommSocketToServiceRecord` 等经典蓝牙 Socket / `listenUsingRfcomm…` | 未映射；仅 GATT 模拟。 |
+| `BluetoothLeAdvertiser`, `startAdvertising` / `stopAdvertising`, `getBluetoothLeAdvertiser` | BLE peripheral advertising is not implemented; `getBluetoothLeAdvertiser()` is always `null`. Only Central is available. |
+| `BluetoothGattServer`, `openGattServer` | The GATT Server role is not implemented. |
+| `BluetoothAdapter.startLeScan` / `stopLeScan` / `LeScanCallback` | Legacy LE scan APIs are not mapped (Hook TYPES has no `LeScanCallback`, and Adapter has no `startLeScan` method); use `BluetoothLeScanner.startScan(...)` instead. |
+| `BluetoothAdapter.startDiscovery` | Classic discovery is not simulated (always `false`). `cancelDiscovery` / `isDiscovering` are localOnly. |
+| PendingIntent versions of `startScan` / `stopScan` | `startScan(..., PendingIntent)` returns `ERROR_UNKNOWN`; `stopScan(PendingIntent)` is a no-op. Use the `ScanCallback` versions instead. |
+| `ScanSettings.Builder.setReportDelay(long)` | A non-zero reportDelay triggers `onScanFailed(SCAN_FAILED_FEATURE_UNSUPPORTED)`. |
+| `ScanFilter.Builder.setManufacturerData` / `setServiceData` / `setServiceSolicitationUuid` | Triggers `onScanFailed(SCAN_FAILED_FEATURE_UNSUPPORTED)`; only `deviceAddress` / `deviceName` / `serviceUuid(+mask)` are supported. |
+| `getSystemService(Context.BLUETOOTH_SERVICE)` / `getSystemService("bluetooth")` | **The Hook only rewrites the `getSystemService(Class)` overload**; the string/constant overloads return the real system `BluetoothManager` and do not go through the mock. Use `getSystemService(BluetoothManager.class)` instead. |
+| `ContextCompat.getSystemService` / `ContextCompat.registerReceiver` / `unregisterReceiver` | The androidx.core helper methods live in precompiled dependencies and are not rewritten by the Hook; call the Context methods directly. |
+| Reflective access to `android.bluetooth.*` (`Class.forName` / `getDeclaredMethod`, etc.) | The Hook performs static bytecode rewriting; reflection / precompiled dependencies are not remapped. |
+| `onBatchScanResults(List<ScanResult>)` | Batch scanning is not implemented and is never called; results are always delivered one by one via `onScanResult`. |
+| 4-arg status overload of `onCharacteristicChanged` (`…, byte[] value, int status`) | This overload is declared but never called; the SDK only calls the 3-arg `onCharacteristicChanged(gatt, characteristic, byte[] value)`. Override the 3-arg form (the old 2-arg form delegates). |
+| `BluetoothDevice.createRfcommSocketToServiceRecord` and other classic Bluetooth sockets / `listenUsingRfcomm…` | Not mapped; GATT simulation only. |
 
-**仅本地 / 无 WS 事件源（localOnly）**
+**Local only / no WS event source (localOnly)**
 
-| 项 | 说明 |
+| Item | Notes |
 | --- | --- |
-| `BluetoothGatt.requestConnectionPriority(int)` | 本地记录并异步回调 `onConnectionPriorityChanged`；无 WS 请求，对链路无影响。 |
-| `BluetoothGatt.readRemoteRssi()` | 用最近 `scan.result` 的 RSSI 本地回调 `onReadRemoteRssi`；无 WS 请求（未知时 `-127`）。 |
-| `beginReliableWrite` / `executeReliableWrite` / `abortReliableWrite` | 只置/清本地标志；`execute` 本地回调 `onReliableWriteCompleted(SUCCESS)`；无 WS，无真实可靠写。 |
-| `readPhy()` / `setPreferredPhy(int, int, int)` | 本地记录并回调 `onPhyRead` / `onPhyUpdate`；初始 txPhy/rxPhy 来自 `connectGatt` 的 phy 参数。 |
-| `onConnectionPriorityChanged` / `onReadRemoteRssi` / `onReliableWriteCompleted` / `onPhyUpdate` / `onPhyRead` | 只由对应本地方法触发，无 WS 事件源。 |
-| `onServiceChanged` | 声明但 mock 没有自然事件源，SDK 不会主动调用（只能被直接手动调用）。 |
-| `flushPendingScanResults` | 空实现；结果总是立即逐条 `onScanResult`。 |
-| `BluetoothAdapter.enable()` / `disable()` | no-op；可用状态由 `configure` / socket 决定。 |
-| `isLe2MPhySupported` 等能力查询、`getLeMaximumAdvertisingDataLength`、`getMaxConnectedAudioDevices`、`getScanMode`、`getProfileConnectionState` | 本地常量/固定值（Le2M=true，其余 false；31；1；SCAN_MODE_CONNECTABLE；STATE_DISCONNECTED）。 |
-| `setPin(byte[])` / `setPairingConfirmation(boolean)` | mock 配对输入：任意非空 PIN 接受、确认恒 `true`；无系统弹窗。 |
-| `getAlias` / `setAlias`、`getBluetoothClass`（恒 `null`）、`getType` / `getAddressType`、`BluetoothAdapter.getAddress()` / `getName()` | 本地 alias / 固定值（LE、PUBLIC、02:00:00:00:00:00、BLE2WiFi Mock）。 |
-| `cancelDiscovery` / `isDiscovering` | `cancelDiscovery` 恒 `true`（no-op）；`isDiscovering` 恒 `false`。 |
-| `ScanSettings.Builder.setScanMode` / `setNumOfMatches` / `setMatchMode` / `setLegacy` / `setPhy` | 这些 settings 字段被忽略（只检查 callbackType 与 reportDelay）。 |
+| `BluetoothGatt.requestConnectionPriority(int)` | Recorded locally and asynchronously calls back `onConnectionPriorityChanged`; no WS request and no effect on the link. |
+| `BluetoothGatt.readRemoteRssi()` | Uses the RSSI from the latest `scan.result` to call back `onReadRemoteRssi` locally; no WS request (`-127` when unknown). |
+| `beginReliableWrite` / `executeReliableWrite` / `abortReliableWrite` | Only sets/clears local flags; `execute` calls back `onReliableWriteCompleted(SUCCESS)` locally; no WS and no real reliable write. |
+| `readPhy()` / `setPreferredPhy(int, int, int)` | Recorded locally and calls back `onPhyRead` / `onPhyUpdate`; initial txPhy/rxPhy come from the `connectGatt` phy argument. |
+| `onConnectionPriorityChanged` / `onReadRemoteRssi` / `onReliableWriteCompleted` / `onPhyUpdate` / `onPhyRead` | Triggered only by the corresponding local methods; no WS event source. |
+| `onServiceChanged` | Declared, but the mock has no natural event source, so the SDK never calls it (it can only be invoked manually). |
+| `flushPendingScanResults` | No-op; results are always delivered immediately one by one via `onScanResult`. |
+| `BluetoothAdapter.enable()` / `disable()` | No-op; enabled state is determined by `configure` / the socket. |
+| Capability queries such as `isLe2MPhySupported`, `getLeMaximumAdvertisingDataLength`, `getMaxConnectedAudioDevices`, `getScanMode`, `getProfileConnectionState` | Local constants/fixed values (Le2M=true, others false; 31; 1; SCAN_MODE_CONNECTABLE; STATE_DISCONNECTED). |
+| `setPin(byte[])` / `setPairingConfirmation(boolean)` | Mock pairing input: any non-empty PIN is accepted, confirmation is always `true`; no system dialog. |
+| `getAlias` / `setAlias`, `getBluetoothClass` (always `null`), `getType` / `getAddressType`, `BluetoothAdapter.getAddress()` / `getName()` | Local alias / fixed values (LE, PUBLIC, 02:00:00:00:00:00, BLE2WiFi Mock). |
+| `cancelDiscovery` / `isDiscovering` | `cancelDiscovery` always returns `true` (no-op); `isDiscovering` is always `false`. |
+| `ScanSettings.Builder.setScanMode` / `setNumOfMatches` / `setMatchMode` / `setLegacy` / `setPhy` | These settings fields are ignored (only callbackType and reportDelay are checked). |
 
-**部分支持 / 语义近似**
+**Partial support / approximate semantics**
 
-- `requestMtu` 映射 `mtu.request` 并更新该 link 分片阈值；**不做真实 ATT MTU 交换**。
-- `connectGatt` 仅 `TRANSPORT_LE` / `TRANSPORT_AUTO`；其它 transport 失败。
-- 分片写：`chunkLimit = min(mtu-3, writeLimit)`；总写上限来自 connect 的 `maxWriteLength`（缺省 512，最高 8192）；不是真实 GATT prepare/execute。
-- `createBond` 是 mock bond（BONDING → BONDED/NONE 广播）；无 SMP / 系统配对弹窗 / 真实系统 bond 广播。Android 14+ 标准 protected broadcast 被拒时改发 `dev.ble2wifi.action.BOND_STATE_CHANGED` 代理 action，只有被 Hook 的 `registerReceiver` 会翻译回标准 action/extras。
-- 首次 GATT 操作遇 `Link is not paired`（或 `gattStatus 0x05`）会自动 `pair` 后重试一次。
-- 扫描过滤只支持 `deviceAddress` / `deviceName` / `serviceUuid(+mask)`；`serviceUuid` 过滤在服务端做，mask 在本地匹配。
-- `getUuids()` 在 discover 前为 `null`；`fetchUuidsWithSdp()` 只在连接时有效。
-- `BluetoothDevice.getType()` 恒 `DEVICE_TYPE_LE`，`getAddressType()` 恒 `ADDRESS_TYPE_PUBLIC`。
+- `requestMtu` maps to `mtu.request` and updates the fragmentation threshold for that link; **no real ATT MTU exchange** is performed.
+- `connectGatt` accepts only `TRANSPORT_LE` / `TRANSPORT_AUTO`; other transports fail.
+- Fragmented writes: `chunkLimit = min(mtu-3, writeLimit)`; the total write limit comes from connect's `maxWriteLength` (default 512, max 8192); not real GATT prepare/execute.
+- `createBond` is a mock bond (BONDING → BONDED/NONE broadcasts); no SMP / system pairing prompt / real system bond broadcast. When Android 14+ rejects the standard protected broadcast, a `dev.ble2wifi.action.BOND_STATE_CHANGED` proxy action is sent instead, and only Hooked `registerReceiver` calls translate it back into the standard action/extras.
+- The first GATT operation that hits `Link is not paired` (or `gattStatus 0x05`) automatically `pair`s and retries once.
+- Scan filters support only `deviceAddress` / `deviceName` / `serviceUuid(+mask)`; `serviceUuid` filtering is performed on the server, while the mask is matched locally.
+- `getUuids()` is `null` before discover; `fetchUuidsWithSdp()` is only effective while connected.
+- `BluetoothDevice.getType()` is always `DEVICE_TYPE_LE`, and `getAddressType()` is always `ADDRESS_TYPE_PUBLIC`.
 
-### 2.4 Hook 限制（重要）
+### 2.4 Hook Limitations (Important)
 
-- **仅 debug buildType**：`BleHookPlugin` 用 `components.selector().withBuildType("debug")` 注册，Release 不插桩。
-- **仅 `ble2wifi.packages` 前缀**：`isInstrumentable` 要求类名以 `prefix + "."` 开头且不以 `dev.ble2wifi.BridgeBle` 开头；空值直接不插桩。前缀必须符合 `[a-zA-Z_$][\w$]*(\.[a-zA-Z_$][\w$]*)+`，否则插件报错。
-- **仅 PROJECT scope**：只改写 App 自己的项目源码类（`InstrumentationScope.PROJECT`）；依赖库 / AAR / 预编译 SDK / 注解处理器生成的代码不插桩。
-- **只改写 9 个类型 + 3 组 Context 方法**（见 2.2）。其它 `android.bluetooth.*` 类型（`BluetoothGattService`、`BluetoothLeAdvertiser`、`BluetoothGattServer` 等）仍是系统类；其中 `BluetoothGattService/Characteristic/Descriptor` 作为值对象正常工作。
-- **`getSystemService` 只改写 `(Ljava/lang/Class;)Ljava/lang/Object;` 重载**。字符串 `getSystemService("bluetooth")`、`getSystemService(Context.BLUETOOTH_SERVICE)` 不会被改写（自检会标 unsupported）。
-- **`registerReceiver` / `unregisterReceiver` 只改写 4 个 `BroadcastReceiver` 重载 + `unregisterReceiver(BroadcastReceiver)`**，且要求调用 owner 为 `android.content.Context` 或其父类链含 `android.content.Context`（`ClassContext` 可解析）——通过 `isContext()` 判定。`ContextCompat.registerReceiver`、manifest receiver、其它 helper 不在代理范围。
-- **反射 / 动态调用不会改写**：`Class.forName("android.bluetooth.BluetoothAdapter")`、`getDeclaredMethod`、动态代理、JNI 等仍指向系统类。自检只能识别 `Class.forName("android.bluetooth…")` 这类字面量。
-- **字符串常量池 / 常量字段的类型签名**：ClassRemapper 会重映射类型描述符，但字符串里的类名（如 `"android.bluetooth.BluetoothGatt"`）不受影响。
-- `ble2wifi.packages` 必须覆盖**调用 BLE 类型的类与回调类**（匿名内部类 / lambda 的合成类也在包内）。
-- `BridgeBle.configure` 必须在主线程、在扫描前调用；未 configure 时 `BluetoothAdapter.isEnabled()` 为 false、`getBluetoothLeScanner()` 返回 `null`、`startScan` 触发 `onScanFailed(INTERNAL_ERROR)`。
-- 一个 session 同时只允许一个 scan；再次 `startScan` 会 `onScanFailed(SCAN_FAILED_ALREADY_STARTED)`。
-- WS 断线后需重新 `configure` 再扫描/连接；`configure` 会关闭旧 socket 并新建 Session。
-- Android 14+（API 34）App 不能发 protected broadcast：Hook 的 `registerReceiver` 代理只对**被 Hook 的 registerReceiver 调用**有效；manifest 声明 / 其它接收器收不到 mock 的 bond 广播。
+- **Debug buildType only**: `BleHookPlugin` registers with `components.selector().withBuildType("debug")`; Release is not instrumented.
+- **Only `ble2wifi.packages` prefixes**: `isInstrumentable` requires the class name to start with `prefix + "."` and not start with `dev.ble2wifi.BridgeBle`; an empty value instruments nothing. Each prefix must match `[a-zA-Z_$][\w$]*(\.[a-zA-Z_$][\w$]*)+`, otherwise the plugin reports an error.
+- **PROJECT scope only**: only project source classes of the app itself are rewritten (`InstrumentationScope.PROJECT`); dependency libraries / AARs / precompiled SDKs / annotation-processor-generated code are not instrumented.
+- **Only 9 types + 3 groups of Context methods are rewritten** (see 2.2). Other `android.bluetooth.*` types (`BluetoothGattService`, `BluetoothLeAdvertiser`, `BluetoothGattServer`, etc.) remain system classes; `BluetoothGattService/Characteristic/Descriptor` work normally as value objects.
+- **`getSystemService` only rewrites the `(Ljava/lang/Class;)Ljava/lang/Object;` overload**. The string form `getSystemService("bluetooth")` and `getSystemService(Context.BLUETOOTH_SERVICE)` are not rewritten (the self-check reports them as unsupported).
+- **`registerReceiver` / `unregisterReceiver` only rewrite the 4 `BroadcastReceiver` overloads + `unregisterReceiver(BroadcastReceiver)`**, and require the call owner to be `android.content.Context` or have `android.content.Context` in its superclass chain (`ClassContext` resolvable) — determined by `isContext()`. `ContextCompat.registerReceiver`, manifest receivers, and other helpers are outside the proxy scope.
+- **Reflection / dynamic calls are not rewritten**: `Class.forName("android.bluetooth.BluetoothAdapter")`, `getDeclaredMethod`, dynamic proxies, JNI, etc. still point to system classes. The self-check only recognizes literals such as `Class.forName("android.bluetooth…")`.
+- **String constant pools / type signatures of constant fields**: ClassRemapper remaps type descriptors, but class names inside strings (e.g., `"android.bluetooth.BluetoothGatt"`) are unaffected.
+- `ble2wifi.packages` must cover the classes that **call BLE APIs and the callback classes** (anonymous inner classes / lambda synthetic classes are also in the package).
+- `BridgeBle.configure` must be called on the main thread before scanning; when not configured, `BluetoothAdapter.isEnabled()` is false, `getBluetoothLeScanner()` returns `null`, and `startScan` triggers `onScanFailed(INTERNAL_ERROR)`.
+- Only one scan is allowed per session at a time; a second `startScan` triggers `onScanFailed(SCAN_FAILED_ALREADY_STARTED)`.
+- After a WS disconnect, `configure` must be called again before scanning/connecting; `configure` closes the old socket and creates a new Session.
+- Android 14+ (API 34) apps cannot send protected broadcasts: the Hook's `registerReceiver` proxy only works for **Hooked `registerReceiver` calls**; manifest-declared receivers and other receivers do not receive mock bond broadcasts.
 
-### 2.5 Android 备注
+### 2.5 Android Notes
 
-- `BluetoothGattService` / `BluetoothGattCharacteristic` / `BluetoothGattDescriptor` 等由 BridgeBle 构造，`getUuid` / `getProperties` / `getValue` / `setValue` / `getDescriptor` 等系统方法正常。
-- `getServices()` 返回 `ArrayList` 拷贝；discover 前为空。
-- `onServiceChanged` 无自然事件源；`onCharacteristicChanged` 4 参状态重载不会被调用；localOnly 列表见 2.3。
-- **请求超时与断线**：单个 WS 请求 8s 超时只失败当前请求（GATT 回调失败状态、scan 映射 `SCAN_FAILED_INTERNAL_ERROR`），不关闭 WebSocket 或会话；迟到 result 被忽略；畸形 JSON/非 v1/二进制帧仍关闭会话。`requestTimeoutFailsOnlyTheGattOperationAndKeepsLinkAndSessionAlive` 由 Robolectric 测试覆盖。
-- **android-35 公共 API 表面审计**：`scripts/android-api-diff.mjs` 对比 9 个被 Hook 重映射类型与 android-35 `android.jar`，当前 **308/308 成员覆盖、0 missing、0 conflicts**（`android/api-diff-baseline.json` 为空）；覆盖不等于全部可用，无法模拟的 `openGattServer`、RFCOMM/L2CAP socket、旧 `startLeScan` 抛含方法名的 `UnsupportedOperationException`，`getProfileProxy`/`startDiscovery` 等 no-op/近似行为按 2.3 与缺口说明。
-- `getScanMode()` 恒 `SCAN_MODE_CONNECTABLE`；`isMultipleAdvertisementSupported` 等能力查询恒 `false`（`isLe2MPhySupported` 恒 `true`）。
-- Android 17（API 37）targetSdk ≥ 37 需要 `ACCESS_LOCAL_NETWORK` 运行时权限（Runtime 合并清单已声明，宿主需请求）。
-- 一个 Session 最多 16 条 GATT link（协议上限）；多设备由桌面端多设备模式 / `devices` 数组提供。
+- `BluetoothGattService` / `BluetoothGattCharacteristic` / `BluetoothGattDescriptor` etc. are constructed by BridgeBle; system methods such as `getUuid` / `getProperties` / `getValue` / `setValue` / `getDescriptor` work normally.
+- `getServices()` returns an `ArrayList` copy; it is empty before discover.
+- `onServiceChanged` has no natural event source; the 4-arg status overload of `onCharacteristicChanged` is never called; for the localOnly list see 2.3.
+- **Request timeouts and disconnects**: an 8s timeout on a single WS request fails only the current request (GATT callbacks report a failure status; scan maps to `SCAN_FAILED_INTERNAL_ERROR`) without closing the WebSocket or session; late results are ignored; malformed JSON / non-v1 / binary frames still close the session. `requestTimeoutFailsOnlyTheGattOperationAndKeepsLinkAndSessionAlive` is covered by a Robolectric test.
+- **android-35 public API surface audit**: `scripts/android-api-diff.mjs` compares the 9 Hook-remapped types against android-35 `android.jar`; currently **308/308 members covered, 0 missing, 0 conflicts** (`android/api-diff-baseline.json` is empty); coverage does not mean everything is usable. Non-simulatable `openGattServer`, RFCOMM/L2CAP sockets, and legacy `startLeScan` throw an `UnsupportedOperationException` containing the method name; no-op/approximate behavior such as `getProfileProxy` / `startDiscovery` is described in 2.3 and the gap notes.
+- `getScanMode()` is always `SCAN_MODE_CONNECTABLE`; capability queries such as `isMultipleAdvertisementSupported` are always `false` (`isLe2MPhySupported` is always `true`).
+- Android 17 (API 37) with targetSdk ≥ 37 requires the `ACCESS_LOCAL_NETWORK` runtime permission (declared in the Runtime merged manifest; the host must request it).
+- One Session allows at most 16 GATT links (protocol limit); multiple devices are provided by desktop multi-device mode / the `devices` array.
 
 ---
 
-## 3. 缺口 Top 列表（按影响排序）
+## 3. Top Gap List (ordered by impact)
 
-1. **iOS 外设角色 / 广播**：`CBPeripheralManager` 等完全未实现（只做 Central）。
-2. **iOS 后台 / 状态恢复**：`CBCentralManagerOptionRestoreIdentifierKey`、`willRestoreState`、`UIBackgroundModes` 均不支持。
-3. **iOS 显式 `CoreBluetooth.*` / 未导入兼容头 / 预编译 SDK 不接管**：只切换显式导入 BLE2WiFi 的源码；仅加 Pod 不够。
-4. **Android 广播 / 外设**：`BluetoothLeAdvertiser` 恒 `null`、`BluetoothGattServer` / `openGattServer` 未实现（后者调用抛清晰 `UnsupportedOperationException`，不再静默 `NoSuchMethodError`）。
-5. **Android Hook 覆盖面**：字符串 `getSystemService`、`ContextCompat`、反射、预编译依赖、非 debug、未列入 `ble2wifi.packages` 的类都不生效。
-6. **Android 扫描限制**：PendingIntent 扫描、`setReportDelay`、`setCallbackType` ≠ ALL_MATCHES、`setManufacturerData` / `setServiceData` / `setServiceSolicitationUuid` 过滤、`onBatchScanResults` 均不支持。
-7. **Android 经典蓝牙 / 旧扫描**：`startDiscovery` no-op/false；`startLeScan`、RFCOMM/L2CAP socket 创建/监听抛清晰 `UnsupportedOperationException`，`stopLeScan` 为安全 no-op。
-8. **localOnly（Android）**：`requestConnectionPriority`、`readRemoteRssi`、reliable write、PHY、`onServiceChanged`、`onConnectionPriorityChanged` 等无 WS 事件源。
-9. **localOnly（iOS）**：`readRSSI`、`discoverIncludedServices`、`synchronizeCallbacks`、`canSendWriteWithoutResponse`、`isPrimary`、`includedServices`。
-10. **声明但不触发 / 未声明回调**：`didModifyServices`、`peripheralIsReady`、`didUpdateANCSAuthorizationFor`、`onCharacteristicChanged` 4 参状态重载、`onServiceChanged`。
-11. **真实链路能力边界**：无真实射频/HCI、无 SMP 配对/链路加密、无真实 ATT MTU / prepare-execute 长写、无后台 BLE、无 HID/ANCS 系统服务。
-12. **Android 14+ bond 广播代理**：只对 Hook 改写的 `registerReceiver` 调用有效；manifest receiver / `ContextCompat.registerReceiver` 不生效。
-13. **iOS ObjC 兼容层自动化覆盖有限**：`BLEMode.h` 已映射 `CBDescriptor` 且 Demo 可编译/真机 Legacy smoke 通过，但逐项 ObjC API 单测仍少于 Swift；新增 API 时需同步兼容头映射与 ObjC 测试。
+1. **iOS peripheral role / advertising**: `CBPeripheralManager` etc. are completely unimplemented (Central only).
+2. **iOS background / state restoration**: `CBCentralManagerOptionRestoreIdentifierKey`, `willRestoreState`, and `UIBackgroundModes` are all unsupported.
+3. **iOS explicit `CoreBluetooth.*` / no compatibility header / prebuilt SDKs are not taken over**: only source that explicitly imports BLE2WiFi is switched; adding the Pod alone is not enough.
+4. **Android advertising / peripheral**: `BluetoothLeAdvertiser` is always `null`, and `BluetoothGattServer` / `openGattServer` are unimplemented (the latter now throws a clear `UnsupportedOperationException` instead of silently throwing `NoSuchMethodError`).
+5. **Android Hook coverage**: string `getSystemService`, `ContextCompat`, reflection, precompiled dependencies, non-Debug builds, and classes not listed in `ble2wifi.packages` do not take effect.
+6. **Android scanning limits**: PendingIntent scans, `setReportDelay`, `setCallbackType` ≠ ALL_MATCHES, `setManufacturerData` / `setServiceData` / `setServiceSolicitationUuid` filters, and `onBatchScanResults` are all unsupported.
+7. **Android classic Bluetooth / legacy scanning**: `startDiscovery` is a no-op/false; `startLeScan`, RFCOMM/L2CAP socket creation/listening throw a clear `UnsupportedOperationException`; `stopLeScan` is a safe no-op.
+8. **localOnly (Android)**: `requestConnectionPriority`, `readRemoteRssi`, reliable write, PHY, `onServiceChanged`, `onConnectionPriorityChanged`, etc. have no WS event source.
+9. **localOnly (iOS)**: `readRSSI`, `discoverIncludedServices`, `synchronizeCallbacks`, `canSendWriteWithoutResponse`, `isPrimary`, `includedServices`.
+10. **Declared but never triggered / undeclared callbacks**: `didModifyServices`, `peripheralIsReady`, `didUpdateANCSAuthorizationFor`, the 4-arg status overload of `onCharacteristicChanged`, `onServiceChanged`.
+11. **Real-link capability boundaries**: no real radio/HCI, no SMP pairing/link encryption, no real ATT MTU / prepare-execute long writes, no background BLE, no HID/ANCS system services.
+12. **Android 14+ bond broadcast proxy**: only effective for `registerReceiver` calls rewritten by the Hook; manifest receivers / `ContextCompat.registerReceiver` do not work.
+13. **Limited automated coverage of the iOS ObjC compatibility layer**: `BLEMode.h` already maps `CBDescriptor` and the Demo compiles / passes the real-device Legacy smoke, but per-API ObjC unit tests are still fewer than Swift ones; when adding APIs, keep compatibility-header mappings and ObjC tests in sync.
 
 ---
 
-## 4. 兼容性自检工具（sdk-selfcheck）
+## 4. Compatibility Self-Check Tool (sdk-selfcheck)
 
-### 4.1 快速开始
+### 4.1 Quick Start
 
 ```sh
 # 在仓库根执行：扫描 iOS + Android Demo（默认路径就是这两个 Demo）
@@ -420,49 +415,47 @@ node scripts/sdk-selfcheck.mjs --path app/src --fail-on none
 # 测试（11 项）
 node --test scripts/sdk-selfcheck.test.mjs
 ```
-
-根脚本（由 lead 在根 `package.json` 添加）：
+Root scripts (added to the root `package.json` by the lead):
 
 ```sh
 npm run selfcheck:sdk -- --platform all --path ios/demo --path android/demo
 npm run test:tools
 ```
+`selfcheck:sdk` is equivalent to `node scripts/sdk-selfcheck.mjs`; `test:tools` runs `node --test scripts/sdk-selfcheck.test.mjs` (plus the other tool tests).
 
-`selfcheck:sdk` 等价于 `node scripts/sdk-selfcheck.mjs`；`test:tools` 会跑 `node --test scripts/sdk-selfcheck.test.mjs`（以及其它工具测试）。
+### 4.2 Parameters
 
-### 4.2 参数
-
-| 参数 | 说明 |
+| Parameter | Description |
 | --- | --- |
-| `--platform <android\|ios\|all>` | 扫描平台，默认 `all`。只扫描对应扩展名的源码并过滤 integration hints。 |
-| `--path <file\|dir>` | 可重复。目录递归扫描；省略时默认仓库 Demo：`ios/demo` + `android/demo`（`--platform ios` 时只 `ios/demo`）。相对路径按 cwd 解析，默认路径按仓库根解析。 |
-| `--json` | 只向 stdout 输出 JSON 报告（可 `JSON.parse`）；退出码语义不变。 |
-| `--fail-on <statuses>` | 逗号分隔，可重复：`unsupported`、`unknown`、`localOnly`、`supported`、`none`。默认 `unsupported`（来自 manifest `selfcheck.defaultFailOn`）。 |
-| `--manifest <file>` | 覆盖清单路径，默认仓库根 `sdk-coverage.json`。 |
-| `-h` / `--help` | 帮助。 |
+| `--platform <android\|ios\|all>` | Platform(s) to scan, default `all`. Only source files with the matching extensions are scanned, and integration hints are filtered accordingly. |
+| `--path <file\|dir>` | Repeatable. Directories are scanned recursively; when omitted, defaults to the repository Demos: `ios/demo` + `android/demo` (only `ios/demo` with `--platform ios`). Relative paths resolve against cwd; default paths resolve against the repository root. |
+| `--json` | Writes only a JSON report to stdout (safe for `JSON.parse`); exit-code semantics are unchanged. |
+| `--fail-on <statuses>` | Comma-separated, repeatable: `unsupported`, `unknown`, `localOnly`, `supported`, `none`. Default `unsupported` (from manifest `selfcheck.defaultFailOn`). |
+| `--manifest <file>` | Overrides the manifest path; defaults to `sdk-coverage.json` at the repository root. |
+| `-h` / `--help` | Help. |
 
-### 4.3 退出码
+### 4.3 Exit Codes
 
-| 退出码 | 含义 |
+| Exit code | Meaning |
 | --- | --- |
-| `0` | 扫描完成，未命中 `--fail-on` 指定的状态（默认只查 `unsupported`；unknown / localOnly / supported 不失败） |
-| `1` | 用法 / IO 错误：未知参数、路径不存在、无 `--platform` 合法值、没有可扫描文件、manifest 不可读等 |
-| `2` | 命中 `--fail-on` 指定的状态（默认 `unsupported`）。`--fail-on unknown` 时 unknown 也会返回 2。`--fail-on none` 永不返回 2。 |
+| `0` | Scan completed without hitting any status specified by `--fail-on` (by default only `unsupported` is checked; unknown / localOnly / supported do not fail) |
+| `1` | Usage / IO error: unknown argument, non-existent path, no valid `--platform` value, no scannable files, unreadable manifest, etc. |
+| `2` | A status specified by `--fail-on` was hit (default `unsupported`). With `--fail-on unknown`, unknown also returns 2. `--fail-on none` never returns 2. |
 
-> 注意：`--json` 模式下 stdout 是纯 JSON；错误信息走 stderr。管道提前关闭（如 `| head`）会安静退出。
+> Note: in `--json` mode, stdout is pure JSON and error messages go to stderr. If the pipe closes early (e.g., `| head`), the process exits quietly.
 
-### 4.4 扫描范围
+### 4.4 Scan Scope
 
-- 源码：`.swift` / `.m` / `.mm` / `.h` → iOS；`.java` / `.kt` → Android。
-- 配置文件（只用于 integration hints，不产生 findings）：`Podfile`、`gradle.properties`、`AndroidManifest.xml`、`Info.plist`、`*.gradle` / `*.gradle.kts`、`*.xcconfig`、`*.pbxproj`。
-- 默认忽略目录（见 manifest `selfcheck.ignoreDirectories`）：`.git`、`node_modules`、`build`、`.build`、`.gradle`、`DerivedData`、`Pods`、`out`、`dist`、`test-results`、`playwright-report`、`.swiftpm`、`.idea`、`coverage`。
-- 注释会被剥离；**默认不匹配字符串字面量**（避免日志里提到 CBPeripheralManager 被误报）。仅 `matchInStrings: true` 的规则（`getSystemService("bluetooth")`、`Class.forName("android.bluetooth…")`）会看字符串内容。
-- 显式传入的非源码/非配置文件会被跳过并列入 `warnings`；显式目录里的不支持文件静默忽略。
-- **自检对象是宿主 App 源码**，不要用 `--path .` 扫本仓库根：那会扫到 SDK 自身实现、Thinkcar 子规格与 SDK 测试（预期会出现 unsupported/unknown，例如 `CBPeripheralManager`、`BLE2WiFiThinkcar*`）。默认（无 `--path`）只扫 `ios/demo` 与 `android/demo`，是 PASS 的 Demo 基线。
+- Source: `.swift` / `.m` / `.mm` / `.h` → iOS; `.java` / `.kt` → Android.
+- Config files (used only for integration hints and never produce findings): `Podfile`, `gradle.properties`, `AndroidManifest.xml`, `Info.plist`, `*.gradle` / `*.gradle.kts`, `*.xcconfig`, `*.pbxproj`.
+- Default ignored directories (see manifest `selfcheck.ignoreDirectories`): `.git`, `node_modules`, `build`, `.build`, `.gradle`, `DerivedData`, `Pods`, `out`, `dist`, `test-results`, `playwright-report`, `.swiftpm`, `.idea`, `coverage`.
+- Comments are stripped; **string literals are not matched by default** (so names such as CBPeripheralManager mentioned in logs are not falsely reported). Only rules with `matchInStrings: true` (such as `getSystemService("bluetooth")` and `Class.forName("android.bluetooth…")`) inspect string contents.
+- Explicitly passed non-source/non-config files are skipped and listed in `warnings`; unsupported files inside explicit directories are silently ignored.
+- **The self-check targets host-app source code**; do not run `--path .` on this repository root: that would scan the SDK's own implementation, Thinkcar sub-specs, and SDK tests (unsupported/unknown findings are expected there, e.g., `CBPeripheralManager`, `BLE2WiFiThinkcar*`). The default (no `--path`) scans only `ios/demo` and `android/demo`, which are passing Demo baselines.
 
-### 4.5 规则来源与 manifest 结构
+### 4.5 Rule Sources and Manifest Structure
 
-`sdk-coverage.json` 同时是**文档数据源**与**扫描规则源**：
+`sdk-coverage.json` is both the **documentation data source** and the **scan rule source**:
 
 ```text
 version: 1
@@ -477,15 +470,14 @@ selfcheck = {
   unknown: { ios:{pattern, knownSymbols[], advice}, android:{...} }
 }
 ```
+- In `rules`, each rule's `patterns` are JavaScript regular expressions (global match); `platform` limits them to the corresponding files.
+- `status` ∈ `supported | unsupported | localOnly | unknown`; `kind` ∈ `class | method | callback | constant | option | property | usage | hook | token`.
+- `matchInStrings: true` means the rule matches on text with string contents preserved; all other rules match on text with comments stripped and string contents blanked out.
+- The `unknown` `pattern` matches on text with strings blanked out in the same way; if the matched token is not in `knownSymbols`, it is reported as `unknown` (rule id `unknown-token`).
+- Each finding carries `rule`, `label`, `matched`, `file`, `line`, `column`, `snippet`, `advice`, and `source` (source-code basis).
+- After changing the SDK: update the manifest → run `node --test scripts/sdk-selfcheck.test.mjs` → run the Demo self-check → update this document and `updated` in `sdk-coverage.json`.
 
-- 每条 `rules` 的 `patterns` 是 JavaScript 正则（全局匹配）；按 `platform` 只作用于对应文件。
-- `status` ∈ `supported | unsupported | localOnly | unknown`；`kind` ∈ `class | method | callback | constant | option | property | usage | hook | token`。
-- `matchInStrings: true` 表示该规则在保留字符串内容的文本上匹配；其余规则在「注释剥离 + 字符串内容抹空」的文本上匹配。
-- `unknown` 的 `pattern` 在同样抹空字符串的文本上匹配；命中的 token 若不在 `knownSymbols` 中即报 `unknown`（规则 id 为 `unknown-token`）。
-- 每条 finding 会带 `rule`、`label`、`matched`、`file`、`line`、`column`、`snippet`、`advice`、`source`（源码依据）。
-- 修改 SDK 后：改 manifest → 跑 `node --test scripts/sdk-selfcheck.test.mjs` → 跑 Demo 自检 → 更新本文件与 `sdk-coverage.json` 的 `updated`。
-
-示例规则（iOS 扫描）：
+Example rule (iOS scan):
 
 ```json
 {
@@ -499,10 +491,11 @@ selfcheck = {
   "source": "Central.swift:132"
 }
 ```
+The `advice` text in the example is reproduced verbatim from the original manifest (human-readable guidance, not a machine token).
 
-### 4.6 如何看报告
+### 4.6 How to Read the Report
 
-**文本报告**（默认）：先给摘要（扫描文件数 / 结果计数 / PASS|FAIL），然后按 `UNSUPPORTED → UNKNOWN → LOCALONLY → SUPPORTED` 分组列出每条 finding。`UNSUPPORTED` / `UNKNOWN` / `LOCALONLY` 逐条给出匹配项、规则、建议与源码行；命中很多的 `SUPPORTED` 用单行 `file:line:col + 匹配项 + 建议` 展示（完整字段用 `--json`）：
+**Text report** (default): it first prints a summary (files scanned / finding counts / PASS|FAIL), then lists each finding grouped as `UNSUPPORTED → UNKNOWN → LOCALONLY → SUPPORTED`. For `UNSUPPORTED` / `UNKNOWN` / `LOCALONLY`, it prints the match, rule, advice, and source line individually; frequent `SUPPORTED` hits are shown on a single line as `file:line:col + 匹配项 + 建议` (that is, file:line:col + match + advice; use `--json` for the full fields):
 
 ```text
 [android] android/demo/src/.../GenericSmokeActivity.java:342:26  BluetoothAdapter.cancelDiscovery() / isDiscovering()
@@ -510,87 +503,87 @@ selfcheck = {
     建议: localOnly：cancelDiscovery 恒 true（no-op）、isDiscovering 恒 false；经典 discovery 不模拟。
     源码: !adapter.cancelDiscovery() || !adapter.getBondedDevices().isEmpty()) {
 ```
+Finally comes `INTEGRATION HINTS` (informational only; does not affect the exit code) and optional `WARNINGS`. Focus on `UNSUPPORTED`: it means the call definitively will not take effect, so either change the code or accept the limitation; `UNKNOWN` needs manual confirmation; `LOCALONLY` is not an error, but you should know it has no WS effect.
 
-最后是 `INTEGRATION HINTS`（仅提示，不影响退出码）与可选的 `WARNINGS`。重点看 `UNSUPPORTED`：它表示该调用明确不会生效，需要改代码或接受限制；`UNKNOWN` 需要人工确认；`LOCALONLY` 不是错误，但要知道它没有 WS 效果。
+**JSON report** (`--json`):
 
-**JSON 报告**（`--json`）：
-
-| 字段 | 说明 |
+| Field | Description |
 | --- | --- |
 | `schema` | `"ble2wifi-sdk-selfcheck/v1"` |
-| `manifestVersion` / `manifest` | manifest 版本与路径 |
-| `generatedAt` / `platform` / `failOn` / `paths` | 本次运行的输入 |
-| `summary.filesScanned` / `codeFiles{ios,android}` / `configFiles` / `skippedByPlatform` | 扫描范围统计 |
-| `summary.findings{supported,unsupported,localOnly,unknown}` | 与 `findings[]` 计数一致 |
-| `summary.integrationHints{found,missing,warning,info}` | 提示计数 |
-| `summary.failed` / `summary.exitCode` | 是否命中 fail-on / 对应退出码 |
-| `findings[]` | `platform`、`status`、`rule`、`kind`、`label`、`matched`、`file`、`line`、`column`、`snippet`、`advice`、`source` |
-| `integration[]` | `platform`、`id`、`status`（`found/missing/warning/info`）、`message`、`file`、`line`、`snippet`、`advice` |
-| `warnings[]` | 跳过/读取问题等非致命告警 |
+| `manifestVersion` / `manifest` | Manifest version and path |
+| `generatedAt` / `platform` / `failOn` / `paths` | Inputs to this run |
+| `summary.filesScanned` / `codeFiles{ios,android}` / `configFiles` / `skippedByPlatform` | Scan-scope statistics |
+| `summary.findings{supported,unsupported,localOnly,unknown}` | Consistent with the counts in `findings[]` |
+| `summary.integrationHints{found,missing,warning,info}` | Hint counts |
+| `summary.failed` / `summary.exitCode` | Whether fail-on was hit / the corresponding exit code |
+| `findings[]` | `platform`, `status`, `rule`, `kind`, `label`, `matched`, `file`, `line`, `column`, `snippet`, `advice`, `source` |
+| `integration[]` | `platform`, `id`, `status` (`found/missing/warning/info`), `message`, `file`, `line`, `snippet`, `advice` |
+| `warnings[]` | Non-fatal warnings such as skipped/unreadable inputs |
 
-**integration hints**（只提示，不计入 `findings`、不影响退出码）：
+**Integration hints** (informational only; not counted in `findings` and do not affect the exit code):
 
-- iOS：`Podfile` 的 BLE2WiFi pod、`import BLE2WiFi`、`@import/#import <BLE2WiFi/…>`、`#if BLE2WIFI`、`BLE2WiFiConfiguration.configure` / `configureWithURL/Endpoint`、Xcode 工程里的 `BLE2WIFI` 编译条件、`Info.plist` 的 `NSLocalNetworkUsageDescription`；缺失时给 `missing` 提示（例如未发现 `#if BLE2WIFI` / 未发现 configure / ObjC 文件未导入兼容头 / 未发现 `allowInsecure: true`）。
-- Android：`dev.ble2wifi.hook` 插件、`dev.ble2wifi:runtime` 依赖、`ble2wifi.packages`、`BridgeBle.configure(...)`、`getSystemService(BluetoothManager.class)`、`usesCleartextTraffic="true"`、`ACCESS_LOCAL_NETWORK`；缺失时给 `missing` / `info` / `warning`。
-- 若 `--path` 没覆盖构建文件（例如只扫 `android/demo/src`），`android-gradle` 会显示 `info` 提示「未扫描到 Gradle 构建文件」，这不是错误。
+- iOS: the BLE2WiFi pod in `Podfile`, `import BLE2WiFi`, `@import/#import <BLE2WiFi/…>`, `#if BLE2WIFI`, `BLE2WiFiConfiguration.configure` / `configureWithURL/Endpoint`, the `BLE2WIFI` build condition in the Xcode project, and `NSLocalNetworkUsageDescription` in `Info.plist`; when absent, a `missing` hint is emitted (for example, no `#if BLE2WIFI` found, no configure call found, an ObjC file did not import the compatibility header, or `allowInsecure: true` was not found).
+- Android: the `dev.ble2wifi.hook` plugin, `dev.ble2wifi:runtime` dependency, `ble2wifi.packages`, `BridgeBle.configure(...)`, `getSystemService(BluetoothManager.class)`, `usesCleartextTraffic="true"`, and `ACCESS_LOCAL_NETWORK`; when absent, `missing` / `info` / `warning` hints are emitted.
+- If `--path` does not cover build files (e.g., scanning only `android/demo/src`), `android-gradle` shows an `info` hint ("no Gradle build files scanned"); this is not an error.
 
-### 4.7 Demo 试跑结果（2026-12-23，真实输出）
+### 4.7 Demo Trial Run Results (2026-12-23, actual output)
 
-命令：`node scripts/sdk-selfcheck.mjs --platform all --path ios/demo --path android/demo`
+Command: `node scripts/sdk-selfcheck.mjs --platform all --path ios/demo --path android/demo`
+
+The block below is the actual recorded stdout, reproduced verbatim (the CLI prints Chinese; the numbers and statuses are unchanged):
 
 ```text
 扫描: 14 个源码文件 (ios 11, android 3), 8 个配置文件
 结果: supported 210 · unsupported 0 · localOnly 21 · unknown 0  =>  PASS (exit 0)
 integration hints: 13 found (0 missing / 0 warning / 0 info)
 ```
+- iOS: 11 source files (Swift 3 + ObjC .m 3 + headers 3 + Shared 2), 3 config files (Podfile / Info.plist / project.pbxproj); supported 81 / localOnly 2 / unsupported 0 / unknown 0; hints 7 found.
+- Android: 3 source files (`android/demo/src/debug/java/dev/ble2wifi/demo/*.java`) + 5 config files (build.gradle / settings.gradle / gradle.properties / two AndroidManifest files); supported 129 / localOnly 19 / unsupported 0 / unknown 0; hints 3 found + 1 info (when scanning only `android/demo/src`).
+- Overall: supported 210, localOnly 21, unsupported 0, unknown 0, integration found 13.
+- localOnly hits mainly come from API surfaces the Demo actively exercises: `requestConnectionPriority`, `readRemoteRssi`, reliable write, `readPhy` / `setPreferredPhy`, `onConnectionPriorityChanged`, `onReadRemoteRssi`, `onReliableWriteCompleted`, `onPhyUpdate` / `onPhyRead`, `onServiceChanged`, `flushPendingScanResults`, `cancelDiscovery`, `getAlias`, `getBluetoothClass`, `BluetoothAdapter.getAddress/getName`, etc.; on iOS: `readRSSI` / `discoverIncludedServices` / `canSendWriteWithoutResponse` / `synchronizeCallbacks` / `didReadRSSI` / `didDiscoverIncludedServicesFor`.
+- 0 unknown: all BLE types used by the Demo are in the manifest's knownSymbols; 0 unsupported: the Demo only uses supported APIs (and unsupported names in comments/strings are correctly ignored).
+- Scanning only `--platform android --path android/demo/src`: 3 source files, supported 129 / localOnly 19 / unsupported 0 / unknown 0, exit 0; integration 3 found + 1 info (no Gradle files scanned).
 
-- iOS：11 个源码文件（Swift 3 + ObjC .m 3 + 头文件 3 + Shared 2）、3 个配置文件（Podfile / Info.plist / project.pbxproj）；supported 81 / localOnly 2 / unsupported 0 / unknown 0；hints 7 found。
-- Android：3 个源码文件（`android/demo/src/debug/java/dev/ble2wifi/demo/*.java`）+ 5 个配置（build.gradle / settings.gradle / gradle.properties / 两个 AndroidManifest）；supported 129 / localOnly 19 / unsupported 0 / unknown 0；hints 3 found + 1 info（只扫 `android/demo/src` 时）。
-- 全量：supported 210，localOnly 21，unsupported 0，unknown 0，integration found 13。
-- localOnly 命中主要来自 Demo 主动验证的 API 面：`requestConnectionPriority`、`readRemoteRssi`、reliable write、`readPhy` / `setPreferredPhy`、`onConnectionPriorityChanged`、`onReadRemoteRssi`、`onReliableWriteCompleted`、`onPhyUpdate` / `onPhyRead`、`onServiceChanged`、`flushPendingScanResults`、`cancelDiscovery`、`getAlias`、`getBluetoothClass`、`BluetoothAdapter.getAddress/getName` 等；iOS 的 `readRSSI` / `discoverIncludedServices` / `canSendWriteWithoutResponse` / `synchronizeCallbacks` / `didReadRSSI` / `didDiscoverIncludedServicesFor`。
-- 0 个 unknown：Demo 使用的 BLE 类型都在 manifest 的 knownSymbols 中；0 个 unsupported：Demo 只使用受支持 API（且注释/字符串中的不支持名称已被正确忽略）。
-- 只扫 `--platform android --path android/demo/src`：3 个源码文件，supported 129 / localOnly 19 / unsupported 0 / unknown 0，exit 0；integration 3 found + 1 info（未扫描到 Gradle 文件）。
+The Demo's `android/demo/build.gradle`, `gradle.properties`, `ios/demo/Podfile`, `Info.plist`, and `project.pbxproj` all cover integration hints, so the full scan reports 13 found.
 
-Demo 的 `android/demo/build.gradle`、`gradle.properties`、`ios/demo/Podfile`、`Info.plist`、`project.pbxproj` 都覆盖了 integration hints，因此全量扫描为 13 found。
+### 4.8 Tests
 
-### 4.8 测试
+`node --test scripts/sdk-selfcheck.test.mjs`: all 11 tests pass (`node --test` takes about 2–4 s). Fixtures live in `scripts/fixtures/sdk-selfcheck/`:
 
-`node --test scripts/sdk-selfcheck.test.mjs`：11 项全部通过（`node --test` 约 2–4 秒）。fixture 位于 `scripts/fixtures/sdk-selfcheck/`：
-
-| fixture | 覆盖 |
+| Fixture | Coverage |
 | --- | --- |
-| `ios/supported.swift` | supported 命中、localOnly 命中、注释/字符串里的 unsupported 名称不误报 |
-| `ios/unsupported.swift` | `CBPeripheralManager` / restore option / `CoreBluetooth.*` → exit 2，file:line 正确 |
-| `ios/unknown.swift` | `CBAdvertisementDataScanResponseDataKey` → unknown，默认 exit 0；`--fail-on unknown` → exit 2 |
-| `android/SupportedHost.java` | Android supported / localOnly 命中，注释/字符串不误报 |
-| `android/UnsupportedHost.java` | 广播、discovery、字符串 `getSystemService`、`startLeScan`、`setReportDelay`、`setManufacturerData` → exit 2 |
-| `android/UnknownHost.java` | `BluetoothHeadset` token 与 `setCallbackType` → unknown，exit 0 |
-| `integration/**` | Podfile / import / `#if BLE2WIFI` / hook / packages / configure / cleartext 等 10 条 found hints |
+| `ios/supported.swift` | supported hits, localOnly hits, and no false reports for unsupported names in comments/strings |
+| `ios/unsupported.swift` | `CBPeripheralManager` / restore option / `CoreBluetooth.*` → exit 2, correct file:line |
+| `ios/unknown.swift` | `CBAdvertisementDataScanResponseDataKey` → unknown, default exit 0; `--fail-on unknown` → exit 2 |
+| `android/SupportedHost.java` | Android supported / localOnly hits; no false reports from comments/strings |
+| `android/UnsupportedHost.java` | Advertising, discovery, string `getSystemService`, `startLeScan`, `setReportDelay`, `setManufacturerData` → exit 2 |
+| `android/UnknownHost.java` | `BluetoothHeadset` token and `setCallbackType` → unknown, exit 0 |
+| `integration/**` | 10 found hints covering Podfile / import / `#if BLE2WIFI` / hook / packages / configure / cleartext, etc. |
 
-测试还覆盖：`--json` 可解析与计数一致、`--platform` 过滤与 skipped 计数、`--fail-on` 逗号列表 / `none`、`--path` 可重复 + 目录递归、Demo 扫描（supported > 100、无 unsupported/unknown、integration 全部 found）、路径不存在 / 未知参数 / 非法 platform → exit 1、`--help` → exit 0。
-
----
-
-## 5. 已知无法静态判断项（限制）
-
-自检是**文本/正则静态扫描**，不是编译器、类型检查器或运行时验证：
-
-1. **反射 / 动态分派 / 动态代理 / JNI**：`Class.forName` 以外的动态类名、`getDeclaredMethod`、变量方法名无法识别（只识别字面量 `Class.forName("android.bluetooth…")`）。
-2. **预编译依赖 / AAR / 生成代码**：这些代码不在扫描范围，也不被 Android Hook 改写；需人工确认它们是否也调用 BLE API。
-3. **跨文件条件编译与构建变体**：`#if BLE2WIFI`、`BuildConfig`、flavor、Gradle 变量拼接不参与判定；扫描按源码文本统计，不判断该分支是否真的编译。
-4. **重载 / 泛型 / Kotlin 扩展**：规则是正则，不解析签名；例如 `onCharacteristicChanged` 4 参重载用文本模式识别，多行 / 换行签名可能漏判；同名方法在不同类上的调用可能误判（如 `getServiceData` / `getName` 等已尽量加语境，但不能保证）。
-5. **数据流 / 类型推断**：`getSystemService` 的变量参数、`ContextCompat` 的间接调用、包装 helper（`BluetoothHelper.getAdapter()`）无法识别；已知类上的未列方法不会被逐一发现。
-6. **未知 token 启发式**：只覆盖 `CB*` / `BLE2WiFi*` / `Bluetooth*` / `Scan*` 命名；其它命名风格的 BLE 封装（如自研 `BleClient`）不会命中，需人工看代码。
-7. **integration hints 只做存在性提示**：不解析 Gradle 配置是否正确、是否生效；未扫描到构建文件时的 `missing` 提示不代表配置缺失（可能只是 `--path` 没覆盖），不能当作错误。
-8. **动态配置**：运行时 `configure` 的 URL / token / allowInsecure、`ble2wifi.packages` 是否覆盖调用方、是否 debug 构建，都需要构建/运行验证。
-9. **默认忽略目录内的源码**（`build`、`Pods`、`DerivedData`、`.build` 等）不扫描；如确有源码放在这些目录需显式 `--path` 指定文件（目录遍历仍会忽略其下同名目录）。
-10. **不能替代编译与真机验收**：`unsupported` 是明确不生效项；`unknown` 需人工确认；最终以 `node --test`、各平台构建/测试与真机验收为准。
+Tests also cover: `--json` is parseable and counts are consistent; `--platform` filtering and skipped counts; `--fail-on` comma lists / `none`; repeatable `--path` + directory recursion; Demo scanning (supported > 100, no unsupported/unknown, all integration hints found); non-existent path / unknown argument / invalid platform → exit 1; `--help` → exit 0.
 
 ---
 
-## 6. 维护
+## 5. Known Items That Cannot Be Statically Determined (Limitations)
 
-- 改 SDK 行为 → 同步 `sdk-coverage.json` 的 `platforms.*` 与 `selfcheck.rules`（`source` 指向源码行）→ 跑 `node --test scripts/sdk-selfcheck.test.mjs` → 跑 Demo 自检 → 更新本文档与 `updated`。
-- 新增宿主检测规则：在 `selfcheck.rules` 增加 `{id, platform, status, kind, label, patterns, advice, source}`；若需匹配字符串字面量，加 `"matchInStrings": true`。
-- 新增已知符号：更新 `selfcheck.unknown.<platform>.knownSymbols`（否则会被报 `unknown`）。
-- 不修改 SDK 源码或 `package.json`（根脚本由 lead 维护）。
+The self-check is a **text/regex static scan**, not a compiler, type checker, or runtime verification:
+
+1. **Reflection / dynamic dispatch / dynamic proxies / JNI**: dynamic class names other than `Class.forName`, `getDeclaredMethod`, and method names held in variables cannot be recognized (only the literal `Class.forName("android.bluetooth…")` is recognized).
+2. **Precompiled dependencies / AARs / generated code**: these are outside the scan scope and are not rewritten by the Android Hook; manually confirm whether they also call BLE APIs.
+3. **Cross-file conditional compilation and build variants**: `#if BLE2WIFI`, `BuildConfig`, flavors, and Gradle variable concatenation do not participate in the decision; scanning counts source text without judging whether a branch actually compiles.
+4. **Overloads / generics / Kotlin extensions**: rules are regular expressions and do not parse signatures; for example, the 4-arg `onCharacteristicChanged` overload is recognized by text pattern, so multi-line / wrapped signatures may be missed; calls to same-named methods on different classes may be misjudged (context is added where possible for `getServiceData` / `getName`, etc., but it cannot be guaranteed).
+5. **Data flow / type inference**: variable arguments to `getSystemService`, indirect `ContextCompat` calls, and wrapper helpers (`BluetoothHelper.getAdapter()`) are not recognized; unlisted methods on known classes are not discovered individually.
+6. **Unknown-token heuristic**: only the `CB*` / `BLE2WiFi*` / `Bluetooth*` / `Scan*` naming families are covered; BLE wrappers with other naming styles (e.g., an in-house `BleClient`) will not match and need manual code review.
+7. **Integration hints only indicate presence**: they do not verify whether Gradle configuration is correct or effective; a `missing` hint when build files were not scanned does not mean the configuration is absent (it may just not be covered by `--path`) and must not be treated as an error.
+8. **Dynamic configuration**: the URL / token / allowInsecure passed to runtime `configure`, whether `ble2wifi.packages` covers the callers, and whether the build is Debug all require build/run verification.
+9. **Source in default-ignored directories** (`build`, `Pods`, `DerivedData`, `.build`, etc.) is not scanned; if source really lives in such a directory, pass explicit files via `--path` (directory traversal still ignores same-named directories below).
+10. **Not a substitute for compilation and real-device acceptance**: `unsupported` items definitively do not take effect; `unknown` needs manual confirmation; the final authority is `node --test`, each platform's builds/tests, and real-device acceptance.
+
+---
+
+## 6. Maintenance
+
+- When changing SDK behavior → update `platforms.*` and `selfcheck.rules` in `sdk-coverage.json` (`source` points to the source line) → run `node --test scripts/sdk-selfcheck.test.mjs` → run the Demo self-check → update this document and `updated`.
+- To add a host detection rule: add `{id, platform, status, kind, label, patterns, advice, source}` to `selfcheck.rules`; if string literals must be matched, add `"matchInStrings": true`.
+- To add known symbols: update `selfcheck.unknown.<platform>.knownSymbols` (otherwise they are reported as `unknown`).
+- Do not modify SDK source or `package.json` (root scripts are maintained by the lead).

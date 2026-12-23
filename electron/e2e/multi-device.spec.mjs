@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { createServer } from 'node:net';
 import { once } from 'node:events';
 import { WebSocket } from 'ws';
+import { useChinese } from './language.mjs';
 
 async function unusedPort() {
   const server = createServer().listen(0, '127.0.0.1');
@@ -56,6 +57,7 @@ test.beforeEach(async ({ page, request }) => {
   page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
   page.on('dialog', (dialog) => dialog.accept());
   page.__errors = errors;
+  await useChinese(page);
   await page.goto('/ui/index.html');
 });
 test.afterEach(async ({ page }) => { expect(page.__errors).toEqual([]); });

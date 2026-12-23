@@ -1,26 +1,25 @@
-# ble2wifi-capture/v1：通用抓包导入 / 回放
+# ble2wifi-capture/v1: Generic Capture Import / Replay
 
-`ble2wifi-capture/v1` 是 **BLE2WiFi WS v1 JSON 会话的转写**。它把一次 WebSocket 联调里的
-请求、result 和事件保存成可重复回放的 JSON，并可由录制结果生成 DeviceProfile v3 草稿。
+> **English** | [简体中文](capture-format.zh-CN.md)
 
-实现位置：
+`ble2wifi-capture/v1` is a **transcription of BLE2WiFi WS v1 JSON sessions**. It saves the requests, results, and events from a WebSocket debugging session as replayable JSON, and can generate a DeviceProfile v3 draft from a recording.
 
-- [`simulator/capture.mjs`](../simulator/capture.mjs)：`validateCapture`、`captureToProfile`、`replayCapture` 与 `CaptureError`
-- [`simulator/capture-cli.mjs`](../simulator/capture-cli.mjs)：`import` / `replay` 命令行
-- [`examples/custom-device/capture.json`](../examples/custom-device/capture.json)：配合 `examples/custom-device/device-profile.json` 的完整可回放示例
-- [`simulator/capture.test.mjs`](../simulator/capture.test.mjs)：校验、导入、回放与 CLI 测试
+Implementation locations:
 
-## 边界：这不是 btsnoop / HCI 抓包
+- [`simulator/capture.mjs`](../simulator/capture.mjs): `validateCapture`, `captureToProfile`, `replayCapture`, and `CaptureError`
+- [`simulator/capture-cli.mjs`](../simulator/capture-cli.mjs): `import` / `replay` command line
+- [`examples/custom-device/capture.json`](../examples/custom-device/capture.json): a complete replayable example for `examples/custom-device/device-profile.json`
+- [`simulator/capture.test.mjs`](../simulator/capture.test.mjs): validation, import, replay, and CLI tests
 
-- 本格式**不是** btsnoop、HCI、ATT 或 radio 层抓包，不读取 `.pcap` / `.pcapng` / `.btsnoop` 文件；
-  也不还原 RF 时间线、重传、连接参数或真实时延。要导入这些格式，需要自行转换成下面的步骤结构。
-- 仅表达本仓库 WS v1 协议的 JSON 帧：请求 `{v:1, kind:"request", id, op, ...fields}`、
-  result `{v:1, kind:"result", id, ok, ...}`、事件 `{v:1, kind:"event", event, ...}`。
-- 一份抓包 = 一个 endpoint、一条连接的线性步骤序列；不支持多设备并发或乱序并行。
-- 回放只保证**顺序**，不重放录制时的真实耗时；`timeoutMs` 是每次等待的上限。
-- 没有内置自动录制器（见“如何产生”）；Electron 设备库提供“导入抓包”按钮，把 capture 转为未保存的 GATT 骨架草稿（见“当前限制”）。
+## Boundary: This Is Not a btsnoop / HCI Capture
 
-## 顶层结构
+- This format is **not** a btsnoop, HCI, ATT, or radio-layer capture; it does not read `.pcap` / `.pcapng` / `.btsnoop` files, nor does it reconstruct RF timelines, retransmissions, connection parameters, or real latency. To import those formats, convert them yourself into the step structure below.
+- It only represents JSON frames of this repository's WS v1 protocol: requests `{v:1, kind:"request", id, op, ...fields}`, results `{v:1, kind:"result", id, ok, ...}`, and events `{v:1, kind:"event", event, ...}`.
+- One capture = one endpoint, one connection's linear step sequence; multi-device concurrency or out-of-order parallelism is not supported.
+- Replay guarantees only **order**; it does not replay the real timing of the recording. `timeoutMs` is the upper bound for each wait.
+- There is no built-in automatic recorder (see "How to Produce a Capture"); Electron Device Library provides an "Import Capture" button that turns a capture into an unsaved GATT skeleton draft (see "Current Limitations").
+
+## Top-Level Structure
 
 ```json
 {
@@ -45,17 +44,15 @@
 }
 ```
 
-| 字段 | 必填 | 说明 |
+| Field | Required | Description |
 | --- | --- | --- |
-| `format` | 是 | 固定为 `ble2wifi-capture` |
-| `version` | 是 | 固定为数字 `1`（当前仅支持 v1） |
-| `name` | 是 | 1–64 个字符的抓包名称；也是生成 profile 的默认 `name` |
-| `peripheral` | 否 | `{ name?, address?, deviceId? }`，仅这三个键；地址为合法 MAC，deviceId 为 UUID。未写时由 `scan.result` 推断 |
-| `steps` | 是 | 非空数组，见下 |
+| `format` | yes | Fixed to `ble2wifi-capture` |
+| `version` | yes | Fixed to the number `1` (only v1 is currently supported) |
+| `name` | yes | Capture name, 1–64 characters; also the default `name` of the generated profile |
+| `peripheral` | no | `{ name?, address?, deviceId? }`, only these three keys; address is a valid MAC and deviceId is a UUID. Inferred from `scan.result` when omitted |
+| `steps` | yes | Non-empty array, see below |
 
-校验是严格的：未知顶层键、未知 step 键、未知 `peripheral` 键都会被拒绝；错误信息带 `capture.steps[i].xxx`
-形式的路径，`CaptureError.code === 'CAPTURE_INVALID'`。`validateCapture(capture)` 返回规范化后的深拷贝（不修改入参），
-校验失败抛错。
+Validation is strict: unknown top-level keys, unknown step keys, and unknown `peripheral` keys are all rejected; error messages carry paths of the form `capture.steps[i].xxx`, and `CaptureError.code === 'CAPTURE_INVALID'`. `validateCapture(capture)` returns a normalized deep copy (without modifying its argument) and throws on validation failure.
 
 ### step
 
@@ -68,60 +65,51 @@
 }
 ```
 
-| 字段 | 必填 | 说明 |
+| Field | Required | Description |
 | --- | --- | --- |
-| `op` | 是 | WS v1 请求操作，见下方白名单 |
-| `fields` | 否 | 合并进请求的字段（不含 `v` / `kind` / `id` / `op`；这 4 个是保留字段） |
-| `result` | 否 | 记录下来的 result 载荷；若出现必须含布尔值 `ok`，可含 `value` / `mtu` / `maxWriteLength` / `services` / `error` / `gattStatus` 等 |
-| `events` | 否 | 记录的事件数组；每项必须有非空字符串 `event`，其余字段任意 JSON、可只写子集 |
+| `op` | yes | WS v1 request operation, see the whitelist below |
+| `fields` | no | Fields merged into the request (excluding `v` / `kind` / `id` / `op`; these 4 are reserved fields) |
+| `result` | no | Recorded result payload; if present it must contain a boolean `ok`, and may include `value` / `mtu` / `maxWriteLength` / `services` / `error` / `gattStatus`, etc. |
+| `events` | no | Array of recorded events; each entry must have a non-empty string `event`, and other fields may be arbitrary JSON and may contain only a subset |
 
-`op` 白名单（与 `simulator/server.mjs` 的 WS v1 一致）：
+`op` whitelist (matching WS v1 in `simulator/server.mjs`):
 
-`scan.start`、`scan.stop`、`connect`、`disconnect`、`discover`、`read`、`write`、`subscribe`、
-`pair`、`descriptor.read`、`descriptor.write`、`indication.ack`、`mtu.request`。
+`scan.start`, `scan.stop`, `connect`, `disconnect`, `discover`, `read`, `write`, `subscribe`,
+`pair`, `descriptor.read`, `descriptor.write`, `indication.ack`, `mtu.request`.
 
-`fields`、`result`、`events` 里的任意嵌套值必须是 JSON 值（不允许 `undefined`、函数、NaN、循环引用）。
-请求帧由回放器补齐：`{ v: 1, kind: "request", id: "capture-<n>", op, ...fields }`，`id` 在一次回放中唯一。
+Any nested value in `fields`, `result`, or `events` must be a JSON value (no `undefined`, functions, NaN, or circular references). The replayer fills in the request frame: `{ v: 1, kind: "request", id: "capture-<n>", op, ...fields }`, with `id` unique within one replay.
 
-## 回放匹配规则
+## Replay Matching Rules
 
-- **result 子集深度比较**：把期望的 `step.result` 与实际 result 帧分别去掉外层 `v` / `kind` / `id` 后比较
-  （即使录制时把它们粘进来也不会比较）。期望对象里的每个键都必须存在且相等；实际对象可以有多余键。
-  **数组要求等长并逐项递归子集匹配**（不是前缀或无序包含）——例如 `services` 应完整录制。
-  原始值（字符串 / 数字 / 布尔 / null）严格相等。
-- `step.result` 只写 `{ "ok": true }` 是合法的：仅断言成功；也可以加任意字段（如 `value`、`gattStatus`）。
-- **预期失败**：写 `result: { "ok": false, "gattStatus": 2 }` 即可断言错误返回；`error` 文本也可作为子集字段。
-- **没有 `step.result` 的步骤**：仍会发送请求并等待 result；若实际 `ok !== true` 则以
-  `REPLAY_UNEXPECTED_RESULT` 失败（错误信息带服务端 `error` 文本）。
-- **事件**：按 `step.events` 的声明顺序逐个等待并做同样的子集匹配（`event` 字段参与普通比较）。
-  事件可能早于 result 到达：回放器从连接建立起把全部 `kind: "event"` 帧缓冲到队列，匹配时按到达顺序取最早命中项。
-  未声明的事件可以存在（不计失败，`summary.unmatchedEvents` 会统计）；声明的每个事件都必须匹配。
-  不要求等待任何未声明事件。
-- **超时**：`timeoutMs`（默认 `5000`）分别用于建连、每个 result 等待和每个事件等待。超时信息会包含
-  第几步、什么 op、等待的是 result 还是哪个事件。事件超时若队列中有同名事件但字段不同，会给出
-  `$.field 期望 X，实际 Y` 的差异提示。
-- 匹配失败抛 `CaptureError`：带 `code`、`stepIndex`（**从 0 起**）、`op`、`path`（如 `$.value`）、`expected`、`actual`；
-  `message` 中的“第 N 步”按 **1 起** 显示。
+- **result subset deep comparison**: compare the expected `step.result` and the actual result frame after removing the outer `v` / `kind` / `id` from both (even if they were pasted in during recording, they are not compared). Every key in the expected object must exist and be equal; the actual object may have extra keys.
+  **Arrays must have equal length and be matched recursively item by item** (not prefix or unordered containment) — for example, `services` should be recorded in full.
+  Primitive values (string / number / boolean / null) must be strictly equal.
+- `step.result` containing only `{ "ok": true }` is valid: it only asserts success; you may also add arbitrary fields (such as `value`, `gattStatus`).
+- **Expected failure**: write `result: { "ok": false, "gattStatus": 2 }` to assert an error result; the `error` text can also be a subset field.
+- **Steps without `step.result`**: the request is still sent and its result awaited; if the actual `ok !== true`, the replay fails with `REPLAY_UNEXPECTED_RESULT` (the error message includes the server `error` text).
+- **Events**: wait for each entry in `step.events` in declaration order and perform the same subset match (the `event` field participates in normal comparison).
+  Events may arrive before the result: the replayer buffers all `kind: "event"` frames from connection establishment into a queue, and when matching takes the earliest arriving hit. Undeclared events may exist (not a failure; counted in `summary.unmatchedEvents`); every declared event must match.
+  It does not wait for any undeclared events.
+- **Timeouts**: `timeoutMs` (default `5000`) applies separately to connection setup, each result wait, and each event wait. Timeout messages include which step, which op, and whether it was waiting for a result or which event. If an event times out and the queue contains a same-name event with different fields, it shows the difference `$.field 期望 X，实际 Y`.
+- A match failure throws `CaptureError` with `code`, `stepIndex` (**0-based**), `op`, `path` (e.g. `$.value`), `expected`, `actual`; the step number in `message` is displayed **1-based**.
 
-## 如何产生抓包
+## How to Produce a Capture
 
-目前没有自动录制器（也不解析 HCI）。可以直接从一次 WS v1 会话手工摘录，步骤很简单：
+There is currently no automatic recorder (nor HCI parsing). You can transcribe directly from a WS v1 session; the steps are simple:
 
-1. 用任意 WS v1 客户端连接模拟器（[`examples/custom-device/smoke.mjs`](../examples/custom-device/smoke.mjs) 是一个可参考的调用顺序）；
-2. 你发出的每条请求：记 `op` 和字段（去掉 `v` / `kind` / `id` / `op`）为 `{ op, fields }`；
-3. 收到对应 result 后，把要断言的结果字段（至少 `ok`）放进 `step.result`；
-4. 把要断言的事件（如 `scan.result`、`notification`）按到达顺序放进 `step.events`，**只保留关注字段即可**；
-5. 顶层填 `format` / `version` / `name`，可选 `peripheral`；写好后运行 `replay` 自检。
+1. Connect to the simulator with any WS v1 client ([`examples/custom-device/smoke.mjs`](../examples/custom-device/smoke.mjs) is a reference call sequence);
+2. For each request you send: record `op` and its fields (minus `v` / `kind` / `id` / `op`) as `{ op, fields }`;
+3. After receiving the matching result, put the result fields you want to assert (at least `ok`) into `step.result`;
+4. Put the events you want to assert (such as `scan.result`, `notification`) into `step.events` in arrival order; **keeping only the fields you care about is enough**;
+5. Fill in top-level `format` / `version` / `name`, and optionally `peripheral`; then run `replay` to self-check.
 
-简化时可以直接把整帧 result / event 对象粘进 `result` / `events`（`v` / `kind` / `id` 不参与比较；
-`events` 项的 `event` 必须有）；但 `fields` 请只放请求的业务字段，不要包含 `v` / `kind` / `id` / `op`。
+When simplifying, you can paste whole result/event frame objects directly into `result` / `events` (`v` / `kind` / `id` do not participate in comparison; each `events` item must have `event`); however, `fields` should contain only the request's business fields, not `v` / `kind` / `id` / `op`.
 
-> 回放是有状态的：请从与录制时相同的初始状态开始。例如示例的 `read FFE3` 期望初始值 `GDc=`，
-> 若在同一台设备已经写入温度后重放，会得到 `Gjc=` 并如实报 mismatch。
+> Replay is stateful: start from the same initial state as when recorded. For example, the example's `read FFE3` expects the initial value `GDc=`; if it is replayed on the same device after a temperature write, it gets `Gjc=` and truthfully reports a mismatch.
 
-## 导入为 DeviceProfile v3 草稿
+## Import as a DeviceProfile v3 Draft
 
-### CLI：`import`
+### CLI: `import`
 
 ```sh
 node simulator/capture-cli.mjs import --capture examples/custom-device/capture.json --out /tmp/custom-profile.json
@@ -129,42 +117,30 @@ node simulator/capture-cli.mjs import --capture examples/custom-device/capture.j
   --id custom.sensor-demo --name "Custom Sensor 抓包导入"
 ```
 
-输出为 DeviceProfile v3 JSON（缩进 2 空格），并打印摘要（id、name、服务/特征/descriptor 数、值与 options）。
-`--id` / `--name` 可覆盖生成结果；其它身份字段可用 JS API 的 `options` 覆盖（CLI 未暴露 address/deviceId）。
+The output is DeviceProfile v3 JSON (2-space indent), and it prints a summary (id, name, service/characteristic/descriptor counts, values, and options).
+`--id` / `--name` override the generated result; other identity fields can be overridden via the JS API `options` (the CLI does not expose address/deviceId).
 
-生成规则（`captureToProfile(capture, options?)`）：
+Generation rules (`captureToProfile(capture, options?)`):
 
-- **GATT**：取最后一个带 `result.services` 的 `discover` 步骤。对每个 service / characteristic：
-  - `uuid` 规范化为 wire UUID（短 UUID 自动补全）；
-  - `properties` 接受数值位掩码（`0x02` read、`0x04` writeWithoutResponse、`0x08` write、`0x10` notify、
-    `0x20` indicate 的组合）或属性名数组，统一输出为 `read`、`writeWithoutResponse`、`write`、`notify`、`indicate`
-    顺序的数组；未知位/未知属性名/空 mask 会报错；
-  - `descriptors`：跳过 `2902` CCCD（模拟器/桥自动合成，profile 不允许声明）；其它 descriptor 输出
-    `{ uuid, value: "", readable, writable }`——value 一律为空字符串，`readable` / `writable` 取自 discover 结果
-    （缺省时与 compileProfile 一致：readable=true、writable=false）；
-  - `value`：取**最后一次**匹配该 service+characteristic 的 `read` 的 `result.value`（base64）或 `notification` 事件的
-    `value`（按步骤/事件出现顺序，后出现者优先；notification 未写 serviceUuid 时按 characteristicUuid 匹配），
-    转成 DeviceProfile 的十六进制 ValueSpec 字符串（如 `ARg3AA==` → `01 18 37 00`）；没有任何值时写空字符串 `""`。
-- **peripheral**：`name` / `address` / `deviceId` 优先取 `capture.peripheral`，否则取匹配的 `scan.result` 事件；
-  也会带入 `scan.result` 的 `rssi`、`manufacturerData`、`serviceData`、`txPower`、`appearance`。
-  - 仍缺 `deviceId` → `deviceIdForId(profile.id)`；
-  - 仍缺 `address` → 按 deviceId 确定性生成一个合法的本地管理单播 MAC（`02:…`）；
-  - 仍缺 `peripheral.name` → 使用 profile 的 `name`。
-- **options**：仅从 `connect` 的 result 取值：有效的 `mtu`（23–517）与 `maxWriteLength`（1–8192）写入
-  `options`；缺失或越界则忽略，二者都没有时整个 `options` 省略（由 compileProfile 用默认值）。
-- **id**：`options.id` 优先；否则由 `capture.name`（再 `peripheral.name` / `scan.result.name`）转成
-  `[a-z0-9][a-z0-9._-]{0,63}` 的 slug（如 `Custom-Sensor 基础读写回放` → `custom-sensor`）；
-  没有可用 ASCII 名称时退回 `capture-<address hex>` / `capture-<deviceId 前 8 位>` / `capture`。
-- **name**：`options.name` 优先，否则 `capture.name`。
-- **state** 为 `{}`、**behavior** 为 `{}`（不生成 rules / streams / read 动态读值）。
-- 生成后会调用 `compileProfile(draft)` 自检；失败抛 `CaptureError`（`code: 'CAPTURE_PROFILE'`，并用
-  `cause` 保留原始错误）。返回的 draft 同时符合 `device-profile-v3.schema.json`。
+- **GATT**: take the last `discover` step that has `result.services`. For each service / characteristic:
+  - `uuid` is normalized to a wire UUID (short UUIDs are completed automatically);
+  - `properties` accepts a numeric bitmask (`0x02` read, `0x04` writeWithoutResponse, `0x08` write, `0x10` notify, `0x20` indicate combinations) or an array of property names, uniformly output as an array in the order `read`, `writeWithoutResponse`, `write`, `notify`, `indicate`; unknown bits/unknown property names/empty mask raise an error;
+  - `descriptors`: skip the `2902` CCCD (synthesized automatically by the simulator/bridge; Profiles may not declare it); other descriptors output `{ uuid, value: "", readable, writable }` — `value` is always an empty string, and `readable` / `writable` come from the discover result (when absent, match compileProfile: readable=true, writable=false);
+  - `value`: take the `result.value` (base64) of the **last** `read` matching that service+characteristic, or the `value` of a `notification` event (in step/event order, later occurrences win; when a notification omits `serviceUuid`, match by `characteristicUuid`), and convert it to a DeviceProfile hex ValueSpec string (e.g. `ARg3AA==` → `01 18 37 00`); if there is no value, write the empty string `""`.
+- **peripheral**: `name` / `address` / `deviceId` preferentially come from `capture.peripheral`, otherwise from the matching `scan.result` event; it also brings in `rssi`, `manufacturerData`, `serviceData`, `txPower`, and `appearance` from `scan.result`.
+  - if `deviceId` is still missing → `deviceIdForId(profile.id)`;
+  - if `address` is still missing → deterministically generate a valid locally administered unicast MAC from the deviceId (`02:…`);
+  - if `peripheral.name` is still missing → use the profile's `name`.
+- **options**: only taken from the `connect` result: valid `mtu` (23–517) and `maxWriteLength` (1–8192) are written into `options`; missing or out-of-range values are ignored; when neither is present, the whole `options` is omitted (compileProfile applies defaults).
+- **id**: `options.id` takes precedence; otherwise convert `capture.name` (then `peripheral.name` / `scan.result.name`) into a slug matching `[a-z0-9][a-z0-9._-]{0,63}` (e.g. `Custom-Sensor 基础读写回放` → `custom-sensor`); when no usable ASCII name exists, fall back to `capture-<address hex>` / `capture-<first 8 chars of deviceId>` / `capture`.
+- **name**: `options.name` takes precedence, otherwise `capture.name`.
+- **state** is `{}` and **behavior** is `{}` (no rules / streams / dynamic read values are generated).
+- After generation, `compileProfile(draft)` is called for self-check; failure throws `CaptureError` (`code: 'CAPTURE_PROFILE'`, with `cause` preserving the original error). The returned draft also conforms to `device-profile-v3.schema.json`.
 
-`options`：`{ id?, name?, address?, deviceId? }`，未知键报错。
+`options`: `{ id?, name?, address?, deviceId? }`; unknown keys raise an error.
 
-注意，生成的是**静态草稿**：`value` 是抓包结束时最后一次读到的值（可能已被抓包中的 write 改变），不是录制开始时的值；
-写入命令的效果、通知流、动态读值等需要按 `docs/device-profile-v3.md` 在 profile 中手工补 `state` / `behavior` / `read`。
-CCCD 与 descriptor 的读取值不会被还原，仅保留描述符的 readonly 标记。
+Note that what is generated is a **static draft**: `value` is the last value read at the end of the capture (which may have been changed by writes during the capture), not the value at the start of recording. Effects of write commands, notification streams, dynamic read values, etc. must be added manually to the profile (`state` / `behavior` / `read`) per `docs/device-profile-v3.md`.
+CCCD and descriptor read values are not restored; only the descriptor's readonly markers are kept.
 
 ### JS API
 
@@ -176,7 +152,7 @@ const capture = JSON.parse(await readFile('examples/custom-device/capture.json',
 const draft = captureToProfile(validateCapture(capture), { id: 'custom.sensor-demo', name: '自定义传感器' });
 ```
 
-## 回放
+## Replay
 
 ### CLI
 
@@ -190,14 +166,14 @@ node simulator/capture-cli.mjs replay --capture examples/custom-device/capture.j
   --url ws://127.0.0.1:8765/ble [--token <token>] [--verbose]
 ```
 
-- `--profile` 与 `--url` 二选一；`--token` 只能配 `--url`；`--timeout <ms>` 覆盖每次等待超时（默认 5000）。
-- `--verbose` 会逐步骤打印 `[i/N] op  result 已比对  events=k  …ms`；未声明事件有剩余时也会提示。
-- 退出码：**0** 成功；**1** 导入/回放失败（含校验失败、mismatch、超时、连不上）；**2** 参数错误（缺参数、未知选项、冲突组合等）。
-- 成功最后一行：`PASS: 回放通过 — <name>（N 步，K 个 result 检查，M 个事件，Tms）`。
-- 失败输出 `FAIL: …` 到 stderr（带第几步和字段差异）；`--help` / `-h` 打印帮助并退出 0。
-- 安装 simulator npm 包后，同一个 CLI 也以 `ble2wifi-capture` bin 暴露（`ble2wifi-capture import` / `replay`）。
+- `--profile` and `--url` are mutually exclusive; `--token` can only be used with `--url`; `--timeout <ms>` overrides each wait timeout (default 5000).
+- `--verbose` prints per-step `[i/N] op  result 已比对  events=k  …ms`; it also reports remaining undeclared events when any are left.
+- Exit codes: **0** success; **1** import/replay failure (including validation failure, mismatch, timeout, connection failure); **2** argument error (missing arguments, unknown option, conflicting combination, etc.).
+- Final success line: `PASS: 回放通过 — <name>（N 步，K 个 result 检查，M 个事件，Tms）`.
+- On failure, `FAIL: …` is output to stderr (with the step number and field differences); `--help` / `-h` prints help and exits 0.
+- After installing the simulator npm package, the same CLI is also exposed as the `ble2wifi-capture` bin (`ble2wifi-capture import` / `replay`).
 
-### JS API：`replayCapture(options)`
+### JS API: `replayCapture(options)`
 
 ```js
 import { replayCapture } from './simulator/capture.mjs';
@@ -210,10 +186,9 @@ const summary = await replayCapture({
 });
 ```
 
-`endpoint` 可以是 ws URL 字符串、`startSimulator()` 返回的 HTTP server（自动取端口拼 `ws://127.0.0.1:<port>/ble`）、
-`{ url }` 或 URL 对象；`url` 字符串优先（若同时给出）。只接受 `ws:` / `wss:`。
+`endpoint` may be a ws URL string, the HTTP server returned by `startSimulator()` (port taken automatically to form `ws://127.0.0.1:<port>/ble`), `{ url }`, or a URL object; the `url` string takes precedence (if both are given). Only `ws:` / `wss:` are accepted.
 
-成功返回 summary（失败抛 `CaptureError`，**不返回** 部分 summary）：
+On success it returns a summary (on failure it throws `CaptureError` and **does not return** a partial summary):
 
 ```json
 {
@@ -231,43 +206,40 @@ const summary = await replayCapture({
 }
 ```
 
-`resultChecks` / `eventChecks` 是实际完成比较的 result 数与匹配到的事件数；`steps[].index` 从 0 起；
-`steps[].resultChecked` 表示该步是否有 `step.result` 参与比较；`unmatchedEvents` 是回放结束后仍未匹配的事件数
-（不算失败）。`url` 是实际连接的地址（含未指定时默认补的 `/ble`）。
+`resultChecks` / `eventChecks` are the numbers of results actually compared and events matched; `steps[].index` is 0-based;
+`steps[].resultChecked` indicates whether that step had a `step.result` participating in the comparison; `unmatchedEvents` is the number of events still unmatched when replay ends (not counted as a failure). `url` is the actual address connected (including the default `/ble` appended when omitted).
 
-### 错误码
+### Error Codes
 
-所有库错误都是 `CaptureError`（`name === 'CaptureError'`），常用字段：`code`、`stepIndex`（0 起）、`op`、
-`path`（JSON path，如 `$.value`）、`expected`、`actual`、`cause`。
+All library errors are `CaptureError` (`name === 'CaptureError'`); common fields: `code`, `stepIndex` (0-based), `op`, `path` (JSON path, such as `$.value`), `expected`, `actual`, `cause`.
 
-| code | 含义 |
+| code | Meaning |
 | --- | --- |
-| `CAPTURE_INVALID` | 抓包不符合 v1 格式/校验失败（`path` 为 `capture.steps[0].result.ok` 这类路径） |
-| `CAPTURE_PROFILE` | captureToProfile 无法由抓包生成合法 profile |
-| `REPLAY_OPTIONS` | replayCapture 参数缺失或非法 |
-| `REPLAY_CONNECTION` | 建连失败、401/404、连接中途关闭等 |
-| `REPLAY_RESULT_MISMATCH` | step.result 子集比较不匹配 |
-| `REPLAY_RESULT_TIMEOUT` | 等待 result 超时 |
-| `REPLAY_UNEXPECTED_RESULT` | 未声明 result 的步骤收到了 `ok:false` |
-| `REPLAY_EVENT_TIMEOUT` | 等待声明的事件超时（带同名事件差异，若有） |
+| `CAPTURE_INVALID` | Capture does not conform to v1 format / validation failed (`path` is a path like `capture.steps[0].result.ok`) |
+| `CAPTURE_PROFILE` | captureToProfile cannot generate a valid profile from the capture |
+| `REPLAY_OPTIONS` | replayCapture arguments missing or invalid |
+| `REPLAY_CONNECTION` | Connection setup failure, 401/404, connection closed mid-way, etc. |
+| `REPLAY_RESULT_MISMATCH` | step.result subset comparison mismatch |
+| `REPLAY_RESULT_TIMEOUT` | Timed out waiting for a result |
+| `REPLAY_UNEXPECTED_RESULT` | A step without a declared result received `ok:false` |
+| `REPLAY_EVENT_TIMEOUT` | Timed out waiting for a declared event (with same-name event differences, if any) |
 
-## 完整示例
+## Complete Example
 
-[`examples/custom-device/capture.json`](../examples/custom-device/capture.json) 针对
-[`examples/custom-device/device-profile.json`](../examples/custom-device/device-profile.json) 录制，共 8 步：
+[`examples/custom-device/capture.json`](../examples/custom-device/capture.json) is recorded against [`examples/custom-device/device-profile.json`](../examples/custom-device/device-profile.json), 8 steps in total:
 
-1. `scan.start` + `scan.result` 子集（Custom-Sensor / `02:00:00:00:00:A0` / rssi -52 …）
-2. `connect`（`mtu: 64`, `maxWriteLength: 64`）
-3. `discover`（完整 `services`：FFE0 下 FFE1/FFE2/FFE3，含 2901 descriptor）
-4. `read FFE3` = `GDc=`（初始 24/55）
-5. `read FFE1` = `ARg3AA==`（初始遥测帧）
-6. `write FFE2` = `ARo=`（01 1A：把温度设为 26）
-7. `read FFE3` = `Gjc=`（26/55）
+1. `scan.start` + `scan.result` subset (Custom-Sensor / `02:00:00:00:00:A0` / rssi -52 …)
+2. `connect` (`mtu: 64`, `maxWriteLength: 64`)
+3. `discover` (full `services`: FFE1/FFE2/FFE3 under FFE0, including the 2901 descriptor)
+4. `read FFE3` = `GDc=` (initial 24/55)
+5. `read FFE1` = `ARg3AA==` (initial telemetry frame)
+6. `write FFE2` = `ARo=` (01 1A: set temperature to 26)
+7. `read FFE3` = `Gjc=` (26/55)
 8. `disconnect`
 
-示例没有 `subscribe`，因此不会产生需要严格等待的 stream 通知；回放后设备 `temperature` 为 26。
-`captureToProfile(示例)` 会得到 id `custom-sensor` 的草稿：1 个服务 / 3 个特征 / 1 个 2901 descriptor，
-`options: { mtu: 64, maxWriteLength: 64 }`，FFE1=`01 18 37 00`、FFE2=`""`、FFE3=`1A 37`，可通过 `compileProfile`。
+The example has no `subscribe`, so no stream notifications need to be strictly awaited; after replay the device's `temperature` is 26.
+`captureToProfile(example)` yields a draft with id `custom-sensor`: 1 service / 3 characteristics / 1 2901 descriptor,
+`options: { mtu: 64, maxWriteLength: 64 }`, FFE1=`01 18 37 00`, FFE2=`""`, FFE3=`1A 37`, and it passes `compileProfile`.
 
 ```sh
 node simulator/capture-cli.mjs replay --capture examples/custom-device/capture.json \
@@ -276,14 +248,13 @@ node simulator/capture-cli.mjs import --capture examples/custom-device/capture.j
   --out /tmp/custom-profile.json --id custom.sensor-demo --name "Custom Sensor 抓包导入"
 ```
 
-如果根目录配置了脚本，也可写成 `npm run capture:replay -- --capture … --profile …`、
-`npm run capture:import -- --capture … --out …`（以实际根 package.json 为准）。
+If root scripts are configured, you can also write `npm run capture:replay -- --capture … --profile …` and `npm run capture:import -- --capture … --out …` (subject to the actual root package.json).
 
-## 当前限制 / 未做
+## Current Limitations / Not Implemented
 
-- Electron 设备库“导入抓包”只生成未保存的 GATT 骨架草稿（含当前值），不会自动补充 behavior、不会保存；也可经 CLI 或 `captureToProfile()` 生成 profile 后再走设备库“导入 JSON”。
-- 没有自动录制器、没有从 Electron 联调台一键导出 capture 的按钮。
-- 不生成 `state` / `behavior` / `read` 动态值 / `faults`；write 的结果也不改写初始 value。
-- 不还原 descriptor 的读取值（统一空串）、不声明 CCCD、不保存鉴权 token。
-- 回放假设从录制时的初始状态出发；不能在同一已改动状态的设备上直接重放初始读值断言。
-- 仅 WS v1 已知 op（白名单）；不兼容任意自定义 op 或其他 BLE 桥协议。
+- Electron Device Library's "Import Capture" only generates an unsaved GATT skeleton draft (with current values); it does not automatically fill in behavior and does not save; you can also generate a profile via CLI or `captureToProfile()` and then use Device Library's "Import JSON".
+- There is no automatic recorder, and no button in the Electron Live workbench to export a capture with one click.
+- It does not generate `state` / `behavior` / dynamic `read` values / `faults`; write results do not rewrite the initial value either.
+- It does not restore descriptor read values (uniformly empty strings), does not declare CCCD, and does not save auth tokens.
+- Replay assumes starting from the initial state at recording time; it cannot directly replay initial-read assertions on a device whose state has already changed.
+- Only known WS v1 ops (whitelist); not compatible with arbitrary custom ops or other BLE bridge protocols.

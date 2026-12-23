@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { once } from 'node:events';
 import { WebSocket } from 'ws';
+import { useChinese } from './language.mjs';
 
 const fixture = JSON.parse(readFileSync(new URL('../project-vci-example.json', import.meta.url), 'utf8'));
 const elm = JSON.parse(readFileSync(new URL('../project-elm327-example.json', import.meta.url), 'utf8'));
@@ -68,6 +69,7 @@ test.beforeEach(async ({ page, request }) => {
   page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
   page.on('dialog', (dialog) => dialog.accept());
   page.__errors = errors;
+  await useChinese(page);
   await page.goto('/ui/index.html');
 });
 test.afterEach(async ({ page }) => { expect(page.__errors).toEqual([]); });

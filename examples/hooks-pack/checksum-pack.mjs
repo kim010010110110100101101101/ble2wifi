@@ -1,6 +1,6 @@
 // Trusted Pack example: computes a checksum in a hook, which the JSON DSL cannot express.
 // Run: node simulator/serve-profile.mjs --pack examples/hooks-pack/checksum-pack.mjs
-// Or in Electron: 设备库 → 导入 Pack → select this file (single-file source, no relative imports).
+// Or in Electron: Device Library → Import Pack → select this file (single-file source, no relative imports).
 export default {
   id: 'custom.checksum-demo',
   name: '校验和示例（hooks Pack）',

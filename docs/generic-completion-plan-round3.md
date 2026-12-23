@@ -1,138 +1,140 @@
-> **后续**：Path A（JSON DeviceProfile 自助接入）的示例、CLI、后端校验与教程见 [path-a-json-deviceprofile-plan.md](path-a-json-deviceprofile-plan.md)；最新测试数字以 [ACCEPTANCE.md](../protocol/ACCEPTANCE.md) 为准。
+> **Follow-up**: For Path A (self-service JSON DeviceProfile onboarding) examples, CLI, backend validation and tutorial, see [path-a-json-deviceprofile-plan.md](path-a-json-deviceprofile-plan.md); for the latest test numbers see [ACCEPTANCE.md](../protocol/ACCEPTANCE.md).
 
-# Round 3 通用化代码加固计划（P0 → P1 → P2）
+# Round 3 generalization code-hardening plan (P0 → P1 → P2)
 
-> 依据：2026-12-22 代码层开源通用化审查。按用户口径，Thinkcar/EasyDiag 视为模拟使用端代码，不做品牌/授权清理；LICENSE、README、包元数据、CI、git 历史等非代码项不在本轮范围。
-> 顺序：先完成并验证 P0，再 P1，最后 P2。
+> **English** | [简体中文](generic-completion-plan-round3.zh-CN.md)
 
-## 范围与验收
+> Basis: 2026-12-22 code-level open-source generalization review. Per the user's position, Thinkcar/EasyDiag are treated as simulated client-side code, so there is no brand/license cleanup; non-code items such as LICENSE, README, package metadata, CI and git history are out of scope this round.
+> Order: complete and verify P0 first, then P1, and finally P2.
 
-### P0 — 目标 App 接入会直接踩到的代码缺口
-1. **原生标准 API 面补齐**（Android/iOS）：Hook 后缺失的常用标准方法/回调/常量。
-2. **配对/绑定状态完整回调**：Android `createBond()` 的 `ACTION_BOND_STATE_CHANGED` 广播与 BONDING 状态；iOS 显式 pair/状态回调。
-3. **GATT 状态码与错误注入**：错误结果增加可选 `gattStatus`；Profile 特征级 `faults`（read/write/subscribe/descriptorRead/descriptorWrite，支持一次性/持续）；写规则可选 `fail`；Android/iOS SDK 映射状态码。
+## Scope and acceptance
 
-### P1 — 通用能力补全
-4. **真实 MTU/长写语义**：每 link MTU 状态；`requestMtu` 改变有效分段；`write` 支持 `offset`/`final` 分片；SDK 超 MTU 自动分片重组；超 8192 边界测试。
-5. **声明式 DSL**：规则触发器 `write/read/subscribe/connect/disconnect`；条件/时间/随机表达式；有符号/浮点/位域类型；嵌套 state 路径。
-6. **每连接状态**：可选 `linkState` 初值，`link.<key>` 源与目标，与设备 `state` 隔离。
-7. **Descriptor 动态行为**：descriptor `read` ValueSpec + `onDescriptorRead/onDescriptorWrite` hooks。
-8. **扫描过滤与广播完整度**：manufacturerData/namePrefix/serviceData 过滤、扫描失败/停止事件等。
-9. **原生通用自动化测试**：Android instrumentation/单测 + iOS 负向 XCTest + fixture 边界。
-10. **Schema/类型安全**：DeviceProfile JSON Schema；相对算术显式 `$add`/`$relative` 标记，兼容旧 `add`。
-11. **Hooks/扩展点**：descriptor、MTU、错误响应、per-link 上下文 helper。
+### P0 — Code gaps a target App will hit immediately on integration
+1. **Complete the native standard API surface** (Android/iOS): commonly used standard methods/callbacks/constants missing after Hook rewriting.
+2. **Complete pairing/bond state callbacks**: Android `createBond()` `ACTION_BOND_STATE_CHANGED` broadcasts and BONDING state; iOS explicit pair/state callbacks.
+3. **GATT status codes and error injection**: error results gain optional `gattStatus`; Profile characteristic-level `faults` (read/write/subscribe/descriptorRead/descriptorWrite, supporting one-shot/persistent); write rules optional `fail`; Android/iOS SDKs map status codes.
 
-### P2 — 产品化/维护性
-12. **多设备并发**：server driver registry、scan 多台、connect 按 deviceId、bridge/UI 多设备状态隔离。
-13. **UI 行为编排与设备包交换**：Profile 导入/导出、校验定位；规则/流可视化或向导。
-14. **代码维护性/静态检查**：拆分 BridgeBle/runtime 模块、lint/typecheck、去重。
-15. **原生桌面 e2e 与跨平台**：Electron 原生 IPC/文件对话框 e2e、Windows/Linux 兼容性。
+### P1 — Generic capability completion
+4. **Real MTU / long-write semantics**: per-link MTU state; `requestMtu` changes effective segmentation; `write` supports `offset`/`final` chunking; SDK automatically segments/reassembles when above MTU; boundary tests above 8192.
+5. **Declarative DSL**: rule triggers `write/read/subscribe/connect/disconnect`; conditional/time/random expressions; signed/float/bitfield types; nested state paths.
+6. **Per-connection state**: optional `linkState` initial values, `link.<key>` sources and targets, isolated from device `state`.
+7. **Descriptor dynamic behavior**: descriptor `read` ValueSpec + `onDescriptorRead/onDescriptorWrite` hooks.
+8. **Scan filtering and advertising completeness**: manufacturerData/namePrefix/serviceData filtering, scan failure/stop events, etc.
+9. **Native generic automated tests**: Android instrumentation/unit tests + iOS negative XCTest + fixture boundaries.
+10. **Schema/type safety**: DeviceProfile JSON Schema; explicit `$add`/`$relative` markers for relative arithmetic, compatible with the old `add`.
+11. **Hooks/extension points**: descriptor, MTU, error responses, per-link context helpers.
 
-## P0 契约（先落）
+### P2 — Productization / maintainability
+12. **Multi-device concurrency**: server driver registry, scanning multiple devices, connect by deviceId, bridge/UI multi-device state isolation.
+13. **UI behavior orchestration and device pack exchange**: Profile import/export, validation localization; rule/stream visualization or wizard.
+14. **Code maintainability/static checks**: split BridgeBle/runtime modules, lint/typecheck, deduplication.
+15. **Native desktop e2e and cross-platform**: Electron native IPC/file dialog e2e, Windows/Linux compatibility.
 
-- `simulator/gatt-error.mjs`：`GattError(status, message)`（`gattStatus` 属性）+ 常用 ATT 状态常量。
-- WS 失败结果：`{kind:"result", id, ok:false, error, gattStatus?}`；旧字段/旧错误文本保持。通用设备无效 value 用 0x0D；未配对 0x05；不可读 0x02；不可写 0x03；未知属性 0x0A；非法 offset 0x07；写超限 0x0D。
-- Profile 特征级 `faults`：`{read|write|subscribe|descriptorRead|descriptorWrite: status(1..255) | {status, times?, message?}}`；`times` 省略=持续，每 link 计数。
-- 写规则 `fail`：`{status, message?}`，仅 write 规则；先于写应答返回 `gattStatus`；与 set/notify 等效果互斥。
-- Android/iOS SDK：失败回调拿到 gattStatus（Android 回调 status；iOS `BLE2WiFiError.gattStatus`）。
+## P0 contract (land first)
 
-## P1 契约（已实现）
+- `simulator/gatt-error.mjs`: `GattError(status, message)` (`gattStatus` property) + common ATT status constants.
+- WS failure result: `{kind:"result", id, ok:false, error, gattStatus?}`; old fields/old error text preserved. Generic device invalid value uses 0x0D; unpaired 0x05; unreadable 0x02; not writable 0x03; unknown attribute 0x0A; invalid offset 0x07; write over limit 0x0D.
+- Profile characteristic-level `faults`: `{read|write|subscribe|descriptorRead|descriptorWrite: status(1..255) | {status, times?, message?}}`; omitting `times` = persistent, counted per link.
+- Write rule `fail`: `{status, message?}`, write rules only; rejects with `gattStatus` before the write reply; mutually exclusive with set/notify and other effects.
+- Android/iOS SDK: failure callbacks receive gattStatus (Android callback status; iOS `BLE2WiFiError.gattStatus`).
 
-- 分片 write：`write` 可选 `offset`（默认 0）/`final`（默认 true）；link.mtu 存在时单块 ≤ mtu-3，总长 ≤ writeLimit；规则/hook 只在 final 看到完整 payload。
-- `requestMtu` 更新 link.mtu 与后续分段阈值；connect 结果 mtu 仍为 options.mtu ?? null。
-- `linkState`、触发器、表达式/类型扩展、descriptor read spec/hooks、scan 过滤在 P1 实现前再固化细节。
+## P1 contract (implemented)
 
-## P1 契约（细化）
+- Fragmented write: `write` optional `offset` (default 0) / `final` (default true); when link.mtu exists each chunk is ≤ mtu-3 and the total length is ≤ writeLimit; rules/hooks see the complete payload only at final.
+- `requestMtu` updates link.mtu and subsequent segmentation thresholds; the connect result mtu remains `options.mtu ?? null`.
+- `linkState`, triggers, expression/type extensions, descriptor read spec/hooks and scan filtering will be finalized in detail before P1 implementation.
 
-### 4. MTU / 分片长写
-- `write` 请求新增可选 `offset`（整数 ≥0，默认 0）与 `final`（布尔，默认 true）；缺省请求完全等价旧单块写。
-- runtime 每 link 维护 `mtu`：初始 `options.mtu ?? null`；`requestMtu` 更新 `link.mtu`，**不改变** `writeLimit`（总长上限）；`chunkLimit = link.mtu != null ? min(link.mtu - 3, writeLimit) : writeLimit`。
-- 单块 `bytes.length > chunkLimit` → GattError 0x0D `Value exceeds MTU payload (N bytes)`；累计总长 > writeLimit → 0x0D `Value exceeds write limit (N bytes)`；offset 不等于 pending 的下一 offset → 0x07 `Invalid offset` 并清空 pending；disconnect/close 清空 pending。
-- 分片仅在 final 合并后触发 setCurrent、hooks、rules（规则/hook 看到完整 payload）；`faults.write` 只在 offset=0 的首块消费；规则 `fail` 对分片写：`checkWrite` 在 final 块用 pending + 当前块合并后的 payload 判定（中间块跳过）。
-- SDK：connect `mtu` 或 requestMtu 结果更新后，若 `data.length > chunkLimit`（`mtu != null ? mtu - 3 : writeLimit`）自动顺序发 `write`（带 offset/final），只在最终块回调 App；`mtu == null` 时保持旧单块路径。iOS 的 `.withoutResponse` 同样顺序分片；Android 两种 writeType 同样。
-- 更新旧断言：requestMtu 不再只是“可见”；fixture（mtu 517, writeLimit 1024）700B 写由 SDK 分片（514+186），raw WS 单块 700B 应返回 0x0D；`device.test` 原“requestMtu 不改写上限”测试改为验证 chunkLimit。
+## P1 contract (refined)
 
-### 5. 声明式 DSL
-- 规则 `on`: `write`（默认）| `read` | `subscribe` | `connect` | `disconnect`。read/subscribe 需 characteristic；connect/disconnect 禁止 characteristic；`match` 仅 write 允许；非 write 规则拒绝 payload 引用。
-- 触发时机：read 在读取值/钩子完成后应用规则（规则 state 变更影响下次读）；subscribe 仅在 enabled=true 时触发；connect 在 link 创建后同步触发（早于 onConnect hook 的 0ms 定时器）；disconnect 在 cleanup 前触发（忽略 disconnect 效果避免递归）。规则效果继续支持 set/notify/startStreams/stopStreams/disconnect/delayMs。
-- 数值类型：ValueSpec 字节项与 ScalarSpec 支持 `i8,i16le,i16be,i32le,i32be,f32le,f32be`（+可选 f64le/f64be）；有符号/浮点按 JS number 存取，范围校验；`payload` 仍仅 write 上下文。
-- 位域：ScalarSpec 支持 `{ bits: "state.<key>" | "payload", offset?: n, bitOffset?: 0..7, width: 1..32 }`（payload 需 offset；小端字节序取整后右移 & mask）；只做读取提取。
-- 条件/时间/随机（ScalarSpec）：
-  - `{ if: { state|link: "x", equals|notEquals|gt|gte|lt|lte: <json> }, then: <ScalarSpec>, else: <ScalarSpec> }`（then/else 必填并递归校验；equals 深比较，数值比较只接受有限数字）。
-  - `{ now: true, mod?: n, offset?: n }` 使用 scheduler 当前毫秒时间（`clock`），先加 offset 再 mod（mod 为正整数）。
-  - `{ random: { min: n, max: n } }` 闭区间整数，使用 runtime 的确定性 PRNG（`options.randomSeed` 或 hostOptions.randomSeed 种子，默认固定；同 seed 可复现）。
-- 嵌套 state 路径：`state.a.b` 源、`set` 目标 key 支持点路径；缺字段报错；`stateSnapshot` 返回嵌套结构；`setState` 支持点路径。`link.` 源用于 linkState。
+### 4. MTU / segmented long write
+- The `write` request adds optional `offset` (integer ≥0, default 0) and `final` (boolean, default true); when omitted, the request is fully equivalent to the old single-block write.
+- runtime maintains `mtu` per link: initially `options.mtu ?? null`; `requestMtu` updates `link.mtu` and **does not change** `writeLimit` (the total-length limit); `chunkLimit = link.mtu != null ? min(link.mtu - 3, writeLimit) : writeLimit`.
+- A single chunk `bytes.length > chunkLimit` → GattError 0x0D `Value exceeds MTU payload (N bytes)`; cumulative total > writeLimit → 0x0D `Value exceeds write limit (N bytes)`; offset not equal to pending's next offset → 0x07 `Invalid offset` and clears pending; disconnect/close clears pending.
+- Fragmentation triggers setCurrent, hooks and rules only after the final merge (rules/hooks see the full payload); `faults.write` is consumed only on the first chunk at offset=0; for rule `fail` on fragmented writes, `checkWrite` judges the merged pending + current chunk payload at the final chunk (intermediate chunks are skipped).
+- SDK: after connect `mtu` or a requestMtu result updates, if `data.length > chunkLimit` (`mtu != null ? mtu - 3 : writeLimit`), it automatically sends `write` sequentially (with offset/final) and calls back the App only for the final chunk; when `mtu == null` the old single-block path is kept. iOS `.withoutResponse` also segments sequentially; Android handles both writeTypes the same way.
+- Updated old assertions: requestMtu is no longer merely "visible"; in the fixture (mtu 517, writeLimit 1024) a 700B write is segmented by the SDK (514+186), while a raw WS single block of 700B should return 0x0D; the old "requestMtu does not change the write limit" test in `device.test` is changed to verify chunkLimit.
 
-### 6. 每连接 linkState
-- Profile 顶层可选 `linkState: {}`（初始值，JSON 对象）。runtime 每 link 独立 clone；`ValueSpec`/`ScalarSpec` 源可写 `link.<key>`（嵌套同样）；规则/stream `set` 的 key 以 `link.` 开头写入 linkState，否则写共享 state；`whenState` 仍为每 link behaviorState。
-- runtime `stateSnapshot()` 只返回 device state；新增 `linkStateSnapshot(linkToken)`；`setState` 仅 device state。
-- hooks 事件保留 `state`（device）并新增 `linkState`；`state.change` activity keys 区分（保持 key 原名，link 前缀）。
-- 冲突规则：device state 顶层 key 不允许以 `link.` 开头（compile 拒绝，避免歧义）。
+### 5. Declarative DSL
+- Rule `on`: `write` (default) | `read` | `subscribe` | `connect` | `disconnect`. read/subscribe require a characteristic; connect/disconnect forbid a characteristic; `match` is allowed only for write; non-write rules reject payload references.
+- Timing: read applies rules after the read value/hook completes (rule state changes affect the next read); subscribe triggers only when enabled=true; connect triggers synchronously after link creation (before the onConnect hook's 0ms timer); disconnect triggers before cleanup (disconnect effects are ignored to avoid recursion). Rule effects continue to support set/notify/startStreams/stopStreams/disconnect/delayMs.
+- Numeric types: ValueSpec byte items and ScalarSpec support `i8,i16le,i16be,i32le,i32be,f32le,f32be` (+ optional f64le/f64be); signed/float values are stored and accessed as JS numbers with range validation; `payload` remains write-context only.
+- Bitfields: ScalarSpec supports `{ bits: "state.<key>" | "payload", offset?: n, bitOffset?: 0..7, width: 1..32 }` (payload requires offset; little-endian bytes taken as an integer, then right-shifted & masked); extraction only.
+- Conditional/time/random (ScalarSpec):
+  - `{ if: { state|link: "x", equals|notEquals|gt|gte|lt|lte: <json> }, then: <ScalarSpec>, else: <ScalarSpec> }` (then/else are required and recursively validated; equals is a deep comparison, numeric comparisons accept only finite numbers).
+  - `{ now: true, mod?: n, offset?: n }` uses the scheduler's current millisecond time (`clock`), adding offset first and then applying mod (mod is a positive integer).
+  - `{ random: { min: n, max: n } }` is an inclusive integer range using the runtime's deterministic PRNG (seeded by `options.randomSeed` or hostOptions.randomSeed, fixed by default; reproducible with the same seed).
+- Nested state paths: `state.a.b` sources and `set` target keys support dot paths; missing fields report errors; `stateSnapshot` returns the nested structure; `setState` supports dot paths. `link.` sources are used for linkState.
 
-### 7. Descriptor 动态行为 + 11. hooks
-- descriptor 新增可选 `read` ValueSpec（编译时校验；读取时若有 read 用其求值，否则用 descriptor 当前值）；descriptor 初始值仍来自 value。
-- hooks 新增 `onDescriptorRead(event)` / `onDescriptorWrite(event)`：event 含 connectionId/linkToken/characteristic/descriptorUuid/state/linkState/value(base64)/bytes(Buffer)；可返回与 onRead 相同 effects 对象（value/set/notify/startStreams/stopStreams/disconnect），DescriptorRead 可用 value 覆盖返回值；onDescriptorWrite 后可 set。原子性复用 prepare/commitHookEffects；错误记录 behavior.error 并回退声明式。
-- 可选 `onMtu` hook（event: requested/mtu/maxWriteLength）或 `onError` 明确边界：本轮先做 descriptor hooks；MTU 变更通过 activity 记录。
-- hook 事件统一带 `linkState`（P1-6），不破坏旧字段。
+### 6. Per-connection linkState
+- Profile top-level optional `linkState: {}` (initial values, a JSON object). The runtime clones it independently per link; `ValueSpec`/`ScalarSpec` sources may write `link.<key>` (nested likewise); rule/stream `set` keys starting with `link.` write to linkState, otherwise to the shared state; `whenState` remains per-link behaviorState.
+- runtime `stateSnapshot()` returns only the device state; new `linkStateSnapshot(linkToken)`; `setState` only affects device state.
+- hook events keep `state` (device) and add `linkState`; `state.change` activity keys are distinguished (keeping the original key name, with a link prefix).
+- Conflict rule: device state top-level keys may not start with `link.` (rejected at compile time to avoid ambiguity).
 
-### 8. Scan 过滤
-- `scan.start` 扩展可选过滤字段（全部 AND；旧 serviceUuids 语义保持）：`namePrefix`（字符串）、`manufacturerData`（Hex 前缀/精确匹配，按完整 manufacturerData 字节）、`serviceData`（数组 {uuid, hex} 精确匹配）、`appearance`? 可选。runtime `matchesScan(filters)` 改为接收整个 filters 对象（向后兼容数组形式调用）；server 传整个 request。
-- 可选事件：`scan.stopped` 在 scan.stop 时仅当 `scan.start` 请求了 `emitStopped:true` 才发送（避免破坏旧请求序列）；`scan.failed` 仅在显式过滤非法时返回错误（不做异步失败模拟）。
+### 7. Descriptor dynamic behavior + 11. hooks
+- descriptor gains optional `read` ValueSpec (validated at compile time; on read, if `read` exists evaluate it, otherwise use the descriptor's current value); the descriptor initial value still comes from value.
+- hooks add `onDescriptorRead(event)` / `onDescriptorWrite(event)`: event has connectionId/linkToken/characteristic/descriptorUuid/state/linkState/value(base64)/bytes(Buffer); may return the same effects object as onRead (value/set/notify/startStreams/stopStreams/disconnect); DescriptorRead can override the return value with `value`; onDescriptorWrite can set afterwards. Atomicity reuses prepare/commitHookEffects; errors record behavior.error and fall back to declarative behavior.
+- Optional `onMtu` hook (event: requested/mtu/maxWriteLength) or `onError` to clarify the boundary: descriptor hooks come first this round; MTU changes are recorded through activity.
+- Hook events uniformly carry `linkState` (P1-6), without breaking old fields.
 
-### 10. Schema/类型与相对算术显式标记
-- 新增 `simulator/device-profile-v3.schema.json`（JSON Schema 2020-12，覆盖 profile 结构/主要约束）+ `simulator/schema.test.mjs`（如无验证依赖则用内置轻量校验或 devDependency ajv；不引入运行时依赖）。
-- ScalarSpec 相对算术新显式形式 `{ $relative: { add, mod?, min?, max? } }`（规范化为 `$relative`）；旧 `{add,...}` 仍接受并规范化为 `$relative` 或保留兼容；验证 `add` 字面量对象不再误判（仅无 `$relative` 且含 `add` 时兼容）。文档/tests 更新。
-## 进度
+### 8. Scan filtering
+- `scan.start` gains optional filter fields (all AND; the old serviceUuids semantics are preserved): `namePrefix` (string), `manufacturerData` (Hex prefix/exact match against the full manufacturerData bytes), `serviceData` (array {uuid, hex} exact match), `appearance`? optional. runtime `matchesScan(filters)` is changed to accept the whole filters object (backward-compatible with array-form calls); server passes the whole request.
+- Optional events: `scan.stopped` is sent on scan.stop only when the `scan.start` request asked for `emitStopped:true` (avoiding breaking old request sequences); `scan.failed` is returned only when filters are explicitly invalid (no asynchronous failure simulation).
 
-- [x] P0（已完成并回归）
-  - P0-1 API 面：Android 补 Gatt/Callback/Device/Adapter/Scanner/ScanResult 常用方法与常量；iOS 补 readRSSI/discoverIncludedServices/retrievePeripherals 等及 delegate selector。
-  - P0-2 配对：Android Device 实现 Parcelable，createBond 发 BONDING→BONDED/NONE 广播；API35 标准 action 被 protected-broadcast 拒绝时，由 BleVisitor 改写 registerReceiver 并用 app-private action 代理还原标准 action/extras。iOS 新增 pair()/pair(completion:)/isPaired/didCompletePairing，并与自动 pair 重试合并。
-  - P0-3 状态/故障：`simulator/gatt-error.mjs`；server 失败结果可选 `gattStatus`；特征 `faults`（read/write/subscribe/descriptorRead/descriptorWrite，times/持续，每 link）；写规则 `fail`；Android/iOS SDK 映射状态。
-  - 验证：simulator 102/102；Electron 71/71；UI 28/28；Swift 10/10；Android GenericSmoke 33 checks PASS、GattStatusSmoke 9 checks PASS、旧 Echo PASS；Android build OK。
-- [x] P1（已完成并回归）
-  - P1-4 MTU/分片：`requestMtu` 更新 per-link mtu；`chunkLimit` 生效；`write` 支持 offset/final 分片、合并 payload、0x07/0x0D；Android/iOS SDK 自动分片（mtu 517→514+186、mtu 100→97×7+21）；iOS 13/13、Android 41 checks（复核修复后最终）。
-  - P1-5/6/7/8/11：触发器 write/read/subscribe/connect/disconnect；if/now/random、i8/f32/f64、bits、嵌套 state、$relative；linkState；descriptor read + onDescriptorRead/onDescriptorWrite；scan 扩展过滤 + scan.stopped；hooks 带 linkState。
-  - P1-9/10：iOS 负向/P1 XCTest 13；Android 41+9 checks；JSON Schema 2020-12 + ajv 7 tests；simulator 146/146（复核修复后最终）。
-  - 验证：simulator 138；Swift 12；Android GenericSmoke 37 + GattStatus 9；UI/Electron 34/71（P1 后待最终再跑）。
-- [x] P2（已完成并回归）
-  - P2-12 多设备：server `devices` registry + 每 link driver/路由 + `deviceStates()/setState(patch,deviceId)`；bridge `activeDevices/deviceStates/multiDevice`（首台兼容）+ `setDeviceState(state,deviceId)` + 全运行锁；UI 多设备多选、按 deviceId 状态编辑、多设备手动通知禁用；测试 server 5、bridge 8、UI multi 2。
-  - P2-13 UI：Profile 导入/导出、行为摘要名称、通知流/写规则模板插入（可删除最后一条模板）；devices e2e 6。
-  - P2-14 静态检查：根 `npm run check`/`check:tests`、两包 ESLint 9（73 JS，0 error/0 warning）、`architecture.test.mjs` 4 项；未做大文件拆分/typecheck（列遗留）。
-  - P2-15 原生 e2e：`electron/e2e/electron-native.spec.mjs` 3 项（真实 Electron 窗口、preload/IPC 源校验、隔离 user-data-dir、文件对话框）；仅 macOS 实测。
+### 10. Schema/types and explicit relative arithmetic markers
+- New `simulator/device-profile-v3.schema.json` (JSON Schema 2020-12, covering profile structure/main constraints) + `simulator/schema.test.mjs` (if there is no validation dependency, use a built-in lightweight validator or devDependency ajv; no runtime dependency).
+- ScalarSpec relative arithmetic new explicit form `{ $relative: { add, mod?, min?, max? } }` (normalized to `$relative`); the old `{add,...}` remains accepted and normalized to `$relative` or kept compatible; validation no longer misjudges literal objects with `add` (legacy compatibility only when there is no `$relative` and `add` is present). Docs/tests updated.
+## Progress
 
-## 独立复核与修复（2026-12-22）
+- [x] P0 (completed and regressed)
+  - P0-1 API surface: Android adds common methods and constants on Gatt/Callback/Device/Adapter/Scanner/ScanResult; iOS adds readRSSI/discoverIncludedServices/retrievePeripherals etc. and delegate selectors.
+  - P0-2 pairing: Android Device implements Parcelable; createBond emits BONDING→BONDED/NONE broadcasts; when API35 rejects the standard action as a protected broadcast, BleVisitor rewrites registerReceiver and uses an app-private action proxy to restore the standard action/extras. iOS adds pair()/pair(completion:)/isPaired/didCompletePairing and merges them with the automatic pair retry.
+  - P0-3 status/faults: `simulator/gatt-error.mjs`; server failure result optional `gattStatus`; characteristic `faults` (read/write/subscribe/descriptorRead/descriptorWrite, times/persistent, per link); write rule `fail`; Android/iOS SDK map the status.
+  - Verification: simulator 102/102; Electron 71/71; UI 28/28; Swift 10/10; Android GenericSmoke 33 checks PASS, GattStatusSmoke 9 checks PASS, old Echo PASS; Android build OK.
+- [x] P1 (completed and regressed)
+  - P1-4 MTU/fragmentation: `requestMtu` updates per-link mtu; `chunkLimit` takes effect; `write` supports offset/final chunking, payload merging, 0x07/0x0D; Android/iOS SDKs auto-fragment (mtu 517→514+186, mtu 100→97×7+21); iOS 13/13, Android 41 checks (final after review fixes).
+  - P1-5/6/7/8/11: triggers write/read/subscribe/connect/disconnect; if/now/random, i8/f32/f64, bits, nested state, $relative; linkState; descriptor read + onDescriptorRead/onDescriptorWrite; scan extended filters + scan.stopped; hooks carry linkState.
+  - P1-9/10: iOS negative/P1 XCTest 13; Android 41+9 checks; JSON Schema 2020-12 + ajv 7 tests; simulator 146/146 (final after review fixes).
+  - Verification: simulator 138; Swift 12; Android GenericSmoke 37 + GattStatus 9; UI/Electron 34/71 (final re-run pending after P1).
+- [x] P2 (completed and regressed)
+  - P2-12 multi-device: server `devices` registry + per-link driver/routing + `deviceStates()/setState(patch,deviceId)`; bridge `activeDevices/deviceStates/multiDevice` (first-device compatibility) + `setDeviceState(state,deviceId)` + all-running lock; UI multi-device multi-select, state editing by deviceId, manual notifications disabled for multiple devices; tests server 5, bridge 8, UI multi 2.
+  - P2-13 UI: Profile import/export, behavior summary names, notification stream/write-rule template insertion (the last template can be removed); devices e2e 6.
+  - P2-14 static checks: root `npm run check`/`check:tests`, ESLint 9 in both packages (73 JS, 0 error/0 warning), `architecture.test.mjs` 4 tests; no large-file splitting/typecheck (listed as remaining).
+  - P2-15 native e2e: `electron/e2e/electron-native.spec.mjs` 3 tests (real Electron window, preload/IPC source checks, isolated user-data-dir, file dialog); measured on macOS only.
 
-独立只读复核未发现阻断项；确认的 4 项非阻塞问题已修复并回归：
+## Independent review and fixes (2026-12-22)
 
-- **fail 规则顺序**：`checkWrite` 改为严格按 rules 顺序首条命中——首个匹配规则带 `fail` 才拒绝，否则交给 `applyRules` 执行首条；后续 fail 不越序。`p0-gatt-runtime.test.mjs` 夹具重排并补“非 fail 在前不拒绝 / fail 在前拒绝”用例；`applyRules` 在绕过 checkWrite 的直接 commit 路径同样尊重首条 fail。
-- **hook 嵌套 set 原子性**：`prepareHookEffects` 在 clone 的 state/linkState 上试跑完整 patch 校验嵌套路径可写；失败不改原状态/不 setCurrent/不排队通知；新增 onWrite/onRead/onDescriptorRead/onDescriptorWrite 冲突与正常嵌套测试。
-- **SDK 分片并发串行**：Android 加 per-Gatt 写队列（FIFO；分片/单块统一排队，仅最终回调一次；断链清空）；iOS 加 per-peripheral 写队列（withResponse/withoutResponse 均串行）；补并发写回归（Android 41 checks 中两次 700B 不等待连续写；iOS P1 第 3 项并发写与失败后续写）。
-- **BleVisitor isContext 优化**：先按方法名/描述符短路，再判断 owner 并缓存；普通 INVOKEVIRTUAL 不再 loadClassData；registerReceiver 代理保持。
-- 复核还指出写请求校验顺序变化：已在 DeviceProfile §8.1 文档写明（checkWrite 先于 server validValue 对未知特征/写类型/尺寸的优先级），并新增测试固化。
+An independent read-only review found no blockers; the 4 confirmed non-blocking issues were fixed and regressed:
 
-## 最终验证（2026-12-22）
+- **fail rule order**: `checkWrite` now strictly takes the first match in rules order — only if the first matching rule carries `fail` does it reject, otherwise `applyRules` executes the first match; later `fail` entries cannot jump the order. The `p0-gatt-runtime.test.mjs` fixture was reordered and cases added for "non-fail first does not reject / fail first rejects"; `applyRules` also respects the first-match fail on the direct commit path that bypasses checkWrite.
+- **hook nested set atomicity**: `prepareHookEffects` trial-applies the full patch validation for nested paths on cloned state/linkState; failure does not change the original state, does not setCurrent and does not queue notifications; new conflict and normal nested tests for onWrite/onRead/onDescriptorRead/onDescriptorWrite.
+- **SDK fragmentation concurrency serialization**: Android adds a per-Gatt write queue (FIFO; chunks/single blocks queued uniformly, only the final chunk calls back once; cleared on disconnect); iOS adds a per-peripheral write queue (withResponse/withoutResponse both serialized); concurrent-write regressions added (Android 41 checks: two consecutive 700B writes without awaiting; iOS P1 item 3 concurrent writes and failure followed by write).
+- **BleVisitor isContext optimization**: short-circuit by method name/descriptor first, then determine the owner and cache it; ordinary INVOKEVIRTUAL no longer does loadClassData; registerReceiver proxy retained.
+- The review also noted a write-request validation-order change: now documented in DeviceProfile §8.1 (checkWrite precedes server validValue for unknown characteristic/write type/size priority), with new tests pinning it down.
 
-| 项 | 结果 |
+## Final verification (2026-12-22)
+
+| Item | Result |
 | --- | --- |
-| simulator | **146 / 146**（含 p1-values 9、p1-runtime 16、schema 7、multi-device 5） |
-| Electron node | **74 / 74**（含 device-bridge 8、device-library 9） |
-| Playwright UI | **36 / 36**（project 25、devices 6、multi-device 2、native Electron 3） |
-| Swift SDK | **13 / 13**（Echo 6、P0 3、P1 3、Generic 1） |
-| Android API35 | GenericSmoke **41 checks PASS**；GattStatusSmoke **9 checks PASS**；旧 Echo **PASS**；build OK |
-| 静态检查 | `npm run check` 通过：73 JS 语法 + 两包 ESLint 0 warning；`check:tests` 通过 |
+| simulator | **146 / 146** (including p1-values 9, p1-runtime 16, schema 7, multi-device 5) |
+| Electron node | **74 / 74** (including device-bridge 8, device-library 9) |
+| Playwright UI | **36 / 36** (project 25, devices 6, multi-device 2, native Electron 3) |
+| Swift SDK | **13 / 13** (Echo 6, P0 3, P1 3, Generic 1) |
+| Android API35 | GenericSmoke **41 checks PASS**; GattStatusSmoke **9 checks PASS**; old Echo **PASS**; build OK |
+| Static checks | `npm run check` passed: 73 JS syntax + ESLint 0 warnings in both packages; `check:tests` passed |
 
-Node/Swift/UI 合计 269 项通过；Android 另行验证（不计入 269）。测试后 AVD 已删除、emulator/fixture 已清理。
+Node/Swift/UI total 269 passed; Android was verified separately (not counted in 269). After testing, the AVD was deleted and the emulator/fixture were cleaned up.
 
-## 遗留 / 边界（最终）
+## Remaining / boundaries (final)
 
-- 真实射频/HCI、SMP 链路加密、系统配对弹窗/真实 Android 系统 bond 广播、后台 BLE/HID/ANCS/音频不模拟；Android bond 为 Mock 广播 + Hook receiver 代理（仅被插桩包内 registerReceiver；API 35 标准 action 被拒时走私有 action）。
-- 真实 ATT MTU 交换与 GATT prepare/execute 分段未实现；当前是应用层 `offset/final` 分片（≤8192 总值，SDK 自动分片）。
-- 多设备 UI 手动通知禁用（后端按 link.deviceId 路由仍可用）；设备库页运行锁仅对首台视觉置灰（后端拦截全部运行设备）；Windows/Linux 原生 e2e 未验证。
-- 大文件未拆分（BridgeBle.java/device.mjs/bridge.mjs），未做 TypeScript/JSDoc typecheck；ESLint 只覆盖 JS/ESM；图形化行为编辑器未做（仅模板插入/摘要/导入导出）。
-- 真实目标手环/第三方闭源 App 实机、多 Android 版本/厂商 ROM 仍待验收。
+- Real RF/HCI, SMP link encryption, system pairing dialogs/real Android system bond broadcasts, background BLE/HID/ANCS/audio are not simulated; Android bond is a Mock broadcast + Hook receiver proxy (only registerReceiver in the instrumented package; when API 35 rejects the standard action, the private action is used).
+- Real ATT MTU exchange and GATT prepare/execute segmentation are not implemented; the current approach is application-layer `offset/final` fragmentation (total value ≤8192, automatically fragmented by the SDK).
+- Multi-device UI manual notification is disabled (backend routing by link.deviceId still works); the device library page's run lock only visually greys out the first device (the backend blocks all running devices); Windows/Linux native e2e not verified.
+- Large files were not split (BridgeBle.java/device.mjs/bridge.mjs), no TypeScript/JSDoc typecheck; ESLint covers only JS/ESM; graphical behavior editor not done (only template insertion/summary/import-export).
+- Real target bands/watches and third-party closed-source App physical-device acceptance, multiple Android versions/vendor ROMs remain to be accepted.
 
-### P2-12 多设备契约
-- server：`startSimulator({devices:[...]})`（generic multi；与 device 互斥）；每 link 记录 driver；scan 按设备逐个发 scan.result；connect 按 deviceId/address 路由；`server.deviceStates()` 返回 `{[deviceId]:state}`；`server.deviceState(deviceId?)`/`setState(patch,deviceId?)` 单设备可省略、多设备必须指定；sessions.links 加 `deviceId`；close 所有 driver；旧 `device`/legacy 行为不变。
-- bridge：`start(host,port,"device",selection)` 的 selection 可为 string（旧）或 device id 数组（多设备，任何长度数组走 multi）；snapshot 增 `activeDevices`、`deviceStates`，保留 `activeDevice`/`deviceState` 为首台兼容；`setDeviceState(state, deviceId?)` 多设备必须 deviceId；保存/删除锁检查所有 running 设备；notify 按 link.deviceId 找对应 profile。
-- UI：联调台设备选择加“多设备模式”+ 多选 select；启动传数组；状态面板加设备选择（`#device-state-target`）按 deviceId 编辑；多设备时手动通知禁用并提示（文档边界）；单设备路径完全不变。
-- 测试：server 多设备 WS 测试（scan 多台、按 deviceId connect、状态隔离、notify 路由、setState 指定 id、旧单设备回归）；bridge/UI e2e（多选启动、状态隔离、停止恢复）；全量回归。
+### P2-12 multi-device contract
+- server: `startSimulator({devices:[...]})` (generic multi; mutually exclusive with device); each link records its driver; scan emits scan.result per matching device; connect routes by deviceId/address; `server.deviceStates()` returns `{[deviceId]:state}`; `server.deviceState(deviceId?)`/`setState(patch,deviceId?)` may omit the id for a single device but must specify it for multiple; sessions.links adds `deviceId`; close closes all drivers; old `device`/legacy behavior unchanged.
+- bridge: `start(host,port,"device",selection)` selection can be a string (legacy) or an array of device ids (multi-device; any-length array takes the multi path); snapshot adds `activeDevices`, `deviceStates`, keeping `activeDevice`/`deviceState` for first-device compatibility; `setDeviceState(state, deviceId?)` requires deviceId with multiple devices; save/delete lock checks all running devices; notify finds the matching profile by link.deviceId.
+- UI: the integration workbench device selection adds a "multi-device mode" + multi-select; start passes an array; the state panel adds a device selector (`#device-state-target`) to edit by deviceId; manual notifications are disabled with a hint when multiple devices are active (documented boundary); the single-device path is completely unchanged.
+- Tests: server multi-device WS tests (scan multiple devices, connect by deviceId, state isolation, notify routing, setState with explicit id, old single-device regression); bridge/UI e2e (multi-select start, state isolation, stop restore); full regression.

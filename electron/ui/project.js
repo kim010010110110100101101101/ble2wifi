@@ -15,12 +15,17 @@ function payloadViews(value) {
 }
 
 function packetPreview(packet) {
+  const { t } = window.i18n;
   const hex = (value) => Array.from(atob(value ?? ''), (byte) => byte.charCodeAt(0).toString(16).padStart(2, '0').toUpperCase()).join(' ');
-  return [`Header: ${hex(packet.header) || '（无）'}`, `Body:   ${hex(packet.body) || '（空）'}`,
-    `End:    ${hex(packet.end) || '（无）'}`, `字段: ${JSON.stringify(packet.fields)}`, `完整帧: ${hex(packet.raw)}`].join('\n');
+  return [t('project.packetHeader', { hex: hex(packet.header) || t('project.packetNoHeader') }),
+    t('project.packetBody', { hex: hex(packet.body) || t('project.packetNoBody') }),
+    t('project.packetEnd', { hex: hex(packet.end) || t('project.packetNoHeader') }),
+    t('project.packetFields', { json: JSON.stringify(packet.fields) }),
+    t('project.packetRaw', { hex: hex(packet.raw) })].join('\n');
 }
 
 function installProjectSettings({ get, bridge, onChange, onError }) {
+  const { t } = window.i18n;
   let presets = {};
   let defaults;
   let previewSequence = 0;
@@ -44,7 +49,7 @@ function installProjectSettings({ get, bridge, onChange, onError }) {
   const number = (id) => Number(value(id));
   const profile = (text = source.value) => {
     try { return JSON.parse(text); }
-    catch { throw new Error('高级协议字段定义需要有效的 JSON'); }
+    catch { throw new Error(t('project.invalidJson')); }
   };
   ecu.addEventListener('input', () => changed());
   function clearPreview() {
@@ -238,7 +243,7 @@ function installProjectSettings({ get, bridge, onChange, onError }) {
       const { value: result, error } = await bridge.protocolPreview(profile(), 'hex', value('protocol-sample'));
       if (sequence !== previewSequence) return;
       if (error) throw new Error(error);
-      get('protocol-result').textContent = `请求\n${packetPreview(result.request)}\n\n响应\n${packetPreview(result.response)}`;
+      get('protocol-result').textContent = `${t('project.previewRequestLabel')}\n${packetPreview(result.request)}\n\n${t('project.previewResponseLabel')}\n${packetPreview(result.response)}`;
       get('protocol-result').hidden = false;
     } catch (error) { if (sequence === previewSequence) onError(error.message); }
   });
@@ -280,7 +285,7 @@ function installProjectSettings({ get, bridge, onChange, onError }) {
       const project = Object.fromEntries(Object.entries(projectFields).map(([key, id]) => [key, numeric.has(key) ? Number(fields[id]) : fields[id].trim()]));
       let ecuConfig;
       try { if (fields['project-ecu'].trim()) ecuConfig = JSON.parse(fields['project-ecu']); }
-      catch { throw new Error('ECU 模拟配置需要有效的 JSON'); }
+      catch { throw new Error(t('project.invalidEcuJson')); }
       return { project, protocol: profile(fields['protocol-source']), scenario: { mode: fields['scenario-mode'], initialState: fields['scenario-state'],
         loop: fields['scenario-loop'], retry: fields['scenario-retry'] }, ...(ecuConfig === undefined ? {} : { ecu: ecuConfig }) };
     },

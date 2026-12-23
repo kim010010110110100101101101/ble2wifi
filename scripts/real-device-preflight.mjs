@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// BLE2WiFi 真实目标 App / 真机验收预检（只读探测）。
-// 仅使用 Node 内置模块；工具/设备缺失时降级记录，不崩溃、不修改手机、模拟器、系统设置或仓库文件。
-// 输出人类可读报告；加 --json 输出机器可读 JSON；--strict 在存在阻断项时以退出码 1 结束。
+// BLE2WiFi real-device / target-App acceptance preflight (read-only probe).
+// Uses only Node built-in modules; missing tools/devices are recorded as degraded checks without crashing or modifying phones, simulators, system settings, or repository files.
+// Prints a human-readable report; --json emits machine-readable JSON; --strict exits with code 1 when blockers remain.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { connect } from 'node:net';
@@ -99,7 +99,7 @@ function parseArgs(argv) {
   return options;
 }
 
-// ---- 进程与文本工具 -------------------------------------------------------
+// ---- Process and text utilities ------------------------------------
 
 function clean(text) {
   return String(text ?? '').replace(/\u001b\[[0-9;]*m/g, '').trim();
@@ -165,7 +165,7 @@ function run(command, args, { timeoutMs = 15000, cwd = REPO_ROOT } = {}) {
   }
 }
 
-// Windows 下尝试 .exe/.cmd/.bat 后缀；其他平台只尝试原命令。
+// On Windows, try the .exe/.cmd/.bat suffixes; on other platforms, try only the original command.
 function runTool(command, args, options = {}) {
   const candidates = isWindows && !/\.(exe|cmd|bat)$/i.test(command)
     ? [command, command + '.exe', command + '.cmd', command + '.bat']
@@ -194,7 +194,7 @@ function javaMajor(version) {
   return Number.parseInt(text.split(/[._+-]/)[0], 10) || null;
 }
 
-// ---- 仓库相关路径与产物清单 ------------------------------------------------
+// ---- Repository paths and artifact inventory --------------------
 
 const ARTIFACTS = [
   { id: 'sim-deps', label: 'Simulator 依赖', path: 'simulator/node_modules', group: 'deps', hint: 'npm --prefix simulator ci' },
@@ -562,7 +562,7 @@ function probeProfiles(bundleId, connectedDevices) {
   return { available: true, skipped: false, scanned: seen.size, readable, unexpired, bundleId, matching, error: readable < seen.size ? error : null };
 }
 
-// ---- 工具链版本探测 --------------------------------------------------------
+// ---- Toolchain version detection ------------------------------------
 
 function probeToolchain() {
   const node = { available: true, version: process.version, path: process.execPath };
@@ -618,7 +618,7 @@ function probeToolchain() {
   return { node, npm, git, java, xcodebuild, xcrun, swift, pod };
 }
 
-// ---- 端口探测 --------------------------------------------------------------
+// ---- Port probing ------------------------------------------------------
 
 function canConnect(host, port, timeoutMs = 800) {
   return new Promise((resolvePromise) => {
@@ -651,7 +651,7 @@ async function probePort(port) {
   return { port, inUse: ipv4 || ipv6, ipv4, ipv6, listeners, error };
 }
 
-// ---- 报告生成 --------------------------------------------------------------
+// ---- Report generation -------------------------------------------------
 
 function buildNextSteps(report) {
   const steps = [];
@@ -679,7 +679,7 @@ function buildNextSteps(report) {
     if (warned('ios-simulator')) steps.push('iOS 模拟器：在 Xcode 安装 iOS Simulator runtime（仅非真机演示需要）。');
     if (warned('ios-artifact-sim-app')) steps.push('iOS Demo：在 ios/demo 执行 pod install 后按手册 §3 构建模拟器或真机 Demo。');
     if (failed('ios-device') || failed('ios-xcodebuild') || failed('ios-signing') || failed('ios-xcrun') || failed('ios-platform')) {
-      // 阻断项尚未清除，不追加真机执行步骤。
+      // Blockers are not cleared yet, so do not append real-device execution steps.
     } else if (report.options.target !== 'android') {
       steps.push('iOS 真机：工具链/设备/签名预检无阻断后，按 docs/real-device-acceptance.md §3 针对已连接设备构建 Debug Demo 或真实目标 App；解锁、信任开发者、本地网络权限需人工在手机上确认，并采集构建/安装/启动/日志证据。');
     }
@@ -1023,7 +1023,7 @@ async function main() {
   try {
     report = await collect(options);
   } catch (error) {
-    // 预检不应因单个探测异常而崩溃；兜底输出可诊断错误。
+    // Preflight should not crash because a single probe throws; fall back to a diagnosable error output.
     console.error('预检执行异常: ' + String(error?.stack ?? error));
     process.exitCode = 1;
     return;

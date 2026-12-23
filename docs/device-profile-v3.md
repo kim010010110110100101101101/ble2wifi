@@ -1,12 +1,14 @@
-# 通用设备 Profile v3 与可选能力
+# Generic Device Profile v3 and Optional Capabilities
 
-> 适用版本：本轮通用蓝牙 Mock 改造（2026-12-19）。Schema 版本：`schemaVersion: 3`。
->
-> 通用设备通过“设备库 / 通用设备模拟”使用；旧的 VCI / Thinkcar / ECU / ELM327 项目仍使用 v2 项目配置和“项目指令体模拟”模式，由 Legacy Pack 原生支持，不在本文档的 Profile 格式内。
->
-> **新用户建议先看** [用 JSON DeviceProfile 对接自己的 BLE 协议](custom-protocol-guide.md)（Path A 5 分钟教程）与可运行示例 [examples/custom-device](../examples/custom-device/README.md)；无头运行：`npm run serve -- --profile examples/custom-device/device-profile.json`。
+> **English** | [简体中文](device-profile-v3.zh-CN.md)
 
-## 1. 最小示例：心率手环
+> Applies to: this round of generic Bluetooth Mock refactoring (2026-12-19). Schema version: `schemaVersion: 3`.
+>
+> Generic devices are used through the "Device Library / Universal device simulation"; legacy VCI / Thinkcar / ECU / ELM327 projects still use v2 project configuration and the "Project command-body simulation" mode, supported natively by Legacy Packs, and are outside the Profile format described in this document.
+>
+> **New users are advised to start with** [Integrating Your Own BLE Protocol with JSON DeviceProfile](custom-protocol-guide.md) (the Path A 5-minute tutorial) and the runnable example [examples/custom-device](../examples/custom-device/README.md); headless run: `npm run serve -- --profile examples/custom-device/device-profile.json`.
+
+## 1. Minimal Example: Heart Rate Band
 
 ```json
 {
@@ -89,109 +91,109 @@
 }
 ```
 
-说明：`2A37` 的通知值 = 标准心率测量 Flags(`0x00`，8 位 BPM) + BPM；`2A19` 读取时实时计算电量；写入 `2A39` 的 `01 <bpm> ...` 会更新设备状态并立即通知新的心率。`everyMs` 演示用 1000；自动化测试可使用 10–40ms 的自定义 Profile。
+Notes: the `2A37` notification value = standard heart rate measurement Flags (`0x00`, 8-bit BPM) + BPM; `2A19` computes battery level in real time when read; writing `01 <bpm> ...` to `2A39` updates device state and immediately notifies the new heart rate. `everyMs` uses 1000 for demonstration; automated tests can use custom Profiles with 10–40ms.
 
-## 2. 字段定义
+## 2. Field Definitions
 
-### 2.1 顶层
+### 2.1 Top Level
 
-| 字段 | 必填 | 说明 |
+| Field | Required | Description |
 | --- | --- | --- |
-| `schemaVersion` | 是 | 必须为 `3` |
-| `id` | 是 | 稳定标识，1–64 字符，`[a-z0-9][a-z0-9._-]*`；内置 ID 不可被自定义覆盖 |
-| `name` | 是 | 设备库显示名，1–64 字符 |
-| `description` | 否 | 说明，≤256 字符 |
-| `category` | 否 | 分类标签，≤32 字符（如 `wearable`、`sensor`、`uart`、`custom`） |
-| `peripheral` | 是 | 外设身份与广播、通知分片配置，见 2.2 |
-| `options` | 否 | 可选 GATT 能力，缺省使用默认值，见第 4 节 |
-| `gatt` | 是 | 服务/特征数据库，见 2.3 |
-| `state` | 否 | 设备级状态对象，默认 `{}`；同一设备的所有 GATT link 共享 |
-| `behavior` | 否 | 声明式行为（流、规则），见第 3 节 |
+| `schemaVersion` | yes | Must be `3` |
+| `id` | yes | Stable identifier, 1–64 chars, `[a-z0-9][a-z0-9._-]*`; built-in IDs cannot be overridden by custom ones |
+| `name` | yes | Display name in Device Library, 1–64 chars |
+| `description` | no | Description, ≤256 chars |
+| `category` | no | Category tag, ≤32 chars (e.g. `wearable`, `sensor`, `uart`, `custom`) |
+| `peripheral` | yes | Peripheral identity, advertising, and notification chunking configuration, see 2.2 |
+| `options` | no | Optional GATT capabilities; defaults apply when omitted, see section 4 |
+| `gatt` | yes | Service/characteristic database, see 2.3 |
+| `state` | no | Device-level state object, default `{}`; shared by all GATT links of the same device |
+| `behavior` | no | Declarative behavior (streams, rules), see section 3 |
 
 ### 2.2 peripheral
 
-| 字段 | 默认 | 说明 |
+| Field | Default | Description |
 | --- | --- | --- |
-| `deviceId` | 由 `id` 派生的稳定 UUID | iOS SDK 的 `CBPeripheral.identifier`；建议自定义设备显式指定 |
-| `address` | 无（必填） | MAC 地址（`02:00:00:00:00:42`）；输入可带大小写/空白，编译后规范化为大写；Android SDK 使用。设备库须保证同一运行中身份稳定 |
-| `name` | 同 Profile.name | 广播名（1–64 字符） |
-| `rssi` | `-46` | 扫描结果 RSSI，整数 -127..20 |
-| `chunkSize` | `20` | 通知每条 WebSocket `notification` 的最大字节数（1–512） |
-| `notificationIntervalMs` | `0` | 同一通知分片之间的间隔（0–60000ms） |
-| `manufacturerData` | 不输出 | 可选扩展：Hex 字符串，启用后出现在 `scan.result.manufacturerData`（大写无空格 Hex） |
-| `serviceData` | 不输出 | 可选扩展：`[{ uuid, hex }]`，启用后出现在 `scan.result.serviceData` |
-| `txPower` | 不输出 | 可选扩展整数，出现在 `scan.result.txPower` |
-| `appearance` | 不输出 | 可选扩展整数（如 `0x0340`），出现在 `scan.result.appearance` |
-| `advertiseFlags` | 不输出（Android 侧默认合成 `0x06`） | 可选扩展整数 0–255，出现在 `scan.result.advertiseFlags`；Android `ScanRecord.getBytes()/getAdvertiseFlags()` 使用 |
-| `serviceSolicitationUuids` | 不输出 | 可选扩展 UUID 数组（最多 16 项，16/32/128 位输入规范化为 128 位），出现在 `scan.result.serviceSolicitationUuids`；Android `getServiceSolicitationUuids()/getBytes()` 使用 |
+| `deviceId` | Stable UUID derived from `id` | iOS SDK's `CBPeripheral.identifier`; custom devices are advised to set it explicitly |
+| `address` | None (required) | MAC address (`02:00:00:00:00:42`); input may contain mixed case/whitespace and is normalized to uppercase after compilation; used by the Android SDK. The Device Library must keep the identity stable within a run |
+| `name` | Same as Profile.name | Advertising name (1–64 chars) |
+| `rssi` | `-46` | Scan result RSSI, integer -127..20 |
+| `chunkSize` | `20` | Maximum bytes per `notification` WebSocket message (1–512) |
+| `notificationIntervalMs` | `0` | Interval between chunks of the same notification (0–60000ms) |
+| `manufacturerData` | Not output | Optional extension: hex string; when enabled it appears in `scan.result.manufacturerData` (uppercase Hex without spaces) |
+| `serviceData` | Not output | Optional extension: `[{ uuid, hex }]`; when enabled it appears in `scan.result.serviceData` |
+| `txPower` | Not output | Optional extension integer; appears in `scan.result.txPower` |
+| `appearance` | Not output | Optional extension integer (e.g. `0x0340`); appears in `scan.result.appearance` |
+| `advertiseFlags` | Not output (Android side synthesizes `0x06` by default) | Optional extension integer 0–255; appears in `scan.result.advertiseFlags`; used by Android `ScanRecord.getBytes()/getAdvertiseFlags()` |
+| `serviceSolicitationUuids` | Not output | Optional extension UUID array (at most 16 entries; 16/32/128-bit input normalized to 128-bit); appears in `scan.result.serviceSolicitationUuids`; used by Android `getServiceSolicitationUuids()/getBytes()` |
 
-未配置广播扩展字段时，`scan.result` 仅包含 `scanId, deviceId, address, name, rssi, serviceUuids`（与现有 v1 一致）。`scan.start.serviceUuids` 过滤：空数组匹配；否则任一服务 UUID 命中即匹配。`scan.result` 始终只返回当前运行的一台设备。
+When broadcast extension fields are not configured, `scan.result` contains only `scanId, deviceId, address, name, rssi, serviceUuids` (same as existing v1). `scan.start.serviceUuids` filtering: an empty array matches everything; otherwise matching any service UUID is a match. `scan.result` always returns only the one device in the current run.
 
 ### 2.3 gatt
 
-每个 Service：`{ "uuid": "180D", "characteristics": [ ... ] }`；服务/特征 UUID 可为 16/32/128 位表示，编译后统一为小写 128 位 UUID。同一服务内特征 UUID 不重复。
+Each Service: `{ "uuid": "180D", "characteristics": [ ... ] }`; service/characteristic UUIDs may be 16/32/128-bit representations and are normalized to lowercase 128-bit UUIDs after compilation. Characteristic UUIDs must not repeat within the same service.
 
-每个 Characteristic：
+Each Characteristic:
 
-| 字段 | 说明 |
+| Field | Description |
 | --- | --- |
-| `uuid` | 特征 UUID（必填） |
-| `properties` | 数组，元素为 `read`、`write`、`writeWithoutResponse`、`notify`、`indicate`；至少一个；转换为 BLE 标准位：read 0x02 / writeNoResponse 0x04 / write 0x08 / notify 0x10 / indicate 0x20 |
-| `value` | 初始值，ValueSpec，缺省空字节 |
-| `read` | 可选 ValueSpec；每次 read 重新求值并更新当前值；未配置时 read 返回当前值（可能已被初始值、通知 effect 或 stream 更新） |
-| `descriptors` | 可选自定义 descriptor 数组：`{ uuid, value?: ValueSpec, readable?: true, writable?: false }`；不包含 CCCD 0x2902（CCCD 继续由 SDK/桥的 subscribe 逻辑自动合成）。声明后 `discover` 对应特征会带 `descriptors: [{uuid, readable, writable}]`，可用可选 WS op 读写（第 5 节） |
+| `uuid` | Characteristic UUID (required) |
+| `properties` | Array with elements `read`, `write`, `writeWithoutResponse`, `notify`, `indicate`; at least one; converted to standard BLE bits: read 0x02 / writeNoResponse 0x04 / write 0x08 / notify 0x10 / indicate 0x20 |
+| `value` | Initial value, ValueSpec; defaults to empty bytes |
+| `read` | Optional ValueSpec; re-evaluated on every read and updates the current value; when absent, read returns the current value (which may have been updated by the initial value, notify effects, or streams) |
+| `descriptors` | Optional custom descriptor array: `{ uuid, value?: ValueSpec, readable?: true, writable?: false }`; does not include CCCD 0x2902 (CCCD continues to be synthesized automatically by SDK/bridge subscribe logic). Once declared, `discover` returns `descriptors: [{uuid, readable, writable}]` for the corresponding characteristic, and it can be read/written via optional WS ops (section 5) |
 
-读/写/订阅权限严格按 properties：
-- `read`：特征需有 `read`，否则错误（例如 `Characteristic is not readable`）。
-- `write`：`withResponse:true` 需 `write`；`withResponse:false` 需 `writeWithoutResponse`，否则 `Unsupported write type`（与 Legacy 现有错误文案一致）。
-- `subscribe`：特征需有 `notify` 或 `indicate`，否则错误。
-- 未知服务/特征：`Unknown characteristic`（与现有 WS 语义一致）。
+Read/write/subscribe permissions strictly follow properties:
+- `read`: the characteristic must have `read`, otherwise error (e.g. `Characteristic is not readable`).
+- `write`: `withResponse:true` requires `write`; `withResponse:false` requires `writeWithoutResponse`, otherwise `Unsupported write type` (same wording as existing Legacy error text).
+- `subscribe`: the characteristic must have `notify` or `indicate`, otherwise error.
+- Unknown service/characteristic: `Unknown characteristic` (same as existing WS semantics).
 
-当前值规则（供读/通知/规则理解）：
-- 写入成功时，会把写入字节更新到被写特征的当前值（即使规则未命中或只做 ack）。
-- 规则的 `notify` 与 stream tick 会更新目标特征的当前值；目标未订阅时只更新当前值，不发送事件；目标已订阅时排队发送（分片、notificationIntervalMs、退订清理见 3.3/3.4）。
-- `read` 始终优先使用特征的 `read` 表达式重新求值；没有 `read` 时返回当前值。因此“按固定字节通知”不会覆盖带动态 `read` 的特征读值。
+Current value rules (for understanding reads/notifications/rules):
+- When a write succeeds, the written bytes are updated into the written characteristic's current value (even if no rule matched or only an ack was done).
+- Rule `notify` and stream ticks update the target characteristic's current value; when the target is not subscribed, only the current value is updated and no event is sent; when subscribed, delivery is queued (chunking, notificationIntervalMs, unsubscribe cleanup see 3.3/3.4).
+- `read` always preferentially re-evaluates the characteristic's `read` expression; when there is no `read`, the current value is returned. Thus "notify fixed bytes" does not overwrite a characteristic read value that has a dynamic `read`.
 
-### 2.4 state 与并发
+### 2.4 state and Concurrency
 
-- `state` 是设备级 JSON 对象（跨该设备的所有 GATT 连接共享）。每次运行使用自己的状态副本；同一设备重连/新 link 看到的是当前运行中的状态，而不是重置为 Profile 初始值；停止/重新启动 Run 后才回到初始状态。
-- 每连接独立的状态：订阅集合、已启动的流、behavior 状态（`whenState/nextState`）、分片/延迟队列。
-- 断开清理该 link 的流、定时器、队列；不影响其他 link 或其他 link 已经读取过的设备状态。
-- 手动“应用状态”会把传入对象合并进设备状态（顶层键覆盖/新增，不删除未提交的键）；下一次 stream tick / read 使用新值。
+- `state` is a device-level JSON object (shared across all GATT connections of that device). Each run uses its own copy of state; reconnecting/a new link on the same device sees the current state of the running instance, not a reset to the Profile initial values; only stopping/restarting the Run returns to the initial state.
+- Per-connection independent state: subscription set, started streams, behavior state (`whenState/nextState`), chunking/delay queues.
+- Disconnect cleans up that link's streams, timers, and queues; it does not affect other links or device state already read by other links.
+- Manual "Apply State" merges the given object into device state (top-level keys overwritten/added; keys not submitted are not deleted); the next stream tick/read uses the new values.
 
-## 3. ValueSpec、Streams 与 Rules
+## 3. ValueSpec, Streams, and Rules
 
-### 3.1 ValueSpec（字节输出）
+### 3.1 ValueSpec (Byte Output)
 
-| 形式 | 示例 | 结果 |
+| Form | Example | Result |
 | --- | --- | --- |
-| Hex 字符串 | `"00 48"` | 2 字节 `00 48` |
-| 文本 | `{ "text": "Demo" }` | UTF-8 字节 |
-| 负载回显 | `{ "payload": true }` | 当前触发事件（write）的完整原始字节；只允许用于规则 `notify.value`（及 hooks 原始 bytes）；特征 `value/read`、stream `value`、descriptor `value` 没有 payload，编译时拒绝引用 |
-| 字节构造 | `{ "bytes": [2, { "u8": "state.heartRate" }] }` | 逐项拼字节 |
+| Hex string | `"00 48"` | 2 bytes `00 48` |
+| Text | `{ "text": "Demo" }` | UTF-8 bytes |
+| Payload echo | `{ "payload": true }` | Complete raw bytes of the current triggering event (write); only allowed in rule `notify.value` (and hooks raw bytes); characteristic `value/read`, stream `value`, and descriptor `value` have no payload, and referencing it is rejected at compile time |
+| Byte construction | `{ "bytes": [2, { "u8": "state.heartRate" }] }` | Concatenate bytes item by item |
 
-`bytes` 成员：
-- 整数 `0..255`：直接写入一字节。
-- `{ "u8": src, "offset"?: n }`：取 1 字节无符号整数；整数值写为 1 字节。
-- `{ "u16le"|"u16be"|"u32le"|"u32be": src, "offset"?: n }`：取对应整数并写入 2/4 字节；输出到字节数组时写相应宽度。
-- `{ "ascii": src, "offset"?: n, "length"?: m }`：src 为 `state.*` 时转 ASCII 字符串；src 为 `payload` 时从 offset 取 length 字节（缺省到 payload 末尾）按 ASCII 写入；长度必须足够。
-- `src`：`"state.<key>"`（Round 3 支持 `state.a.b` 嵌套）、`"link.<key>"` 或 `"payload"`。`payload` 必须配合 `offset` 读取整数字段（或用 ascii 截取）；越界/类型不符给出明确错误。
-- 字节构造中可嵌套 `{ "bytes": [...] }`（可选便利，非必须）。
+`bytes` members:
+- Integer `0..255`: writes one byte directly.
+- `{ "u8": src, "offset"?: n }`: takes a 1-byte unsigned integer; integer values are written as 1 byte.
+- `{ "u16le"|"u16be"|"u32le"|"u32be": src, "offset"?: n }`: takes the corresponding integer and writes 2/4 bytes; writes the corresponding width when outputting to a byte array.
+- `{ "ascii": src, "offset"?: n, "length"?: m }`: when src is `state.*`, converts to an ASCII string; when src is `payload`, takes `length` bytes from `offset` (defaults to the end of payload) and writes them as ASCII; length must be sufficient.
+- `src`: `"state.<key>"` (Round 3 supports `state.a.b` nesting), `"link.<key>"`, or `"payload"`. `payload` must be paired with `offset` to read integer fields (or sliced with ascii); out-of-bounds/type mismatches give clear errors.
+- `{ "bytes": [...] }` may be nested inside byte construction (optional convenience, not required).
 
-`state.<key>` 的值须为整数（数值提取）或可转 ASCII 的字符串（ascii）。整数输出宽度不足/溢出时报错（如 `u8` 超出 0..255）。
+`state.<key>` values must be integers (numeric extraction) or strings convertible to ASCII (ascii). Insufficient width/overflow for integer output reports an error (e.g. `u8` outside 0..255).
 
-### 3.2 规则标量（规则 `set` 的值）
+### 3.2 Rule Scalars (Values of Rule `set`)
 
-- JSON 字面量：数字、字符串、布尔、null、数组/对象（原样写入状态）。
-- `{ "u8": "payload", "offset": 1 }` 等整数提取：写入对应整数。
-- `{ "ascii": "payload", "offset": 2, "length": 8 }`：写入截取的 ASCII 字符串（去尾部 `\0`）。
-- `{ "state": "otherKey" }`：读取当前状态的值复制到目标键。
-- `{ "u8": "state.foo" }`：读取状态整数。
-- 相对算术：`{ "add": <安全整数>, "mod"?: <正安全整数>, "min"?: <安全整数>, "max"?: <安全整数> }`（Round 3 规范形式为 `{ "$relative": { ... } }`，旧 `add` 仍兼容）。读取**目标键**当前整数值 `current`，计算 `current + add`；配置 `mod` 时对结果取非负模 `((v % mod) + mod) % mod`（不能与 min/max 同用）；否则按可选的 `min`/`max` 夹取（要求 min ≤ max）。目标键缺失/非整数/超出安全整数范围/格式非法时报错。仅可用于已知目标键的规则 `set` 或 stream `set`；其他上下文使用需自行提供 current 或报错。**保留键提示**：对象只要含自有键 `add` 即按相对算术解析；旧 Profile 若需把含 `add` 键的普通 JSON 对象作为字面量写入状态，需避免该键或包装为其他结构。
+- JSON literals: numbers, strings, booleans, null, arrays/objects (written to state as-is).
+- Integer extraction such as `{ "u8": "payload", "offset": 1 }`: writes the corresponding integer.
+- `{ "ascii": "payload", "offset": 2, "length": 8 }`: writes the sliced ASCII string (strips trailing `\0`).
+- `{ "state": "otherKey" }`: reads the current state value and copies it to the target key.
+- `{ "u8": "state.foo" }`: reads a state integer.
+- Relative arithmetic: `{ "add": <safe integer>, "mod"?: <positive safe integer>, "min"?: <safe integer>, "max"?: <safe integer> }` (Round 3 canonical form is `{ "$relative": { ... } }`; legacy `add` is still compatible). Reads the **target key's** current integer value `current` and computes `current + add`; when `mod` is configured, takes non-negative modulo of the result `((v % mod) + mod) % mod` (cannot be combined with min/max); otherwise clamps by optional `min`/`max` (requires min ≤ max). Missing target key/non-integer/out of safe integer range/invalid format reports an error. Only usable in rule `set` or stream `set` with a known target key; other contexts require providing current or report an error. **Reserved-key note**: an object is parsed as relative arithmetic whenever it has its own `add` key; legacy Profiles that need to write an ordinary JSON object containing an `add` key as a literal to state must avoid that key or wrap it in another structure.
 
-规则 `set` 的求值顺序：先按 JSON 键顺序求值所有值（读取的是应用前状态，多键相对算术都基于写前状态），若任一项失败则整条规则失败且不修改状态/不发送通知；全部求值成功后一次性写入状态。通知的 `value` 在上述状态写入后求值（因此可以引用新状态）。
+Evaluation order of rule `set`: first evaluate all values in JSON key order (reading pre-application state; multi-key relative arithmetic is based on the pre-write state); if any item fails, the entire rule fails and state is not modified and no notifications are sent; after all evaluations succeed, state is written at once. The notification `value` is evaluated after the above state write (so it can reference the new state).
 
-### 3.3 Streams（设备主动周期通知）
+### 3.3 Streams (Device-Initiated Periodic Notifications)
 
 ```json
 {
@@ -206,18 +208,18 @@
 }
 ```
 
-- `characteristic` 使用 `"service/char"` 简写（4/8/16/32/128 位 UUID 均可，如 `"180D/2A37"`、`"FFF0/FFF1"`）或 `serviceUuid + characteristicUuid` 两个字段（若同时提供，需一致）。解析后与 GATT 中特征匹配；不存在则编译失败。通知目标必须具有 `notify` 或 `indicate` 属性。
-- `start`：
-  - `"subscribe"`（默认）：当某 link 订阅该特征时启动该 link 的流；退订时停止并清理。订阅后先等待 `delayMs` 再发送第一帧，之后每 `everyMs` 发送一次。`delayMs:0` 表示在 subscribe 结果发出后的下一个事件循环发送。
-  - `"connect"`：link 建立时启动；只有目标特征被订阅时才发送通知（未订阅期间定时器可以运行但不投递），退订不停止、断链停止。
-  - `"manual"`：不自动启动；由规则的 `startStreams` 启动，`stopStreams` 或断链停止。
-- 同一 link 同一 stream id 已运行时不重复启动；规则 `startStreams` 对已运行流为幂等；`stopStreams` 对未运行流无操作。
-- `once: true`（可选）：该流只发送首个 tick 后自动停止，不再调度下一次；缺省/ false 为周期流。normalized profile 中仅在 true 时输出 `once`。
-- `set`（可选）：每 tick 先基于 **tick 前状态** 求值全部 ScalarSpec（支持 3.2 的相对算术），全部成功后提交状态（记录 `state.change` 活动），再以**新状态**求值 `value` 并更新目标特征当前值/通知；任一 `set` 或 `value` 求值失败时本 tick 的 set、value 更新、通知均不生效，记录 `behavior.error` 并停止该流（与 tick 求值失败的既有清理一致）。normalized profile 中空 set 省略。
-- 每次 tick 按以上顺序求值并更新目标特征当前值，再按 `chunkSize`/`notificationIntervalMs` 排队发送事件（未订阅则只更新当前值，不发送事件）。一个 link 的多个流/通知按触发顺序 FIFO 排队；队列上限沿用 1 MiB/连接（超限记 `behavior.error`，不影响服务端）。
-- 退订（subscribe 启动的流）、link 断开、driver.close 清理相关定时器和待发队列；延迟通知的待发定时器也在退订时取消；重复 start 不会泄漏定时器。
+- `characteristic` uses the `"service/char"` shorthand (4/8/16/32/128-bit UUIDs all work, e.g. `"180D/2A37"`, `"FFF0/FFF1"`) or the two fields `serviceUuid + characteristicUuid` (if both are provided, they must agree). After parsing it is matched against a characteristic in GATT; if none exists, compilation fails. The notification target must have the `notify` or `indicate` property.
+- `start`:
+  - `"subscribe"` (default): starts the stream for a link when that link subscribes to the characteristic; stops and cleans up on unsubscribe. After subscribing, waits `delayMs` before sending the first frame, then sends once every `everyMs`. `delayMs:0` means sending in the next event loop after the subscribe result is emitted.
+  - `"connect"`: starts when the link is established; only sends notifications when the target characteristic is subscribed (the timer may run while unsubscribed but does not deliver); unsubscribe does not stop it; disconnect stops it.
+  - `"manual"`: does not start automatically; started by rule `startStreams`, stopped by `stopStreams` or disconnect.
+- If the same stream id is already running on the same link, it is not started again; rule `startStreams` is idempotent for already-running streams; `stopStreams` is a no-op for streams not running.
+- `once: true` (optional): the stream automatically stops after sending its first tick and no longer schedules the next one; default/false is a periodic stream. The normalized profile outputs `once` only when true.
+- `set` (optional): before each tick, first evaluate all ScalarSpecs based on the **pre-tick state** (supporting 3.2 relative arithmetic); after all succeed, commit state (recording a `state.change` activity), then evaluate `value` with the **new state** and update the target characteristic's current value/notify; if any `set` or `value` evaluation fails, this tick's set, value update, and notification all take no effect, a `behavior.error` is recorded, and the stream stops (consistent with the existing cleanup on tick evaluation failure). An empty set is omitted in the normalized profile.
+- Each tick is evaluated in the above order and updates the target characteristic's current value, then queues events for sending per `chunkSize`/`notificationIntervalMs` (when not subscribed, only the current value is updated and no event is sent). Multiple streams/notifications of one link are queued FIFO in trigger order; the queue limit remains 1 MiB per connection (exceeding it records `behavior.error` and does not affect the server).
+- Unsubscribe (for subscribe-started streams), link disconnect, and driver.close clean up related timers and pending queues; pending timers for delayed notifications are also cancelled on unsubscribe; repeated start does not leak timers.
 
-### 3.4 Rules（写入触发的规则）
+### 3.4 Rules (Write-Triggered Rules)
 
 ```json
 {
@@ -238,22 +240,22 @@
 }
 ```
 
-- `on` 缺省为 `"write"`；Round 3 已扩展为 `write/read/subscribe/connect/disconnect`，语义与约束见 §8.2。write 规则必须给 `characteristic`（必须是 supports write/writeWithoutResponse 的特征；不要求与规则目标相同）。
-- `match`：
-  - 省略或 `{ "type": "any" }`：匹配任意非空/空载荷（写入载荷不超过写上限即可；空载荷也允许）。
-  - `{ "type": "hex", "value": "..." }`：复用现有 `compileHexMatch` —— 完整字节精确匹配、`??` 忽略指定字节、末尾 `**` 允许任意尾部；至少保留一个固定字节，响应/匹配均不区分 Hex 大小写与空白。
-  - `{ "type": "text", "value": "GET_STATUS" }`：按 UTF-8 编码后完整字节精确匹配。
-  - `{ "type": "json", "value": { ... } }`：将完整 payload 解析为 JSON 对象并匹配所有列出的顶层字段（等值、深层比较；允许额外字段）；非对象/非法 JSON 不匹配；空对象非法。语义与现有 Mock JSON 规则一致。
-- 规则按数组顺序匹配，第一条 `whenState` 满足（未配置即任意）且 `match` 命中的规则执行，其余规则不执行。未命中：写操作仍正常 ack（除非 driver 层校验失败），不产生通知/状态变化，并记录 `behavior.miss` 活动（含触发特征与 payload 长度）；命中的规则记录 `behavior.hit`，行为执行失败记录 `behavior.error`（均可在流量/历史中看到）。Legacy 模式继续记录 `mock.hit`/`mock.miss`/`protocol.*`。全局活动顺序保持 result 先于相关通知事件。
-- `set`：见 3.2；成功后同一条规则的 `notify` 才生效；状态更新对后续 link/读取可见。
-- `notify`：单个对象或数组；目标特征必须有 `notify` 或 `indicate`；`delayMs` 可覆盖规则级延迟（规则 `delayMs` 与通知 `delayMs` 相加）；延迟由调度器管理，断链后取消；延迟期间后续规则/通知不阻塞。
-- `startStreams` / `stopStreams`：规则命中后按顺序作用于当前 link；`disconnect:true` 在该规则即时效果与零延迟通知排队后、下一事件循环请求服务端断开当前 link（记 `disconnected` 事件；为可选能力，默认 false）。若该规则还带未到期的延迟通知/延迟分片，它们会随 link 清理被取消（不会在断开后补发）。
-- 无 `notify` 且无 `set` 的规则是合法的“静默/仅状态/仅流控制”规则。
-- Round 3 已支持条件 `if`、时间 `now`、随机 `random`、`whenState` 等（见 §8.4）；循环、加密、任意脚本仍请使用 Legacy Pack 或受信任 Pack 的 JS hooks（仅代码注册，不开放 UI 脚本上传）。
+- `on` defaults to `"write"`; Round 3 extends it to `write/read/subscribe/connect/disconnect`, see §8.2 for semantics and constraints. Write rules must provide `characteristic` (must be a characteristic supporting write/writeWithoutResponse; it does not need to be the same as the rule target).
+- `match`:
+  - Omitted or `{ "type": "any" }`: matches any non-empty/empty payload (the write payload only needs to stay within the write limit; an empty payload is allowed).
+  - `{ "type": "hex", "value": "..." }`: reuses existing `compileHexMatch` — exact full-byte match, `??` ignores the specified byte, trailing `**` allows any tail; at least one fixed byte must remain; responses/matching are case-insensitive on Hex and ignore whitespace.
+  - `{ "type": "text", "value": "GET_STATUS" }`: UTF-8 encoded and matched exactly on full bytes.
+  - `{ "type": "json", "value": { ... } }`: parses the whole payload as a JSON object and matches all listed top-level fields (equality, deep comparison; extra fields allowed); non-object/invalid JSON does not match; an empty object is invalid. Semantics match existing Mock JSON rules.
+- Rules are matched in array order; the first rule whose `whenState` is satisfied (any if not configured) and whose `match` hits executes, and later rules do not. On miss: the write still acks normally (unless driver-level validation fails), no notification/state change is produced, and a `behavior.miss` activity is recorded (including the triggering characteristic and payload length); a hit rule records `behavior.hit`, and behavior execution failure records `behavior.error` (all visible in traffic/history). Legacy mode continues to record `mock.hit`/`mock.miss`/`protocol.*`. The global activity order keeps results before related notification events.
+- `set`: see 3.2; only after it succeeds does the same rule's `notify` take effect; state updates are visible to subsequent links/reads.
+- `notify`: a single object or an array; target characteristic must have `notify` or `indicate`; `delayMs` can override rule-level delay (rule `delayMs` and notification `delayMs` add up); delays are managed by the scheduler and cancelled after disconnect; subsequent rules/notifications are not blocked during the delay.
+- `startStreams` / `stopStreams`: applied in order to the current link after the rule hits; `disconnect:true` requests the server to disconnect the current link in the next event loop after the rule's immediate effects and zero-delay notifications are queued (records a `disconnected` event; optional capability, default false). If the rule also has unexpired delayed notifications/delayed chunks, they are cancelled with link cleanup (not sent after disconnect).
+- A rule with neither `notify` nor `set` is a legal "silent/state-only/stream-control-only" rule.
+- Round 3 supports conditionals `if`, time `now`, random `random`, `whenState`, etc. (see §8.4); for loops, encryption, or arbitrary scripts, keep using Legacy Packs or trusted Pack JS hooks (code registration only; no UI script upload).
 
-### 3.5 JS hooks（受信任 Pack 扩展点）
+### 3.5 JS hooks (Trusted Pack Extension Point)
 
-Pack 模块可在编译或创建运行时提供 hooks；除代码注册外，现可通过 CLI `--pack` 或 Electron 设备库“导入 Pack”加载本地受信任 Pack（见 [hooks / Pack 加载入口](hooks-and-packs.md)）。设备库不提供在线代码编辑/脚本上传；Pack 会在主进程/CLI 中执行任意 Node 代码，只导入可信文件：
+Pack modules can provide hooks at compile time or runtime creation; in addition to code registration, local trusted Packs can now be loaded via CLI `--pack` or Electron Device Library "Import Pack" (see [hooks / Pack loading entry points](hooks-and-packs.md)). The Device Library does not provide online code editing/script upload; Packs execute arbitrary Node code in the main process/CLI, so only import trusted files:
 
 ```js
 createDeviceRuntime(compiled, {
@@ -278,140 +280,139 @@ createDeviceRuntime(compiled, {
 });
 ```
 
-hooks 先于声明式 rules 执行；hooks 返回 effects 后仍会执行命中的声明式规则（如同时存在）。hooks 抛错按行为错误记录，不崩溃服务端。
+hooks run before declarative rules; after hooks return effects, matched declarative rules still execute (if both exist). A thrown hook error is recorded as a behavior error and does not crash the server.
 
-- hooks 必须为同步函数（运行时不 await 返回值）；async/Promise 返回值会被当作非法 effect 记录 `behavior.error`。
-- `onConnect`/`onSubscribe` 的 effect 与 connect 流在 `connect` / `subscribe` 结果发出后的下一事件循环执行（不会抢先于 result）；`onDisconnect` 在链路清理时调用。
-- hooks 的 `notify` 支持 `Buffer/Uint8Array/字符串/整数数组`，目标支持 `characteristic: "service/char"` 或 `serviceUuid + characteristicUuid`；`delayMs` 0–60000。
-- `onRead` 返回对象时：`value` 可选；其余字段按 effects 处理。effects 校验/应用失败时不产生部分状态/通知，记录 `behavior.error`，读值回退声明式 `read`/当前值（与 hook 抛错时一致）。`onRead` 成功返回的 value 若存在，会更新并作为本次读结果。若未给 `value` 且同时带 `set`，本次声明式读值按 effects 提交前的当前状态计算，`set` 随后生效、下一次读可见。
-- 受信任 Pack 通过 `compileDevice({ profile, hooks })` / `startSimulator({ device: { profile, hooks } })`、`simulator/pack-loader.mjs` 的 `loadPackFile`/`loadPackSource`，或 CLI `--pack` / Electron 设备库“导入 Pack”注册；内置演示 Pack 全为声明式、不使用 hooks。外部 Pack 的 Electron 导入为会话级、只读，不写 `devices.json`。
+- hooks must be synchronous functions (the runtime does not await return values); async/Promise return values are treated as invalid effects and logged as `behavior.error`.
+- `onConnect`/`onSubscribe` effects and connect streams execute in the next event loop after the `connect` / `subscribe` result is emitted (never before the result); `onDisconnect` is called during link cleanup.
+- Hook `notify` supports `Buffer/Uint8Array/string/integer array`; targets support `characteristic: "service/char"` or `serviceUuid + characteristicUuid`; `delayMs` 0–60000.
+- When `onRead` returns an object: `value` is optional; other fields are handled as effects. When effects validation/application fails, no partial state/notification is produced, `behavior.error` is recorded, and the read value falls back to the declarative `read`/current value (same as when a hook throws). If the value returned successfully by `onRead` exists, it is updated and used as this read's result. If `value` is not given and `set` is present, the declarative read value for this read is computed from the current state before the effects commit; `set` then takes effect and is visible to the next read.
+- Trusted Packs are registered via `compileDevice({ profile, hooks })` / `startSimulator({ device: { profile, hooks } })`, `simulator/pack-loader.mjs`'s `loadPackFile`/`loadPackSource`, or CLI `--pack` / Electron Device Library "Import Pack"; built-in demo Packs are all declarative and do not use hooks. External Pack imports in Electron are session-scoped and read-only; they do not write `devices.json`.
 
-## 4. 可选 GATT 能力（默认值 = 当前行为）
+## 4. Optional GATT Capabilities (Defaults = Current Behavior)
 
-Profile 的 `options` 全部可省略：
+All `options` in a Profile may be omitted:
 
-| 字段 | 默认 | 取值 / 行为 |
+| Field | Default | Values / Behavior |
 | --- | --- | --- |
-| `mtu` | `null` | `null` 或 23–517；设置且未显式给 `maxWriteLength` 时，有效单次写入上限 = `min(512, mtu - 3)`。Generic `connect` 结果会附带该值（null 表示未配置）；Android `requestMtu` 可经可选 `mtu.request` 获得授予值并更新该 link 的 mtu/chunkLimit（总 writeLimit 不变，见 §8.6）；不进行真实 ATT MTU 交换 |
-| `maxWriteLength` | `null` | `null` 或 1–8192；作为单次完整值总上限（默认 512）。显式 >512 时可通过单块或 `offset/final` 分片写入 ≤8192 总值（Round 3；见 §8.6）；不是真实 GATT prepare/execute 分段 |
-| `indicationAck` | `false` | 仅对 **indicate-only**（有 indicate、无 notify）特征的自动/手动通知启用确认流控：事件带 `notificationId`/`ackRequired:true` 且整值单个事件发送；同一 link 的后续通知在客户端发 `indication.ack`（带对应 notificationId）前暂不发送；退订该特征或通过 `stopStreams` 停止其流会清除对应待确认项并释放其他排队通知。默认关闭时 indication 特征按普通 notification 事件发送、按 `chunkSize` 分片且不带 ack 字段。iOS/Android SDK 已映射自动确认 |
-| `pairing` | `"none"` | `"none"`：不检查配对；`"required"`：link 建立后为未配对，read/write/subscribe/descriptor 操作返回错误 `Link is not paired`，直到客户端发可选 WS `pair`。iOS/Android SDK 会在首次遇到该错误时自动发 `pair` 并重试一次（模拟系统配对握手）；只模拟 App 可见门禁，**不模拟真实 SMP/链路加密/系统配对 UI/真实系统 bond 广播**（Android Mock 的 BONDING/BONDED 广播见 §8.1/Android README） |
-| `descriptors`（特征级） | 未声明 | 见 2.3；默认无自定义 descriptor，`discover` 不输出 `descriptors` 字段（形状与现有 v1 一致）；自定义 descriptor 禁止声明 CCCD `0x2902`（由 SDK/桥合成）。iOS/Android SDK 现在会解析并读写已声明 descriptor |
+| `mtu` | `null` | `null` or 23–517; when set and `maxWriteLength` is not explicitly provided, the effective single-write limit = `min(512, mtu - 3)`. The generic `connect` result includes this value (null means unconfigured); Android `requestMtu` may obtain the granted value via optional `mtu.request` and update that link's mtu/chunkLimit (total writeLimit unchanged, see §8.6); no real ATT MTU exchange is performed |
+| `maxWriteLength` | `null` | `null` or 1–8192; total upper limit for a single complete value (default 512). When explicitly >512, a total value ≤8192 can be written in one block or via `offset/final` chunks (Round 3; see §8.6); not real GATT prepare/execute segmentation |
+| `indicationAck` | `false` | Enables ack flow control only for **indicate-only** (has indicate, no notify) characteristics' automatic/manual notifications: events carry `notificationId`/`ackRequired:true` and the whole value is sent as a single event; subsequent notifications on the same link are held until the client sends `indication.ack` (with the corresponding notificationId); unsubscribing the characteristic or stopping its stream via `stopStreams` clears the corresponding pending ack and releases other queued notifications. When disabled by default, indicate characteristics are sent as ordinary notification events, chunked by `chunkSize` and without ack fields. iOS/Android SDKs already map automatic acks |
+| `pairing` | `"none"` | `"none"`: no pairing check; `"required"`: after link establishment the link is unpaired, and read/write/subscribe/descriptor operations return error `Link is not paired` until the client sends the optional WS `pair`. iOS/Android SDKs automatically send `pair` and retry once upon first encountering this error (simulating the system pairing handshake); only the app-visible gate is simulated — **not real SMP/link encryption/system pairing UI/real system bond advertising** (for Android Mock BONDING/BONDED advertising see §8.1/Android README) |
+| `descriptors` (characteristic level) | Not declared | See 2.3; by default there are no custom descriptors and `discover` does not output a `descriptors` field (shape matches existing v1); custom descriptors may not declare CCCD `0x2902` (synthesized by SDK/bridge). iOS/Android SDKs now parse and read/write declared descriptors |
 
-补充约束：
-- 默认配置下通用设备写入 >512 仍由服务端返回 `Invalid value`（保持既有行为）；配置更小上限时超限返回 `Value exceeds write limit (N bytes)`。配置显式 `maxWriteLength > 512` 时，WS 层允许 `max(512, writeLimit)` 的完整值/分片通过，由 runtime 按配置上限校验；Legacy/Echo 仍固定 512。Round 3 在已知 mtu 时按 chunkLimit 分片，见 §8.6；不是真实 ATT 分段。
-- 写入上限校验发生在 base64/属性校验之后、写 ack 之前；不会产生部分状态或通知。
-- 配对门禁只作用于通用设备 driver；Legacy 模式不受影响。
-- Native SDK 映射（本轮）：iOS/Android 自动处理 pair 重试、indication.ack、descriptor 读写、广播 manufacturerData/serviceData/txPower、connect `maxWriteLength` 与 Android requestMtu；旧 WS 客户端仍可忽略新字段并用默认关闭的配置保持兼容。`appearance` 无标准 ScanRecord API：iOS 未暴露；Android Mock 扩展 `getAppearance()`/`getRawManufacturerData()` 可用（非标准 android.jar 方法）；WS `scan.result` 始终携带该字段。真实系统 bond 广播、SMP/链路加密不模拟。
-- “indicate” 属性本身不是可选开关：Broker 按标准属性位下发；indicationAck 只控制是否等待确认。
-- Round 3 已实现 GATT 状态码 `gattStatus`、特征 faults 与写规则 fail（见 §8.1）；错误结果仍保留 `ok:false, error:string` 并可附 `gattStatus`。
+Additional constraints:
+- With default configuration, generic device writes >512 still return `Invalid value` from the server (preserving existing behavior); when a smaller limit is configured, exceeding it returns `Value exceeds write limit (N bytes)`. When `maxWriteLength > 512` is explicitly configured, the WS layer allows complete values/chunks up to `max(512, writeLimit)` through, and the runtime validates against the configured limit; Legacy/Echo remain fixed at 512. Round 3 chunks by chunkLimit when mtu is known, see §8.6; not real ATT segmentation.
+- Write limit validation occurs after base64/property validation and before the write ack; it does not produce partial state or notifications.
+- The pairing gate only applies to the generic device driver; Legacy mode is unaffected.
+- Native SDK mapping (this round): iOS/Android automatically handle pair retry, indication.ack, descriptor read/write, broadcast manufacturerData/serviceData/txPower, connect `maxWriteLength`, and Android requestMtu; old WS clients can still ignore new fields and stay compatible with default-off configuration. `appearance` has no standard ScanRecord API: not exposed on iOS; Android Mock extends `getAppearance()`/`getRawManufacturerData()` (non-standard android.jar methods); WS `scan.result` always carries the field. Real system bond advertising, SMP/link encryption are not simulated.
+- The "indicate" property itself is not an optional switch: the Broker delivers it per the standard property bit; indicationAck only controls whether to wait for an ack.
+- Round 3 implements GATT status code `gattStatus`, characteristic faults, and write rule fail (see §8.1); error results still keep `ok:false, error:string` and may include `gattStatus`.
 
-## 5. 可选 WS 扩展操作
+## 5. Optional Extended WS Operations
 
-所有操作沿用现有帧：`{"v":1,"kind":"request","id":"...","op":"...",...}`，成功返回 `{kind:"result", id, ok:true, ...}`，失败为 `ok:false, error:string`（Round 3 可附可选 `gattStatus`）；结果先于相关事件。旧客户端会忽略未知事件字段；新操作只有客户端主动发送才生效。
+All operations use the existing frames: `{"v":1,"kind":"request","id":"...","op":"...",...}`, success returns `{kind:"result", id, ok:true, ...}`, failure is `ok:false, error:string` (Round 3 may include optional `gattStatus`); results precede related events. Old clients ignore unknown event fields; new operations only take effect when the client actively sends them.
 
-| op | 请求字段 | 成功结果 | 说明 |
+| op | Request fields | Success result | Description |
 | --- | --- | --- | --- |
-| `pair` | `connectionId` | `{}` | `pairing:"required"` 时标记当前 link 已配对；其他配置下无效果但返回 ok |
-| `descriptor.read` | `connectionId, serviceUuid, characteristicUuid, descriptorUuid` | `{ value }` | 读取特征上声明的自定义 descriptor，返回 Base64 字节 |
-| `descriptor.write` | 同上 + `value`（Base64） | `{}` | 写入可写 descriptor（可写时更新当前值；不可写返回错误） |
-| `indication.ack` | `connectionId, serviceUuid, characteristicUuid, notificationId` | `{}` | 确认指定的待确认 indication；`notificationId` 必填，缺失/不匹配/无待确认项返回错误 |
-| `mtu.request` | `connectionId, mtu`（23–517 整数） | `{ mtu, maxWriteLength }` | 返回授予值 `min(requested, options.mtu ?? 517)` 与总 writeLimit，并更新该 link 的 mtu/chunkLimit（见 §8.6）；不进行真实 ATT MTU 交换（Android `requestMtu` 映射此操作） |
+| `pair` | `connectionId` | `{}` | Marks the current link as paired when `pairing:"required"`; no effect under other configurations but returns ok |
+| `descriptor.read` | `connectionId, serviceUuid, characteristicUuid, descriptorUuid` | `{ value }` | Reads a declared custom descriptor on the characteristic, returning Base64 bytes |
+| `descriptor.write` | same as above + `value` (Base64) | `{}` | Writes a writable descriptor (updates the current value if writable; read-only returns an error) |
+| `indication.ack` | `connectionId, serviceUuid, characteristicUuid, notificationId` | `{}` | Acknowledges the specified pending indication; `notificationId` is required; missing/mismatched/no pending item returns an error |
+| `mtu.request` | `connectionId, mtu` (23–517 integer) | `{ mtu, maxWriteLength }` | Returns granted `min(requested, options.mtu ?? 517)` and the total writeLimit, and updates that link's mtu/chunkLimit (see §8.6); no real ATT MTU exchange (Android `requestMtu` maps to this op) |
 
-Generic `connect` 成功结果附带 `{ maxWriteLength, mtu }`（旧字段/旧客户端兼容）；Legacy 仍为空结果。iOS/Android SDK 读取 `maxWriteLength` 作为写入上限/最大写长度。
+Generic `connect` success result includes `{ maxWriteLength, mtu }` (old fields/old client compatible); Legacy still returns an empty result. iOS/Android SDKs read `maxWriteLength` as the write limit/max write length.
 
-`indicationAck` 启用时的事件示例（仅 for indicate-only 特征）：
+Event example when `indicationAck` is enabled (only for indicate-only characteristics):
 
 ```json
 {"v":1,"kind":"event","event":"notification","connectionId":"link","serviceUuid":"...","characteristicUuid":"...","value":"...","notificationId":"ind-3","ackRequired":true}
 ```
 
-默认关闭时不出现 `notificationId`/`ackRequired`，通知仍按 `chunkSize` 分片。
+When disabled by default, `notificationId`/`ackRequired` do not appear, and notifications remain chunked by `chunkSize`.
 
-## 6. 持久化与加载
+## 6. Persistence and Loading
 
-- 自定义 Profile 保存到与 `mock-rules.json` 同目录的 `devices.json`：`{ "version": 1, "profiles": [ ... ] }`。
-- 载入时逐个校验；任一自定义 Profile 非法或文件损坏：**不启用任何自定义设备**，内置设备仍可用，运行台/设备库显示 warning。保存采用校验后原子替换；失败不改变内存状态。
-- `--user-data-dir` 指定的独立 Mock 库同时隔离 `devices.json` 与 `mock-rules.json`。
-- 内置设备只读；复制为自定义后生成新的 `custom.*` id 与新的 `deviceId`，避免与内置身份冲突。运行期间禁止保存/删除当前正在运行的设备（返回错误），其他设备可编辑；停止后可保存/删除。
+- Custom Profiles are saved to `devices.json` in the same directory as `mock-rules.json`: `{ "version": 1, "profiles": [ ... ] }`.
+- Each is validated on load; if any custom Profile is invalid or the file is corrupted: **no custom devices are enabled**, built-in devices remain available, and the Live workbench/Device Library shows a warning. Saving uses atomic replacement after validation; failure does not change in-memory state.
+- The independent Mock library specified by `--user-data-dir` isolates both `devices.json` and `mock-rules.json`.
+- Built-in devices are read-only; copying as custom generates a new `custom.*` id and new `deviceId` to avoid identity conflicts with built-ins. Saving/deleting the currently running device is forbidden during a run (returns an error), while other devices can be edited; after stopping, it can be saved/deleted.
 
-## 7. 已知边界（第二轮更新）
+## 7. Known Boundaries (Round 2 Update)
 
-- 真实射频、HCI、SMP 配对/绑定/加密、系统配对弹窗/bond 广播、后台 BLE、HID/ANCS/系统服务、音频不在范围内。
-- 应用层长写 >512 字节（≤8192）已支持通用设备 + iOS/Android SDK，但不模拟真实 GATT prepare/execute 分段或真实 ATT MTU 交换；默认行为仍为 512 上限，Legacy/Echo 仍固定 512。
-- 可选能力默认关闭时与旧 WS v1/SDK 兼容；iOS/Android SDK 已映射 pair 自动重试、indication 自动 ack、descriptor 读写、manufacturerData/serviceData/txPower 与 write limit；appearance 仅 WS 暴露，系统 bond 广播未模拟。
-- `pairing:"required"` 只是业务门禁状态；SDK 自动 pair 重试是 Mock 握手，不是真实 SMP；真实链路加密/系统弹窗无法由 WS v1 模拟。
-- 可选 WS 扩展操作（pair/descriptor.*/indication.ack/mtu.request）只在设备模式 driver 实现；Legacy/ECHO driver 返回 unsupported 错误并保持旧行为。
-- Round 3 已补 GATT 状态码/faults、多设备并发、声明式触发器/表达式、UI 模板插入；仍不在范围：真实射频/SMP、真实 ATT 分段、图形化行为编辑器、设备库 UI 执行上传的任意 JS。复杂加密/动态协议使用 Legacy Pack 或受信任 Pack hooks。
+- Real radio, HCI, SMP pairing/bonding/encryption, system pairing dialogs/bond advertisements, background BLE, HID/ANCS/system services, audio are out of scope.
+- Application-layer long writes >512 bytes (≤8192) are supported for generic devices + iOS/Android SDK, but real GATT prepare/execute segmentation or real ATT MTU exchange is not simulated; default behavior remains a 512 limit, Legacy/Echo remain fixed at 512.
+- Optional capabilities are compatible with old WS v1/SDK when disabled by default; iOS/Android SDKs already map pair auto-retry, indication auto-ack, descriptor read/write, manufacturerData/serviceData/txPower, and write limit; appearance is exposed via WS only; system bond advertising is not simulated.
+- `pairing:"required"` is only a business gate state; SDK automatic pair retry is a Mock handshake, not real SMP; real link encryption/system dialogs cannot be simulated by WS v1.
+- Optional WS extended operations (pair/descriptor.*/indication.ack/mtu.request) are implemented only in the device-mode driver; Legacy/ECHO drivers return unsupported errors and keep old behavior.
+- Round 3 adds GATT status codes/faults, multi-device concurrency, declarative triggers/expressions, UI template insertion; still out of scope: real radio/SMP, real ATT segmentation, graphical behavior editor, Device Library UI executing uploaded arbitrary JS. For complex encryption/dynamic protocols use Legacy Packs or trusted Pack hooks.
 
-## 8. Round 3 扩展（P0–P2，2026-12-22）
+## 8. Round 3 Extensions (P0–P2, 2026-12-22)
 
-> 本节为最新语义，覆盖前文未包含的 Round 3 改动；与旧描述冲突时以本节为准。
+> This section describes the latest semantics and covers Round 3 changes not included above; where it conflicts with earlier descriptions, this section prevails.
 
-### 8.1 GATT 状态码、faults 与写规则 fail
+### 8.1 GATT Status Codes, faults, and Write Rule fail
 
-- WS 失败结果可带可选 `gattStatus`（1–255）：`{kind:"result",id,ok:false,error,gattStatus}`；旧结果形状/错误文本保持。常见映射：未知特征/描述符 0x0A，不可读 0x02，不可写/不支持订阅 0x03，未配对 0x05，写超限/非法值 0x0D，非法 offset 0x07。
-- 特征可选 `faults`：`{ read|write|subscribe|descriptorRead|descriptorWrite: 1..255 | { status, times?, message? } }`；`times` 省略=持续，否则按 link 计数、耗尽后恢复成功；`message` 省略为 `GATT error 0xNN`。faults 命中时在对应操作返回 `gattStatus`，不产生状态/通知副作用；descriptor 级 faults 作用于该特征所有 descriptor。
-- 规则可选 `fail: { status, message? }`（仅 `on:"write"`，与 set/notify/startStreams/stopStreams/disconnect/nextState/delayMs 等效果互斥）：匹配的 fail 规则在写应答前返回 `gattStatus`；`whenState` 仍生效。写特征级 faults 在 prepare 阶段（offset=0 首块）消费；fail 规则先于特征 fault。
-- Android 回调 `status`、iOS `BLE2WiFiError.gattStatus` 均映射该值（缺省 Android 仍 257 / iOS nil）；`Link is not paired` 自动 pair 重试同时识别文本与 0x05。
+- WS failure results may carry optional `gattStatus` (1–255): `{kind:"result",id,ok:false,error,gattStatus}`; old result shapes/error text are preserved. Common mappings: unknown characteristic/descriptor 0x0A, not readable 0x02, not writable/unsupported subscribe 0x03, not paired 0x05, write over limit/invalid value 0x0D, invalid offset 0x07.
+- Characteristic optional `faults`: `{ read|write|subscribe|descriptorRead|descriptorWrite: 1..255 | { status, times?, message? } }`; `times` omitted = persistent, otherwise counted per link and recovers to success after exhaustion; `message` omitted is `GATT error 0xNN`. When a fault hits, the corresponding operation returns `gattStatus` with no state/notification side effects; descriptor-level faults apply to all descriptors of that characteristic.
+- Rule optional `fail: { status, message? }` (only for `on:"write"`, mutually exclusive with set/notify/startStreams/stopStreams/disconnect/nextState/delayMs and other effects): a matching fail rule returns `gattStatus` before the write reply; `whenState` still applies. Characteristic-level write faults are consumed in the prepare phase (first block at offset=0); fail rules take precedence over characteristic faults.
+- Android callback `status` and iOS `BLE2WiFiError.gattStatus` both map this value (defaults remain Android 257 / iOS nil); `Link is not paired` automatic pair retry recognizes both text and 0x05.
+- Rule order: all rules (including fail) follow the array-order first-hit (`whenState`+`match`) semantics; `checkWrite` only checks the first matching write rule: if it has `fail`, reject before replying; otherwise stop scanning and let `applyRules` execute that rule; later fail rules cannot take effect out of order.
+- Write validation order (Round 3 refinement): the server first calls `checkWrite` (invalid base64 falls back immediately; then paired/unknown characteristic/write type checks; blocks exceeding chunkLimit/writeLimit skip fail determination; the final merged payload determines fail), then executes server `validValue` (`Invalid value` 0x0D) and `prepareWrite` (write limit/chunkLimit/offset/faults). Therefore, valid base64 that is too long and also has an unknown characteristic or wrong write type may first get 0x0A/0x03 instead of the old 0x0D; other old error text/order remain unchanged.
 
-- 规则顺序：所有规则（含 fail）都遵循数组顺序的首条命中（`whenState`+`match`）语义；`checkWrite` 只检查首个命中的 write 规则：若它带 `fail` 则在应答前拒绝，否则停止扫描并由 `applyRules` 执行该规则；后续 fail 规则不会越序生效。
-- 写校验顺序（Round 3 微调）：server 先调用 `checkWrite`（非法 base64 直接回退；随后 paired/未知特征/写类型校验；超 chunkLimit/writeLimit 的块跳过 fail 判定；final 合并 payload 判定 fail），再执行 server `validValue`（`Invalid value` 0x0D）与 `prepareWrite`（write limit/chunkLimit/offset/faults）。因此合法 base64 但超长且同时未知特征或写类型不符时，可能先得到 0x0A/0x03，而非旧 0x0D；其他旧错误文本/顺序保持不变。
+### 8.2 Rule Triggers (`on`)
 
-### 8.2 规则触发器（`on`）
+- `on` supports `write` (default), `read`, `subscribe`, `connect`, `disconnect`. read/subscribe must provide characteristic; connect/disconnect forbid characteristic; `match` is allowed only for write (other triggers omit it or use `{type:"any"}`); non-write rules' set/notify must not reference payload.
+- Timing: `read` runs after this read value/hook completes (rule state changes affect the next read, not this return value); `subscribe` only when `enabled:true` and after subscription takes effect/hook; `connect` executes synchronously after link creation (earlier than 0ms onConnect hook); `disconnect` executes first in cleanup (ignores disconnect effect to prevent recursion; notify/startStreams do not leak).
+- All triggers still support `whenState/nextState`, `set`, `notify` (with optional delayMs), `startStreams`, `stopStreams`, `disconnect`, `delayMs`.
 
-- `on` 支持 `write`（默认）、`read`、`subscribe`、`connect`、`disconnect`。read/subscribe 必须给 characteristic；connect/disconnect 禁止 characteristic；`match` 仅 write 允许（其他触发省略或 `{type:"any"}`）；非 write 规则的 set/notify 不得引用 payload。
-- 时机：`read` 在本次读值/hook 完成后（规则改状态影响下一次读，不改本次返回值）；`subscribe` 仅 `enabled:true` 且订阅生效/hook 后；`connect` 在 link 创建后同步执行（早于 onConnect 0ms hook）；`disconnect` 在 cleanup 最前执行（忽略 disconnect 效果防递归，notify/startStreams 不泄漏）。
-- 所有触发仍支持 `whenState/nextState`、`set`、`notify`（可带 delayMs）、`startStreams`、`stopStreams`、`disconnect`、`delayMs`。
+### 8.3 Per-Connection linkState and Nested Paths
 
-### 8.3 每连接 linkState 与嵌套路径
+- Top-level optional `linkState: { ... }` initial object; cloned independently per link, reset on reconnect. Sources `link.<key>` (nested paths supported) read linkState; rule/stream/hook `set` targets starting with `link.` write linkState, others write shared state. Device state top-level keys may not start with `link.` (compile rejects).
+- `state.a.b` sources, set targets, and `setState` all support nested dot paths; missing fields/non-object intermediate segments report errors; paths reject empty segments and `__proto__/constructor/prototype`.
+- `stateSnapshot()` only includes device state; `linkStateSnapshot(linkToken)` returns that link's state (`{}` when disconnected/nonexistent); hook events keep `state` and add `linkState`.
 
-- 顶层可选 `linkState: { ... }` 初始对象；每个 link 独立 clone，重连重置。源写 `link.<key>`（支持嵌套路径）可读 linkState；规则/stream/hook 的 `set` 目标以 `link.` 开头写 linkState，其余写共享 state。device state 顶层 key 不允许以 `link.` 开头（编译拒绝）。
-- `state.a.b` 源、set 目标、`setState` 均支持嵌套点路径；缺少字段/中间段非对象报错；路径拒绝空段与 `__proto__/constructor/prototype`。
-- `stateSnapshot()` 只含 device state；`linkStateSnapshot(linkToken)` 返回该 link 状态（断开/不存在返回 `{}`）；hooks 事件保留 `state` 并新增 `linkState`。
+### 8.4 New ScalarSpec/ValueSpec Types and Expressions
 
-### 8.4 ScalarSpec/ValueSpec 新类型与表达式
+- Numeric ops extended: `i8,i16le,i16be,i32le,i32be,f32le,f32be,f64le,f64be` (ValueSpec byte items and ScalarSpec; payload/state/link sources; signed/finite float validation; encoded by width on write-back).
+- ScalarSpec bitfields: `{ bits: "state.a.b" | "link.x" | "payload", offset?: n, bitOffset?: 0..7, width: 1..32 }`; payload requires offset; little-endian byte read then right-shift and mask; extraction only.
+- Conditionals: `{ if: { state|link: "key", equals|notEquals|gt|gte|lt|lte: value }, then: ScalarSpec, else: ScalarSpec }`; then/else required, equals is deep comparison, numeric comparisons require finite numbers.
+- Time: `{ now: true, offset?: int, mod?: positive int }`, uses scheduler current milliseconds (clock injectable); add offset first then modulo. Random: `{ random: { min, max } }`, closed interval safe integers; uses runtime deterministic PRNG (seed priority hostOptions.randomSeed > options.randomSeed > fixed default), reproducible with the same seed.
+- Canonical relative arithmetic: `{ $relative: { add, mod?, min?, max? } }`; legacy `{ add, mod?, min?, max? }` remains compatible.
+- `evaluateValue`/`evaluateScalar` context: `{state, linkState, payload, current, now, random}`; only write events have payload.
 
-- 数值 op 扩展：`i8,i16le,i16be,i32le,i32be,f32le,f32be,f64le,f64be`（ValueSpec 字节项与 ScalarSpec；payload/state/link 源；有符号/有限浮点校验；写回时按宽度编码）。
-- ScalarSpec 位域：`{ bits: "state.a.b" | "link.x" | "payload", offset?: n, bitOffset?: 0..7, width: 1..32 }`；payload 需 offset；小端字节读取后右移并 mask；只做提取。
-- 条件：`{ if: { state|link: "key", equals|notEquals|gt|gte|lt|lte: value }, then: ScalarSpec, else: ScalarSpec }`；then/else 必填，equals 深比较，数值比较需有限数字。
-- 时间：`{ now: true, offset?: int, mod?: positive int }`，使用 scheduler 当前毫秒（可注入 clock）；先加 offset 再取模。随机：`{ random: { min, max } }`，闭区间安全整数；使用 runtime 确定性 PRNG（种子优先级 hostOptions.randomSeed > options.randomSeed > 固定默认），同 seed 可复现。
-- 相对算术规范形式：`{ $relative: { add, mod?, min?, max? } }`；旧 `{ add, mod?, min?, max? }` 仍兼容。
-- `evaluateValue`/`evaluateScalar` 上下文：`{state, linkState, payload, current, now, random}`；只有 write 事件有 payload。
+### 8.5 Descriptor Dynamic Behavior and hooks
 
-### 8.5 Descriptor 动态行为与 hooks
+- descriptor optional `read` ValueSpec (no payload); on read, evaluate the read spec, otherwise return the current descriptor value; writes still update the current value.
+- New hooks `onDescriptorRead(event)` / `onDescriptorWrite(event)`: event contains connectionId/linkToken/characteristic/descriptorUuid/value(Base64)/bytes(Buffer)/state/linkState; may return effects (`onDescriptorRead` supports a `value` override); shares the same atomic validation/commit as existing hooks; errors record `behavior.error` and fall back to declarative behavior. Descriptor faults are consumed before the hook.
+- Existing hook events add `linkState`; onRead/onWrite/onSubscribe/onConnect/onDisconnect keep their old fields.
 
-- descriptor 新增可选 `read` ValueSpec（不含 payload）；读取时用 read spec 求值，否则返回当前 descriptor 值；写入仍更新当前值。
-- 新增 hooks `onDescriptorRead(event)` / `onDescriptorWrite(event)`：event 含 connectionId/linkToken/characteristic/descriptorUuid/value(Base64)/bytes(Buffer)/state/linkState；可返回 effects（onDescriptorRead 支持 `value` 覆盖）；与既有 hooks 共用原子校验/提交；错误记录 `behavior.error` 并回退声明式。descriptor faults 在 hook 前消费。
-- 既有 hooks 事件新增 `linkState`；onRead/onWrite/onSubscribe/onConnect/onDisconnect 仍保留旧字段。
+### 8.6 MTU, Fragmented Writes, and SDK Auto-Fragmentation
 
-### 8.6 MTU、分片写与 SDK 自动分片
+- `requestMtu` now updates **that link's** mtu; `writeLimit` remains the total upper limit for a single complete value. `chunkLimit = link.mtu != null ? min(link.mtu - 3, writeLimit) : writeLimit`. The connect result's `mtu` is still `options.mtu ?? null`; when mtu is not requested/configured, the old single-block path is preserved.
+- `write` adds optional `offset` (default 0) and `final` (default true): chunks accumulate; only after the final chunk is merged are setCurrent/hooks/rules triggered (rules/hooks see the complete payload); intermediate blocks only return ok, but each non-final chunk also validates accumulated length: once it exceeds writeLimit, immediately return 0x0D `Value exceeds write limit (N bytes)` and clear pending, no longer waiting for final, and the pending buffer cannot grow without bound. A single block exceeding chunkLimit → 0x0D `Value exceeds MTU payload (N bytes)`; out-of-order offset → 0x07 `Invalid offset` and clear pending; disconnect/close clears pending. faults.write is consumed only at offset=0; fail rules judge fragmented writes on the merged payload at final.
+- iOS/Android SDKs automatically fragment sequentially (with offset/final) when `mtu != null` and value > chunkLimit, invoking the app callback only once on final success/failure (withResponse/both writeTypes); intermediate chunks do not callback; each chunk keeps pairing auto-retry and gattStatus passthrough. When mtu is unknown, no fragmentation.
+- SDK write queues: Android serializes writes FIFO per Gatt, iOS per peripheral (single-block/fragmented unified queue); while the previous write is unfinished, new writes are queued without interleaving offsets; disconnecting clears the queue without callbacks.
+- Real ATT MTU exchange / GATT prepare-execute are still not implemented; this is application-layer fragmentation semantics, and default Profile old behavior is preserved.
 
-- `requestMtu` 现在更新**该 link** 的 mtu；`writeLimit` 仍是单次完整值的总上限。`chunkLimit = link.mtu != null ? min(link.mtu - 3, writeLimit) : writeLimit`。connect 结果的 `mtu` 仍是 `options.mtu ?? null`；未请求/未配置 mtu 时保持旧单块路径。
-- `write` 新增可选 `offset`（默认 0）与 `final`（默认 true）：分片累计，仅 final 合并后触发 setCurrent/hooks/rules（规则/hook 看到完整 payload）；中间块只返回 ok，但每个非 final 片也会校验累计长度：一旦超过 writeLimit 立即返回 0x0D `Value exceeds write limit (N bytes)` 并清 pending，不再等到 final，也不会让 pending 缓冲无限增长。单块超 chunkLimit → 0x0D `Value exceeds MTU payload (N bytes)`；乱序 offset → 0x07 `Invalid offset` 并清 pending；断链/close 清 pending。faults.write 只在 offset=0 消费；fail 规则对分片在 final 以合并 payload 判定。
-- iOS/Android SDK 在 `mtu != null` 且值 > chunkLimit 时自动顺序分片（带 offset/final），仅最终成功/失败回调一次 App（withResponse/两种 writeType）；中间块不回调；每块保留 pairing 自动重试与 gattStatus 透传。mtu 未知时不分片。
-- SDK 写队列：Android 按 Gatt、iOS 按 peripheral 的 FIFO 串行化写（单块/分片统一排队）；上一写未完成时新 write 入队，不交错 offset；断链清空队列不回调。
-- 真实 ATT MTU 交换 / GATT prepare-execute 仍未实现；这是应用层分片语义，默认 Profile 旧行为保持。
+### 8.7 Scan Filters and scan.stopped
 
-### 8.7 扫描过滤与 scan.stopped
+- `scan.start` adds optional filters (ANDed with `serviceUuids`; all matched independently per device): `namePrefix` (non-empty ≤64), `manufacturerData` (Hex prefix match), `serviceData` (`[{uuid,hex}]` each item exact match), `emitStopped` (boolean, default false). Old `serviceUuids` any-of semantics preserved.
+- `scan.stop` sends `event:"scan.stopped"` (`{scanId}`) after the reply only when `emitStopped:true` and scanId matches; old requests produce no new event. Invalid filters return `Invalid scan` (no gattStatus).
 
-- `scan.start` 新增可选过滤（与 `serviceUuids` 为 AND；全部按设备独立匹配）：`namePrefix`（非空≤64）、`manufacturerData`（Hex 前缀匹配）、`serviceData`（`[{uuid,hex}]` 每项精确匹配）、`emitStopped`（布尔，默认 false）。旧 `serviceUuids` any-of 语义保持。
-- `scan.stop` 仅在 `emitStopped:true` 且 scanId 匹配时，reply 后发 `event:"scan.stopped"`（`{scanId}`）；旧请求不产生新事件。非法过滤返回 `Invalid scan`（无 gattStatus）。
+### 8.8 Schema, lint, and Multi-Device
 
-### 8.8 Schema、lint 与多设备
+- Added `simulator/device-profile-v3.schema.json` (JSON Schema 2020-12, covering Round 3 fields) and `simulator/schema.test.mjs` (ajv 7 tests); `compileProfile` remains the authoritative validator (cross-field constraints are checked by it).
+- `npm run check`: `node --check` + electron/simulator ESLint (`eslint.config.mjs`); `npm run check:tests` then runs both packages' node tests; root `package.json` is the new entry point.
+- Multi-device: server supports `startSimulator({devices:[...]})` (generic multi), scan returns multiple `scan.result`s, connect routes by deviceId/address, each link has its own driver/state; `server.deviceStates()` / `setState(patch, deviceId)`; bridge snapshot adds `activeDevices`/`deviceStates`/`multiDevice` (preserving `activeDevice`/`deviceState` first-device compatibility); UI Live workbench adds multi-device mode multi-select, per-device state editing, and disables the manual notification form with multiple devices (backend retains per-link routing capability).
 
-- 新增 `simulator/device-profile-v3.schema.json`（JSON Schema 2020-12，覆盖 Round 3 字段）与 `simulator/schema.test.mjs`（ajv 7 测试）；`compileProfile` 仍是权威校验器（跨字段约束由它检查）。
-- `npm run check`：`node --check` + electron/simulator ESLint（`eslint.config.mjs`）；`npm run check:tests` 再跑两包 node 测试；根 `package.json` 为新增入口。
-- 多设备：server 支持 `startSimulator({devices:[...]})`（generic multi），scan 返回多台 `scan.result`、connect 按 deviceId/address 路由、每 link 独立 driver/状态；`server.deviceStates()` / `setState(patch, deviceId)`；bridge snapshot 新增 `activeDevices`/`deviceStates`/`multiDevice`（保留 `activeDevice`/`deviceState` 首台兼容）；UI 联调台增加多设备模式多选、按设备状态编辑，多设备时手动通知表单禁用（后端按 link 路由能力保留）。
+### 8.9 JSON DeviceProfile Onboarding (Path A)
 
-### 8.9 JSON DeviceProfile 接入（Path A）
+- **Tutorial**: [custom-protocol-guide.md](custom-protocol-guide.md); **importable example**: [examples/custom-device/device-profile.json](../examples/custom-device/device-profile.json) + [README](../examples/custom-device/README.md) + `smoke.mjs` (14 checks).
+- **CLI**: `simulator/serve-profile.mjs` supports `--profile` (repeatable = multiple devices), `--host`, `--port` (0 = random port), `--token`, `--check`, `--help`; root `npm run serve -- ...`, `npm run example:custom-device`. `--check` only parses/compiles for validation; a non-loopback host without a token auto-generates and prints one.
+- **Device Library validation**: "Validate JSON" now calls backend `bridge.validateDevice(profile)` (`compileDeviceProfile`), returning service/characteristic counts or full compile errors; it does not save or modify the draft.
 
-- **教程**：[custom-protocol-guide.md](custom-protocol-guide.md)；**可导入示例**：[examples/custom-device/device-profile.json](../examples/custom-device/device-profile.json) + [README](../examples/custom-device/README.md) + `smoke.mjs`（14 checks）。
-- **CLI**：`simulator/serve-profile.mjs` 支持 `--profile`（可重复=多设备）、`--host`、`--port`（0=随机）、`--token`、`--check`、`--help`；根 `npm run serve -- ...`、`npm run example:custom-device`。`--check` 只解析/编译校验；非回环 host 未给 token 会自动生成并打印。
-- **设备库校验**：“校验 JSON”现在调用后端 `bridge.validateDevice(profile)`（`compileDeviceProfile`），返回服务/特征数或完整编译错误；不保存、不改草稿。
+### 8.10 Remaining Boundaries (After Round 3)
 
-### 8.10 仍保留的边界（Round 3 后）
-
-- 真实射频/HCI、SMP/链路加密、系统配对弹窗/Android 系统 bond 广播（Mock 用 BONDING/BONDED 广播与代理 receiver 近似）、真实 ATT MTU 交换、GATT prepare/execute 分段、后台 BLE/HID/ANCS/音频仍不模拟。
-- 多设备 UI 手动通知禁用；设备库页运行锁仅视觉锁定首台（后端拦截全部运行设备）；Windows/Linux Electron 原生 e2e 未验证。
-- 大文件（BridgeBle.java、device.mjs、bridge.mjs）未拆分；无 TypeScript/JSDoc typecheck；lint 仅 JS/ESM。
+- Real RF/HCI, SMP/link encryption, system pairing dialogs/Android system bond advertising (Mock approximates with BONDING/BONDED advertising and a proxy receiver), real ATT MTU exchange, GATT prepare/execute segmentation, background BLE/HID/ANCS/audio are still not simulated.
+- Multi-device UI manual notifications are disabled; the Device Library page run lock only visually locks the first device (the backend intercepts all running devices); Windows/Linux Electron native e2e unverified.
+- Large files (BridgeBle.java, device.mjs, bridge.mjs) are not split; no TypeScript/JSDoc typecheck; lint only JS/ESM.

@@ -5,7 +5,7 @@ Use the following channels so questions and reports are handled consistently:
 
 | Need | Where to go |
 | --- | --- |
-| Setup, DeviceProfile, CLI, desktop or SDK usage | Read [README.md](README.md) / [README.en.md](README.en.md), then open a GitHub Discussion or Issue |
+| Setup, DeviceProfile, CLI, desktop or SDK usage | Read the English [README.md](README.md) or Chinese [README.zh-CN.md](README.zh-CN.md), then open a GitHub Discussion or Issue |
 | Reproducible bug | Open a bug report using the project issue template and include the requested environment details |
 | Security vulnerability | Follow [SECURITY.md](SECURITY.md); do **not** open a public issue |
 | Conduct concern | Follow [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) |
@@ -20,7 +20,8 @@ future release or pull request.
 
 ## Before asking a question
 
-1. Re-run the relevant documented command from [README.en.md](README.en.md#testing) and keep the
+1. Re-run the relevant documented command from [README.md](README.md#testing) (or the Chinese
+   [README.zh-CN.md](README.zh-CN.md#运行测试)) and keep the
    full output.
 2. Check the stated capability boundaries: real RF/HCI, SMP/system pairing, background BLE and
    real ATT MTU/prepare-execute segmentation are intentionally out of scope.

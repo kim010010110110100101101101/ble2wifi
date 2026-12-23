@@ -1,5 +1,20 @@
 'use strict';
 
+// Localized mock-move errors. Unit tests execute this file in a bare node:vm context, so the
+// fallback keeps the historical Chinese messages there when the renderer runtime is absent.
+function mockDirectoryError(key) {
+  const i18n = typeof window !== 'undefined' && window.i18n ? window.i18n : null;
+  if (i18n) return new Error(i18n.t(key));
+  const fallback = {
+    'mockDirectory.sameName': '目标一级分组有同名文本',
+    'mockDirectory.fileLimit': '目标一级分组已达到 32 个文件上限',
+    'mockDirectory.sizeLimit': '移动后目标一级分组的文件将超过 4 MiB',
+    'mockDirectory.hexOnly': '工装文本只能移动到支持 Hex 收发或没有规则的分组',
+    'mockDirectory.incompatible': '两侧一级分组的匹配方式或响应格式不同，无法移动此规则',
+  };
+  return new Error(fallback[key] ?? key);
+}
+
 function mockGroupAt(groups, path) {
   return path.slice(1).reduce((group, index) => group?.children?.[index], groups[path[0]]);
 }
@@ -36,14 +51,14 @@ function moveMockText(groups, from, to) {
     if (isFile) {
       const nodes = [...walkMockGroups([destRoot])];
       const files = nodes.flatMap(({ node }) => node.files ?? []);
-      if (files.some(({ name }) => name === item.name)) throw new Error('目标一级分组有同名文本');
-      if (files.length >= 32) throw new Error('目标一级分组已达到 32 个文件上限');
+      if (files.some(({ name }) => name === item.name)) throw mockDirectoryError('mockDirectory.sameName');
+      if (files.length >= 32) throw mockDirectoryError('mockDirectory.fileLimit');
       const encoder = new TextEncoder();
       const bytes = files.reduce((total, file) => total + encoder.encode(file.text).byteLength, encoder.encode(item.text).byteLength);
-      if (bytes > 4 * 1024 * 1024) throw new Error('移动后目标一级分组的文件将超过 4 MiB');
+      if (bytes > 4 * 1024 * 1024) throw mockDirectoryError('mockDirectory.sizeLimit');
       if (destRoot.matchType !== 'hex' || destRoot.responseTypes.some((type) => type !== 'hex')) {
         if (files.length || nodes.some(({ node }) => node.rules.length)) {
-          throw new Error('工装文本只能移动到支持 Hex 收发或没有规则的分组');
+          throw mockDirectoryError('mockDirectory.hexOnly');
         }
         useHex = true;
       }
@@ -51,7 +66,7 @@ function moveMockText(groups, from, to) {
       const typeAt = (root, position) => root.responseTypes[Math.min(position, root.responseTypes.length - 1)];
       if (originRoot.matchType !== destRoot.matchType ||
           item.responses.some((_, position) => typeAt(originRoot, position) !== typeAt(destRoot, position))) {
-        throw new Error('两侧一级分组的匹配方式或响应格式不同，无法移动此规则');
+        throw mockDirectoryError('mockDirectory.incompatible');
       }
     }
   }

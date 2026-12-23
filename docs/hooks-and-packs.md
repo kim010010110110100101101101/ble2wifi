@@ -1,19 +1,21 @@
-# hooks / Pack 加载入口（Electron + CLI）
+# hooks / Pack Loading Entry Points (Electron + CLI)
 
-> **安全警告**：Pack 是受信任的本地 ESM 模块。CLI 会直接 `import` 它，Electron 会把源码写入临时 `.mjs` 后在 **主进程** 中 `import`。它会以你的用户权限执行任意 Node.js 代码，没有沙箱。只加载你自己编写或完全信任的 Pack；不要导入来源不明的 `.mjs`。
+> **English** | [简体中文](hooks-and-packs.zh-CN.md)
 
-## 什么时候需要 Pack
+> **Security warning**: A Pack is a trusted local ESM module. The CLI `import`s it directly; Electron writes the source to a temporary `.mjs` file and then `import`s it in the **main process**. It executes arbitrary Node.js code with your user permissions and has no sandbox. Only load Packs you wrote yourself or fully trust; do not import `.mjs` files of unknown origin.
 
-| 需求 | 用 JSON DeviceProfile | 用 Pack + hooks |
+## When Do You Need a Pack
+
+| Requirement | Use JSON DeviceProfile | Use Pack + hooks |
 | --- | --- | --- |
-| 多特征、读写、notify、streams、条件/状态、faults、MTU | ✅ | 也可以 |
-| CRC/校验和、加解密、任意帧解析、复杂循环/状态机 | ❌ | ✅ |
-| 与真实时间/随机/外部数据源交互 | 部分（`now`/`random`） | ✅（Node API） |
-| 一键在设备库编辑/保存 | ✅ | 导入后只读（会话级） |
+| Multiple characteristics, read/write, notify, streams, conditions/state, faults, MTU | ✅ | Also possible |
+| CRC/checksums, encryption/decryption, arbitrary frame parsing, complex loops/state machines | ❌ | ✅ |
+| Interaction with real time/randomness/external data sources | Partial (`now`/`random`) | ✅ (Node API) |
+| One-click editing/saving in Device Library | ✅ | Read-only after import (session-scoped) |
 
-普通 GATT 协议优先用 JSON；只有 JSON DSL 表达不了时再写 Pack。
+Prefer JSON for ordinary GATT protocols; write a Pack only when the JSON DSL cannot express what you need.
 
-## Pack 模块契约
+## Pack Module Contract
 
 ```js
 // my-pack.mjs — ESM，默认导出（或命名导出 `pack`）
@@ -31,15 +33,15 @@ export default {
 };
 ```
 
-- `profile` 必须通过 `compileDevice({ profile, hooks })` 完整校验（与 JSON Profile 同一套 DeviceProfile v3）。
-- `hooks` 必须是普通对象，key 仅允许：`onConnect`、`onSubscribe`、`onWrite`、`onRead`、`onDisconnect`、`onDescriptorRead`、`onDescriptorWrite`；值必须是函数。未知 hook 名会直接报错。
-- **hooks 必须是同步函数**：运行时不会 `await` 返回值；返回 Promise（`async` 函数）会被当作非法 effect 并记录 `behavior.error`，reject 也无人处理。需要异步 I/O 时请在 hooks 外准备数据/用同步缓存。
-- hooks 的事件字段/effect 语义与 [DeviceProfile §3.5](device-profile-v3.md#35-js-hooks受信任-pack-扩展点) 一致。`onRead` 可返回 `Buffer/Uint8Array/数组/字符串` 或带 `value` 的 effects；`onWrite` 返回 effects。hooks 先于声明式 rules 执行；抛错会被记录为 behavior 错误，不会崩服务。
-- 返回 normalized pack：`{ id, name, description, category, profile, hooks: null|object, sourceFile, external: true }`。
+- `profile` must pass full validation via `compileDevice({ profile, hooks })` (the same DeviceProfile v3 used by JSON Profiles).
+- `hooks` must be a plain object; only these keys are allowed: `onConnect`, `onSubscribe`, `onWrite`, `onRead`, `onDisconnect`, `onDescriptorRead`, `onDescriptorWrite`; values must be functions. Unknown hook names raise an error immediately.
+- **hooks must be synchronous functions**: the runtime does not `await` return values; a returned Promise (an `async` function) is treated as an invalid effect and logged as `behavior.error`, and a rejection is left unhandled. If you need asynchronous I/O, prepare data outside hooks or use a synchronous cache.
+- Hook event fields and effect semantics match [DeviceProfile §3.5](device-profile-v3.md#35-js-hooks-trusted-pack-extension-point). `onRead` may return `Buffer/Uint8Array/array/string` or effects with `value`; `onWrite` returns effects. hooks run before declarative rules; thrown errors are logged as behavior errors and do not crash the service.
+- Returned normalized pack: `{ id, name, description, category, profile, hooks: null|object, sourceFile, external: true }`.
 
-### 示例
+### Example
 
-[examples/hooks-pack/checksum-pack.mjs](../examples/hooks-pack/checksum-pack.mjs) 是单文件示例：写 `FFE0/FFE2` 任意字节，`onWrite` 计算 `sum(bytes)` 并通知 `FFE0/FFE1` `[首字节, 累加和]`；`onRead` 从 state 返回最近结果。
+[examples/hooks-pack/checksum-pack.mjs](../examples/hooks-pack/checksum-pack.mjs) is a single-file example: writing arbitrary bytes to `FFE0/FFE2` makes `onWrite` compute `sum(bytes)` and notify `FFE0/FFE1` with `[first byte, running sum]`; `onRead` returns the latest result from state.
 
 ```sh
 # 只校验 Pack
@@ -58,22 +60,22 @@ node examples/hooks-pack/smoke.mjs
 node simulator/serve-profile.mjs --pack <file.mjs> [--pack ...] [--profile <file.json> ...] [--host ...] [--port ...] [--token ...] [--check]
 ```
 
-- `--pack` 可重复；可与 `--profile` 混用；`--check` 同时校验 Profile 和 Pack（含 hooks 名/类型）。
-- 多设备时每个设备保留自己的 hooks；纯 JSON Profile 设备不带 hooks，互不影响。
-- 安装后 bin：`ble2wifi-serve-profile --pack ...`；`--check` 输出在 hooks>0 时追加 `[hooks: K]`。
-- `--pack` 文件支持正常相对 `import`（Node 按模块文件所在目录解析）。
+- `--pack` is repeatable and can be mixed with `--profile`; `--check` validates both Profile and Pack (including hook names/types).
+- With multiple devices, each device keeps its own hooks; plain JSON Profile devices have no hooks, and devices do not affect one another.
+- Installed bin: `ble2wifi-serve-profile --pack ...`; `--check` output appends `[hooks: K]` when hooks>0.
+- `--pack` files support normal relative `import`s (Node resolves them relative to the module file's directory).
 
-## Electron 设备库
+## Electron Device Library
 
-1. 打开 **设备库** → 点击 **导入 Pack** → 选择 `.mjs`/`.js` 文件（单文件源码，不要使用相对 import；源码会被写入临时文件后在主进程导入）。
-2. 成功后 Pack 出现在“内置设备”列表，带 `Pack` / `hooks N` 徽标；选中后 JSON 只读，保存/删除被禁用。
-3. 选择该设备 → 通用设备模拟 → 启动；hooks 在连接/读写/订阅时生效（实测 `onRead` 覆盖读值、`onWrite` 改状态并通知）。
-4. **仅本次会话有效**：Pack 只存在内存，不写入 `devices.json`；重启应用 / 重置后需重新导入。内置设备与自定义设备不受影响。
-5. 重复的 `id`、`address`、`deviceId` 会被拒绝；非法 hooks/未知 hook 名/非法 profile 会显示错误，设备库不变。
+1. Open **Device Library** → click **Import Pack** → select an `.mjs`/`.js` file (single-file source; do not use relative imports; the source is written to a temporary file and then imported in the main process).
+2. On success, the Pack appears in the "Built-in devices" list with a `Pack` / `hooks N` badge; when selected, its JSON is read-only and Save/Delete are disabled.
+3. Select that device → Universal device simulation → Start; hooks take effect on connect/read/write/subscribe (verified: `onRead` overrides the read value, `onWrite` updates state and notifies).
+4. **Valid for this session only**: the Pack exists only in memory and is not written to `devices.json`; after restarting the app / resetting, it must be imported again. Built-in and custom devices are unaffected.
+5. Duplicate `id`, `address`, or `deviceId` values are rejected; invalid hooks/unknown hook names/invalid profiles show an error and leave the Device Library unchanged.
 
-Electron 的 action：`window.bleBridge.importPackSource(source, filename)` → 成功 `{ state, value: packItem }`，失败 `{ error }`。`packItem` 含 `id/name/source:'pack'/builtin:true/external:true/hookCount/hookNames/hasHooks/sourceFile/profile`（不暴露函数）。
+Electron action: `window.bleBridge.importPackSource(source, filename)` → on success `{ state, value: packItem }`, on failure `{ error }`. `packItem` contains `id/name/source:'pack'/builtin:true/external:true/hookCount/hookNames/hasHooks/sourceFile/profile` (functions are not exposed).
 
-## 代码级入口
+## Programmatic Entry Points
 
 ```js
 import { loadPackFile, loadPackSource, normalizePack } from './simulator/pack-loader.mjs';
@@ -88,17 +90,17 @@ const server = startSimulator({ host: '127.0.0.1', port: 0, device: { profile: p
 // startSimulator({ host, port, devices: [{ profile, hooks }, profile2] })
 ```
 
-`loadPackSource(source, filename)` 仅支持单文件 Pack（临时目录中无相对 import 上下文）；多文件 Pack 请用 `loadPackFile`。
+`loadPackSource(source, filename)` supports only single-file Packs (there is no relative import context in the temporary directory); for multi-file Packs use `loadPackFile`.
 
-## 与内置 Pack 的关系
+## Relationship to Built-in Packs
 
-- `simulator/packs.mjs` 的内置 Pack（心率手环、UART Echo）仍是数据型 Profile，不走外部 Pack 列表；Electron 内置设备始终只读。
-- 外部 Pack 不修改 `simulator/packs.mjs`，不写入 `devices.json`；deviceLibrary 中 `source: 'pack'`、`builtin: true`（因此按内置只读处理）。
-- CLI 的 `--pack` 可加载任意路径 Pack（含多文件相对 import）；Electron 的“导入 Pack”只读文件文本，按单文件处理。
+- Built-in Packs in `simulator/packs.mjs` (heart-rate band, UART Echo) remain data-only Profiles and do not go through the external Pack list; Electron built-in devices are always read-only.
+- External Packs do not modify `simulator/packs.mjs` and are not written to `devices.json`; in deviceLibrary they have `source: 'pack'`, `builtin: true` (and are therefore treated as built-in read-only).
+- CLI `--pack` can load Packs from arbitrary paths (including multi-file relative imports); Electron's "Import Pack" only reads the file text and treats it as a single file.
 
-## 当前边界
+## Current Boundaries
 
-- 没有图形化 hooks 编辑器/脚本上传，只有本地 Pack 导入；不会把 Pack 发布或上传到网络。
-- Electron 导入的 Pack 不持久化；重启后重新导入。
-- hooks 运行在 Node 主进程；`onRead`/`onWrite` 抛错只记录 behavior error，不会自动重试；复杂逻辑请在 hooks 内自行处理。
-- hooks 不参与 Legacy VCI/ECU/ELM327 项目；那是 Legacy Pack 的领域。
+- No graphical hooks editor/script upload, only local Pack import; Packs are never published or uploaded to the network.
+- Packs imported by Electron are not persisted; re-import them after a restart.
+- hooks run in the Node main process; `onRead`/`onWrite` exceptions are only logged as behavior errors and are not retried automatically; handle complex logic inside hooks.
+- hooks do not participate in Legacy VCI/ECU/ELM327 projects; that is the domain of Legacy Packs.

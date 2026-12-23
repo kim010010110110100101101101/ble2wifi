@@ -1,5 +1,7 @@
 # BLE2WiFi protocol v1
 
+> **English** | [简体中文](README.zh-CN.md)
+
 The phone is a WebSocket client. The Electron main process and the standalone
 simulator serve the same protocol on `/ble`. One socket can carry one active scan
 and multiple GATT links. Electron LAN listeners require `Authorization: Bearer <token>`
@@ -70,7 +72,9 @@ below); legacy results never add it. Common messages include `Unknown characteri
 support notifications`, `Value exceeds write limit (N bytes)`, `Link is not paired` and
 `Link is not subscribed`.
 
-## 可选扩展操作
+<a id="可选扩展操作"></a>
+
+## Optional extension operations
 
 These operations are **additive and opt-in**; default Profiles remain compatible
 with existing v1 clients. They are implemented by the generic-device driver only;
@@ -168,11 +172,11 @@ Optional capability semantics (all default to current behavior):
   [docs/generic-completion-plan-round3.md](../docs/generic-completion-plan-round3.md) and
   [ACCEPTANCE.md](ACCEPTANCE.md).
 
-## Round 3 协议补充（P0–P2，2026-12-22）
+## Round 3 protocol addendum (P0–P2, 2026-12-22)
 
-- **错误结果**：`{kind:"result",id,ok:false,error,gattStatus?}`。`gattStatus` 为 1–255 整数，仅通用设备 driver 在语义错误/注入故障时携带；成功结果和旧错误文本不变。常见值：0x0A 未知属性、0x02 不可读、0x03 不可写/不支持、0x05 未配对、0x07 非法 offset、0x0D 非法值/写超限。
-- **特征 faults**（Profile）：`faults.read/write/subscribe/descriptorRead/descriptorWrite` 为 status 或 `{status,times?,message?}`；`times` 省略=持续，按 link 计数；命中在对应操作返回 gattStatus，不产生状态/通知副作用。**写规则 `fail`**：`{status,message?}`（仅 write 规则、与效果互斥），在写应答前拒绝；`whenState` 生效。
-- **分片 write**：`write` 可带 `offset`（默认 0）与 `final`（默认 true）。分片按 link+characteristic 累计；中间块仅返回 ok；final 合并后才更新当前值、hooks、rules；单块超 chunkLimit→0x0D `Value exceeds MTU payload (N bytes)`；累计超 writeLimit→0x0D `Value exceeds write limit (N bytes)`；offset 不连续→0x07 `Invalid offset` 并清 pending。`mtu.request` 更新 link.mtu（chunkLimit 随之改变），总 writeLimit 不变。
-- **扫描过滤**：`scan.start` 新增可选 `namePrefix`（≤64）、`manufacturerData`（Hex 前缀匹配）、`serviceData`（`[{uuid,hex}]` 精确）、`emitStopped`（布尔）。与 `serviceUuids` 为 AND（serviceUuids 内部 any-of）；非法形状返回 `Invalid scan`（无 gattStatus）。`scan.stop` 仅在 `emitStopped:true` 且 scanId 匹配时，在 reply 后发 `event:"scan.stopped"`（`{scanId}`）；旧请求无新事件。
-- **多设备**：`startSimulator({devices:[...]})`（generic）在同一 server 承载多台；`scan.start` 对每台匹配设备发 `scan.result`（同 scanId）；`connect` 按 deviceId 或 address 路由；每 link 独立 driver/状态；`sessions().links[].deviceId` 标识设备；`server.deviceStates()` 返回 `{[deviceId]:state}`；`setState(patch, deviceId)` 多设备必须指定 id；单设备/legacy 路径保持旧行为。bridge snapshot 新增 `activeDevices`、`deviceStates`、`multiDevice`（保留 `activeDevice`/`deviceState` 首台兼容）；UI 多设备时手动通知表单禁用（后端按 link.deviceId 路由仍可用）。
-- **GATT 状态注入以外的声明式能力**（触发器 `on`、`linkState`、descriptor `read`/hooks、新数值类型/`if`/`now`/`random`/`bits`、`$relative`）见 [docs/device-profile-v3.md](../docs/device-profile-v3.md) §8。
+- **Error results**: `{kind:"result",id,ok:false,error,gattStatus?}`. `gattStatus` is an integer 1–255, carried only by the generic-device driver for semantic errors/injected faults; success results and old error text are unchanged. Common values: 0x0A unknown attribute, 0x02 not readable, 0x03 not writable/unsupported, 0x05 not paired, 0x07 invalid offset, 0x0D invalid value/write over limit.
+- **Characteristic faults** (Profile): `faults.read/write/subscribe/descriptorRead/descriptorWrite` is a status or `{status,times?,message?}`; omitting `times` = persistent, counted per link; on a hit the corresponding operation returns gattStatus and produces no state/notification side effects. **Write rule `fail`**: `{status,message?}` (write rules only, mutually exclusive with effects), rejecting before the write reply; `whenState` applies.
+- **Fragmented write**: `write` may carry `offset` (default 0) and `final` (default true). Fragments accumulate per link+characteristic; intermediate chunks return only ok; the current value, hooks and rules are updated only after the final merge; a single chunk above chunkLimit → 0x0D `Value exceeds MTU payload (N bytes)`; cumulative above writeLimit → 0x0D `Value exceeds write limit (N bytes)`; non-contiguous offset → 0x07 `Invalid offset` and pending is cleared. `mtu.request` updates link.mtu (chunkLimit changes accordingly), while the total writeLimit stays unchanged.
+- **Scan filtering**: `scan.start` adds optional `namePrefix` (≤64), `manufacturerData` (Hex prefix match), `serviceData` (`[{uuid,hex}]` exact), `emitStopped` (boolean). ANDed with `serviceUuids` (any-of within serviceUuids); invalid shapes return `Invalid scan` (no gattStatus). `scan.stop` sends `event:"scan.stopped"` (`{scanId}`) after the reply only when `emitStopped:true` and the scanId matches; old requests get no new event.
+- **Multiple devices**: `startSimulator({devices:[...]})` (generic) hosts multiple devices on one server; `scan.start` emits `scan.result` for each matching device (same scanId); `connect` routes by deviceId or address; each link has an independent driver/state; `sessions().links[].deviceId` identifies the device; `server.deviceStates()` returns `{[deviceId]:state}`; `setState(patch, deviceId)` requires an id with multiple devices; single-device/legacy paths keep the old behavior. The bridge snapshot adds `activeDevices`, `deviceStates`, `multiDevice` (retaining `activeDevice`/`deviceState` for first-device compatibility); with multiple devices the UI disables the manual notification form (backend routing by link.deviceId still works).
+- **Declarative capabilities beyond GATT status injection** (triggers `on`, `linkState`, descriptor `read`/hooks, new numeric types/`if`/`now`/`random`/`bits`, `$relative`) are described in [docs/device-profile-v3.md](../docs/device-profile-v3.md) §8.

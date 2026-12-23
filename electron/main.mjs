@@ -68,13 +68,14 @@ const bridge = createBridge((action) => {
 function createWindow() {
   window = new BrowserWindow({
     width: 1320, height: 850, minWidth: 740, minHeight: 620, backgroundColor: '#f4f6f8',
-    title: mockStorage.isolated ? 'BLE2WiFi · 独立 Mock 库' : 'BLE2WiFi · 正式 Mock 库',
     webPreferences: {
       preload: fileURLToPath(new URL('./preload.cjs', import.meta.url)),
       nodeIntegration: false, contextIsolation: true, sandbox: true,
     },
   });
-  window.on('page-title-updated', (event) => event.preventDefault());
+  // Let the native window title follow the renderer's localized document.title (Workbench in
+  // English and its localized translation) instead of freezing a Chinese-only title before
+  // the UI language is known.
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event) => event.preventDefault());
   window.webContents.on('will-prevent-unload', (event) => {

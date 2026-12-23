@@ -1,6 +1,7 @@
 'use strict';
 
 function installHistory({ get, bridge, element, applyState }) {
+  const { t } = window.i18n;
   const currentList = get('history-current');
   const list = get('history-entries');
   const search = get('history-search');
@@ -10,17 +11,26 @@ function installHistory({ get, bridge, element, applyState }) {
   const frameSearch = get('history-frame-search');
   const previousMatch = get('history-previous-match');
   const nextMatch = get('history-next-match');
-  const date = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'medium', hourCycle: 'h23' });
-  const titleDate = new Intl.DateTimeFormat('zh-CN', {
-    month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-  });
-  const clock = new Intl.DateTimeFormat('zh-CN', {
-    hour: '2-digit', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3, hourCycle: 'h23',
-  });
-  const statuses = {
-    listening: '进行中', stopped: '已结束', success: '成功', error: '失败', pending: '等待响应', incomplete: '未完成', event: '事件',
+  let date;
+  let titleDate;
+  let clock;
+  function buildFormatters() {
+    const locale = window.i18n.locale();
+    date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'medium', hourCycle: 'h23' });
+    titleDate = new Intl.DateTimeFormat(locale, {
+      month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    });
+    clock = new Intl.DateTimeFormat(locale, {
+      hour: '2-digit', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3, hourCycle: 'h23',
+    });
+  }
+  buildFormatters();
+  const statusLabel = (status) => t(`history.status.${status}`);
+  const directionLabel = (direction) => {
+    if (direction === 'in') return 'App → PC';
+    if (direction === 'out') return 'PC → App';
+    return t('direction.system');
   };
-  const directions = { in: 'App → PC', out: 'PC → App', system: '系统' };
   const pageSize = 60;
   let entries = [];
   let selected;
@@ -47,16 +57,18 @@ function installHistory({ get, bridge, element, applyState }) {
   const lastPage = (entry) => Math.max(0, Math.ceil((entry?.frameCount ?? 0) / pageSize) - 1);
   const atBottom = () => frameView.scrollHeight - frameView.clientHeight - frameView.scrollTop <= 2;
 
+  let lastWarning = '';
   function warning(message) {
+    lastWarning = message ?? '';
     const output = get('history-warning');
-    output.textContent = message ?? '';
-    output.hidden = !message;
+    output.textContent = lastWarning;
+    output.hidden = !lastWarning;
   }
 
   function entryTitle(entry) {
-    if (!entry) return '记录详情';
+    if (!entry) return t('history.recordDetails');
     if (entry.type !== 'listener') return entry.action;
-    return `${titleDate.format(new Date(entry.timestamp))} · ${entry.mockTextName ?? '无 Mock 文本'}`;
+    return `${titleDate.format(new Date(entry.timestamp))} · ${entry.mockTextName ?? t('history.noMockText')}`;
   }
 
   function renderMetadata(entry) {
@@ -69,15 +81,16 @@ function installHistory({ get, bridge, element, applyState }) {
     metadata.replaceChildren();
     if (!entry) return;
 
-    status.textContent = statuses[entry.status];
+    status.textContent = statusLabel(entry.status);
     status.className = `tag history-status ${entry.status}`;
     const fields = entry.type === 'listener' ? [
-      ['监听地址', entry.endpoint],
-      ['结束时间', entry.endedAt === undefined ? '—' : date.format(new Date(entry.endedAt))],
-      ['消息数', entry.frameCount],
+      [t('history.listenAddress'), entry.endpoint],
+      [t('history.endedAt'), entry.endedAt === undefined ? '—' : date.format(new Date(entry.endedAt))],
+      [t('history.messagesLabel'), entry.frameCount],
     ] : [
-      ['会话', entry.sessionId], ['请求 ID', entry.requestId], ['GATT 连接', entry.connectionId], ['Mock 规则', entry.rule],
-      ['未命中处理', entry.fallback && (entry.fallback === 'echo' ? '自动回显' : '仅更新读回值')],
+      [t('history.session'), entry.sessionId], [t('history.requestId'), entry.requestId],
+      [t('history.gattConnection'), entry.connectionId], [t('history.mockRule'), entry.rule],
+      [t('history.fallback'), entry.fallback && (entry.fallback === 'echo' ? t('history.fallback.echo') : t('history.fallback.readValue'))],
     ];
     for (const [name, value] of fields) {
       if (value === undefined) continue;
@@ -111,7 +124,7 @@ function installHistory({ get, bridge, element, applyState }) {
     heading.append(element('span', '#' + (index + 1), 'history-frame-number muted mono'));
     const timestamp = new Date(frame.timestamp);
     if (Number.isFinite(timestamp.getTime())) heading.append(element('time', clock.format(timestamp), 'muted mono'));
-    heading.append(element('span', directions[frame.direction], 'tag direction ' + frame.direction));
+    heading.append(element('span', directionLabel(frame.direction), 'tag direction ' + frame.direction));
     const action = element('h3', undefined, 'mono');
     if (field === 'action') highlight(action, frame.action);
     else action.textContent = frame.action;
@@ -120,7 +133,7 @@ function installHistory({ get, bridge, element, applyState }) {
       const session = element('span', undefined, 'muted mono');
       if (field === 'sessionId') highlight(session, frame.sessionId);
       else session.textContent = frame.sessionId.slice(0, 8);
-      session.title = frame.requestId ? frame.sessionId + '\n请求 ID ' + frame.requestId : frame.sessionId;
+      session.title = frame.requestId ? frame.sessionId + '\n' + t('history.requestId') + ' ' + frame.requestId : frame.sessionId;
       heading.append(session);
     }
     item.append(heading);
@@ -140,7 +153,7 @@ function installHistory({ get, bridge, element, applyState }) {
     }
     if (format === 'hex') {
       const bytes = payloadViews(frame.packet?.raw ?? frame.value);
-      if (bytes) appendContent('Hex', bytes.hex || '（空载荷）', Boolean(field), true);
+      if (bytes) appendContent('Hex', bytes.hex || t('common.emptyPayload'), Boolean(field), true);
       return item;
     }
 
@@ -153,18 +166,19 @@ function installHistory({ get, bridge, element, applyState }) {
     };
     if ((!frame.packet || field === 'json') && (frame.json !== '{}' || payload || field === 'json')) {
       const [label, value] = content[contentType];
-      appendContent(label, value || '（空载荷）', field === contentType, contentType === 'hex');
+      appendContent(label, value || t('common.emptyPayload'), field === contentType, contentType === 'hex');
     }
     if (Object.hasOwn(content, field) && field !== contentType) {
       const [label, value] = content[field];
       appendContent(label, value, true, field === 'hex');
     } else if (field === 'requestId' || field === 'connectionId' || field === 'rule') {
-      const label = { requestId: '请求 ID', connectionId: 'GATT 连接', rule: 'Mock 规则' }[field];
+      const label = { requestId: t('history.requestId'), connectionId: t('history.gattConnection'), rule: t('history.mockRule') }[field];
       appendContent(label, frame[field], true);
     }
     if (frame.packet) {
-      appendContent('协议帧', packetPreview(frame.packet), field === 'packet');
-      if (frame.state !== undefined) appendContent('场景', `步骤 ${(frame.step ?? 0) + 1} · 状态 ${frame.state}`, false);
+      appendContent(t('history.protocolFrame'), packetPreview(frame.packet), field === 'packet');
+      if (frame.state !== undefined) appendContent(t('history.scenario'),
+        t('history.scenarioValue', { step: (frame.step ?? 0) + 1, state: frame.state }), false);
     }
     return item;
   }
@@ -186,7 +200,7 @@ function installHistory({ get, bridge, element, applyState }) {
   function renderMatchCount() {
     let label = '';
     if (matchPositions.length) label = (matchCursor + 1) + ' / ' + matchPositions.length;
-    else if (frameSearch.value.trim()) label = finding || findTimer ? '搜索中…' : '无匹配消息';
+    else if (frameSearch.value.trim()) label = finding || findTimer ? t('history.searching') : t('history.noMatch');
     const count = get('history-frame-match-count');
     if (count.textContent !== label) count.textContent = label;
     previousMatch.disabled = nextMatch.disabled = !matchPositions.length;
@@ -309,17 +323,17 @@ function installHistory({ get, bridge, element, applyState }) {
     const title = entryTitle(entry);
     heading.append(element('strong', title, 'entry-title mono'));
     button.title = title;
-    const status = statuses[entry.status];
+    const status = statusLabel(entry.status);
     let description;
     if (entry.type === 'listener') {
-      description = [`${entry.frameCount} 条消息`, entry.endpoint];
+      description = [t('unit.messages', { count: entry.frameCount }), entry.endpoint];
       if (entry.status === 'listening') heading.append(element('span', status, 'tag history-status listening'));
       else description.unshift(status);
     } else {
       heading.append(element('span', date.format(new Date(entry.timestamp)), 'muted mono'));
       const views = payloadViews(entry.payload);
       const preview = (views?.text || views?.hex)?.replace(/\s+/g, ' ').slice(0, 96);
-      description = ['旧版', status, entry.rule ?? preview, entry.sessionId.slice(0, 8)];
+      description = [t('history.legacy'), status, entry.rule ?? preview, entry.sessionId.slice(0, 8)];
     }
     button.append(heading, element('span', description.filter(Boolean).join(' · '), 'entry-description muted'));
     item.append(button);
@@ -339,9 +353,9 @@ function installHistory({ get, bridge, element, applyState }) {
     list.replaceChildren(...displayed.map(renderEntry));
     if (focused) get('page-history').querySelector(`button[data-id="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
     const visibleCount = visible.length + Number(Boolean(current));
-    get('history-count').textContent = visibleCount === entries.length ? `${entries.length} 条` : `${visibleCount} / ${entries.length}`;
+    get('history-count').textContent = visibleCount === entries.length ? t('history.count', { count: entries.length }) : `${visibleCount} / ${entries.length}`;
     get('history-empty').hidden = Boolean(visibleCount);
-    get('history-empty').textContent = entries.length ? '没有匹配的记录' : '暂无监听记录';
+    get('history-empty').textContent = entries.length ? t('history.emptyFiltered') : t('history.empty');
     get('history-more').hidden = visible.length <= limit;
     updateDetail(selectedEntry);
   }
@@ -413,8 +427,7 @@ function installHistory({ get, bridge, element, applyState }) {
     latest = info;
     warning(info?.warning);
     get('history-clear').disabled = !info || info.count <= Number(info.listening);
-    get('history-clear-detail').textContent = info?.listening ?
-      '这会删除已结束的历史记录，正在监听的记录会继续保存。' : '这会删除本机保存的历史记录。';
+    get('history-clear-detail').textContent = info?.listening ? t('history.clearDetailActive') : t('history.clearDetail');
     const query = currentQuery();
     if (!info || fetching || (revision >= info.revision && loadedQuery === query) || get('page-history').hidden) return;
     fetching = true;
@@ -432,5 +445,17 @@ function installHistory({ get, bridge, element, applyState }) {
     if (latest?.revision > revision || loadedQuery !== currentQuery()) refreshHistory(latest);
   }
 
-  return refreshHistory;
+  function relocalize() {
+    buildFormatters();
+    if (latest) {
+      warning(lastWarning);
+      get('history-clear-detail').textContent = latest.listening ? t('history.clearDetailActive') : t('history.clearDetail');
+    }
+    if (detailEntry) renderMetadata(detailEntry);
+    renderList();
+    renderPage();
+    renderMatchCount();
+  }
+
+  return { refreshHistory, relocalize };
 }

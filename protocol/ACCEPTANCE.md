@@ -1,209 +1,212 @@
-# 测试与验收（指令体项目 + 通用设备模拟）
+# Tests and acceptance (command-body projects + generic device simulation)
 
-## 后续修复验证：2026-12-23 Round 5（按开源 review 逐条修复）
+> **English** | [简体中文](ACCEPTANCE.zh-CN.md)
 
-本轮针对模块缺口完成：模拟器 3 个确认缺陷、iOS/Android 单请求超时隔离、Android 28 项 JVM/Robolectric 测试与 API 表面审计、Android 模拟器 smoke 自动化、许可证/PII/tag 发布门禁、iOS 两个 Demo 的 Simulator CI 构建、社区与发布文档。可复现命令见 [README.md](../README.md#运行测试) 与 [RELEASING.md](../RELEASING.md)。
+## Follow-up fix verification: 2026-12-23 Round 5 (item-by-item fixes from the open-source review)
 
-| 验证 | 结果 | 命令 / 证据 |
+This round addressed module gaps: three confirmed simulator defects, iOS/Android single-request timeout isolation, Android 28 JVM/Robolectric tests and API surface audit, Android emulator smoke automation, license/PII/tag release gates, Simulator CI builds for both iOS Demos, and community/release documentation. A follow-up on the same day added English-first UI internationalization (with a persisted Simplified Chinese switch), English-primary bilingual documentation and English code comments. Reproducible commands are in [README.md](../README.md#testing) and [RELEASING.md](../RELEASING.md).
+
+| Verification | Result | Command / evidence |
 | --- | --- | --- |
-| 模拟器 / CLI / 协议 / Pack / 抓包 | **192 / 192 通过**（新增分片累计上限、localhost/::1、域名抓包 URL 回归） | `npm --prefix simulator test` |
-| Electron 后端 | **79 / 79 通过** | `npm --prefix electron test` |
-| Playwright UI + native Electron | **41 / 41 通过** | `npm --prefix electron run test:ui` |
-| Swift SDK 集成 | **13 / 13 通过**；Swift Demo 与 ObjC Demo 均 `xcodebuild ... -sdk iphonesimulator` 成功（ObjC 头已映射 `CBDescriptor`） | `npm --prefix simulator run test:ios`；xcodebuild 两 scheme |
-| 静态检查 | **88 个 JS 文件** `node --check` + 两包 ESLint 通过（新增 root scripts 检查） | `npm run check` |
-| 工具测试 / 示例 | tools **11 / 11**；custom-device 14 checks；hooks Pack 6 checks | `npm run test:tools`、`npm run example:*` |
-| 打包安装烟测 | npm tarball **32 files**（含 3 份法律文件）；干净目录安装后两 bin + JS API **6 checks PASS** | `npm run test:pack` |
-| Android JVM 测试 | **28 / 28 通过**（JUnit 4 + Robolectric 4.14.1 + OkHttp MockWebServer；`--rerun-tasks` 复核） | `npm run android:test` |
-| Android API 审计 | **308 / 308 成员覆盖，0 missing / 0 conflicts**（9 个被 Hook 重映射类型 vs android-35） | `npm run android:api-diff` |
-| Android 模拟器 smoke | 临时 API 35 arm64 AVD：Generic **41 checks**、GattStatus **9 checks**、Echo **PASS**；`--create-avd` 与 CI 用 `--serial --skip-build` 两路径均通过 | `npm run android:smoke -- --avd <新AVD> --create-avd`；日志 `/tmp/android-smoke-final.log`、`/tmp/android-smoke-serial2.log` |
-| iOS Swift 测试 | **13 / 13 通过**（8s 超时仅失败当前请求；非传输断开不关会话） | `npm --prefix simulator run test:ios` |
-| 发布就绪检查 | 无 tag：**28 passed / 0 failed**；带 `--tag v0.1.1`：**29 passed / 0 failed** | `npm run release:check` / `node scripts/release-check.mjs --tag v0.1.1` |
-| CocoaPods git-tag 安装 | 干净临时工程使用 `:git => 'file://<repo>', :tag => 'v0.1.1'`，`pod install` 解析 `BLE2WiFi (0.1.1)` 成功（CocoaPods 1.16.2 / Ruby 3.4 需 UTF-8 locale） | 临时 Podfile 实测 |
-| Android 产物法律文件 | AAR `assets/licenses/{LICENSE,NOTICE,THIRD_PARTY_NOTICES.md}`；Hook JAR `META-INF/{LICENSE,NOTICE,THIRD_PARTY_NOTICES.md}`（`unzip`/`jar tf` 实查） | 构建后检查见 CI |
+| Simulator / CLI / protocol / Pack / capture | **192 / 192 passed** (new fragmented-write cumulative limit, localhost/::1, domain capture URL regressions) | `npm --prefix simulator test` |
+| Electron backend | **79 / 79 passed** | `npm --prefix electron test` |
+| Playwright UI + native Electron | **46 / 46 passed** (original 41 + 4 browser i18n specs + 1 native language-switch/restart spec) | `npm --prefix electron run test:ui` |
+| UI i18n + bilingual docs | Fresh profile defaults to English; switch to 简体中文 is immediate and persists across reload/restart; 23 English/Chinese doc pairs with switchers; 555 relative Markdown links resolve; no Chinese comments remain in JS/Swift/ObjC/Java/shell sources | `npm --prefix electron run test:ui`; `node scripts/release-check.mjs` |
+| Swift SDK integration | **13 / 13 passed**; Swift Demo and ObjC Demo both `xcodebuild ... -sdk iphonesimulator` succeeded (ObjC headers now map `CBDescriptor`) | `npm --prefix simulator run test:ios`; xcodebuild both schemes |
+| Static checks | **91 JS files** `node --check` + ESLint in both packages passed (new root scripts check; i18n module and language specs included) | `npm run check` |
+| Tool tests / examples | tools **11 / 11**; custom-device 14 checks; hooks Pack 6 checks | `npm run test:tools`, `npm run example:*` |
+| Packaged-install smoke | npm tarball **32 files** (including 3 legal files); after a clean-directory install both bins + JS API **6 checks PASS** | `npm run test:pack` |
+| Android JVM tests | **28 / 28 passed** (JUnit 4 + Robolectric 4.14.1 + OkHttp MockWebServer; re-verified with `--rerun-tasks`) | `npm run android:test` |
+| Android API audit | **308 / 308 member coverage, 0 missing / 0 conflicts** (9 Hook-remapped types vs android-35) | `npm run android:api-diff` |
+| Android emulator smoke | Temporary API 35 arm64 AVD: Generic **41 checks**, GattStatus **9 checks**, Echo **PASS**; both the `--create-avd` path and the CI `--serial --skip-build` path passed | `npm run android:smoke -- --avd <新AVD> --create-avd`; logs `/tmp/android-smoke-final.log`, `/tmp/android-smoke-serial2.log` |
+| iOS Swift tests | **13 / 13 passed** (an 8s timeout fails only the current request; a non-transport disconnect does not close the session) | `npm --prefix simulator run test:ios` |
+| Release-readiness check | without a tag: **31 passed / 0 failed**; with `--tag v0.1.1`: **32 passed / 0 failed** | `npm run release:check` / `node scripts/release-check.mjs --tag v0.1.1` |
+| CocoaPods git-tag install | A clean temporary project using `:git => 'file://<repo>', :tag => 'v0.1.1'` resolved `BLE2WiFi (0.1.1)` with `pod install` successfully (CocoaPods 1.16.2 / Ruby 3.4 needs a UTF-8 locale) | measured with a temporary Podfile |
+| Android artifact legal files | AAR `assets/licenses/{LICENSE,NOTICE,THIRD_PARTY_NOTICES.md}`; Hook JAR `META-INF/{LICENSE,NOTICE,THIRD_PARTY_NOTICES.md}` (checked with `unzip`/`jar tf`) | post-build checks in CI |
 
-**未因此改变的边界**：外部真实目标 App、Android 实体真机、iOS 真机通用可选能力、Windows 原生 e2e、CI 在真实 GitHub 运行、npm/Maven/CocoaPods 远端发布仍为 BLOCKED / NOT RUN；Android smoke 为模拟器证据，不能替代真机。抓包仍无自动录制器、行为仍无图形编辑器、Electron 仍无签名安装包、UI/核心长文档仍以中文为主。
+**Boundaries that did not change as a result**: external real target App, Android physical device, iOS physical-device generic optional capabilities, Windows native e2e, CI running on real GitHub, and npm/Maven/CocoaPods remote publishing remain BLOCKED / NOT RUN; Android smoke is emulator evidence and cannot replace a physical device. Capture still has no automatic recorder, behavior still has no graphical editor, Electron still has no signed installer. UI chrome, documentation and source comments are now English-first with Chinese translations/switching; CLI/backend diagnostic messages, mock data, test names and verbatim command output examples remain in their original Chinese where the runtime/tooling was not localized.
 
-**历史与 tag 处理**：原先 15 个本地提交已重写，作者/committer 统一为 `BLE2WiFi contributors <contributors@ble2wifi.invalid>`，旧版未脱敏记录已从历史树替换，旧 refs/original 与对象已清理；过期的 `v0.1.0` tag 已删除，本次修复提交使用 `v0.1.1` tag（仅本地，未 push）。**公开仓库前仍需人工**：确认真实 GitHub 仓库/命名空间并替换假设 URL/CODEOWNERS；实际 push、registry 凭据与签名/公证；真实目标 App/真机验收。
+**History and tag handling**: the original 15 local commits were rewritten, with authors/committers unified as `BLE2WiFi contributors <contributors@ble2wifi.invalid>`; old unredacted records were replaced in the history trees, and old refs/original and objects were cleaned up. The expired `v0.1.0` tag was deleted; the fix commit uses the `v0.1.1` tag (local only, not pushed). **Still requires manual work before a public repository**: confirm the real GitHub repository/namespace and replace the assumed URL/CODEOWNERS; do the actual push, registry credentials and signing/notarization; real target App/physical-device acceptance.
 
-## 最新验证：2026-12-23 Round 4（开源化收尾）
+## Latest verification: 2026-12-23 Round 4 (open-source wrap-up)
 
-按 review 清单逐项实现：**hooks/Pack 加载入口（CLI + Electron）→ 通用抓包导入/回放 → SDK 缺口清单与兼容性自检 → 真实目标 App/硬件验收 → LICENSE / CI / 正式包发布 / 英文 README**。计划与边界见 [docs/open-source-readiness-plan.md](../docs/open-source-readiness-plan.md)。
+Implemented item by item from the review checklist: **hooks/Pack loading entry points (CLI + Electron) → generic capture import/replay → SDK gap list and compatibility self-check → real target App/hardware acceptance → LICENSE / CI / formal package publishing / English README**. For the plan and boundaries, see [docs/open-source-readiness-plan.md](../docs/open-source-readiness-plan.md).
 
-| 测试 | 结果 | 命令 |
+| Test | Result | Command |
 | --- | --- | --- |
-| 模拟器（新增 Pack loader/CLI、capture import/replay） | **191 / 191 通过** | `npm --prefix simulator test` |
-| Electron node（新增 Pack bridge/actions、capture UI 后端） | **79 / 79 通过** | `npm --prefix electron test` |
-| Playwright UI（25 project + 11 devices + 2 multi + 3 native Electron） | **41 / 41 通过** | `npm --prefix electron run test:ui` |
-| Swift SDK 集成（Echo 6 + P0 3 + P1 3 + 通用 1） | **13 / 13 通过** | `npm --prefix simulator run test:ios` |
-| 静态检查：node --check 80 + 两包 ESLint | **0 error / 0 warning** | `npm run check`；`npm run check:tests` |
-| 工具测试（SDK 自检 fixture） | **11 / 11 通过** | `npm run test:tools` |
-| 发布就绪检查（元数据、LICENSE、英文 README 链接、pack dry-run 等） | **25 passed / 0 failed** | `npm run release:check` |
-| 示例冒烟 | custom-device **14 checks**；hooks Pack **6 checks**；capture replay **8 步/8 result/1 event** | `npm run example:custom-device`；`npm run example:hooks-pack`；`npm run capture:replay -- ...` |
-| Android 构建（POM 元数据） | `gradlew -p sdk publish`、`gradlew -p demo assembleDebug` 成功；本轮**未重跑** Android 模拟器 smoke（上轮 2026-12-22：41 + 9 + Echo PASS） | 见下 |
-| iOS 真机 Demo 预验证 | **iPhone 16 上 4 次 Demo smoke PASS**（Swift VCI、ObjC VCI、ELM327 20 次/2 会话、VCI ECU 14 次/2 会话）；非真实目标 App | 见 [真机实测记录](../docs/real-device-acceptance-results.md) |
-| 外部真实目标 App / Android 真机 | **BLOCKED / NOT RUN**（无外部宿主 App、无 Android 真机）；不伪造通过 | 见实测记录 |
+| Simulator (new Pack loader/CLI, capture import/replay) | **191 / 191 passed** | `npm --prefix simulator test` |
+| Electron node (new Pack bridge/actions, capture UI backend) | **79 / 79 passed** | `npm --prefix electron test` |
+| Playwright UI (25 project + 11 devices + 2 multi + 3 native Electron) | **41 / 41 passed** | `npm --prefix electron run test:ui` |
+| Swift SDK integration (Echo 6 + P0 3 + P1 3 + generic 1) | **13 / 13 passed** | `npm --prefix simulator run test:ios` |
+| Static checks: node --check 80 + ESLint in both packages | **0 error / 0 warning** | `npm run check`; `npm run check:tests` |
+| Tool tests (SDK self-check fixtures) | **11 / 11 passed** | `npm run test:tools` |
+| Release-readiness check (metadata, LICENSE, English README links, pack dry-run, etc.) | **25 passed / 0 failed** | `npm run release:check` |
+| Example smoke | custom-device **14 checks**; hooks Pack **6 checks**; capture replay **8 steps / 8 result / 1 event** | `npm run example:custom-device`; `npm run example:hooks-pack`; `npm run capture:replay -- ...` |
+| Android build (POM metadata) | `gradlew -p sdk publish`, `gradlew -p demo assembleDebug` succeeded; this round **did not re-run** Android emulator smoke (previous round 2026-12-22: 41 + 9 + Echo PASS) | see below |
+| iOS physical-device Demo pre-verification | **4 Demo smoke PASS on iPhone 16** (Swift VCI, ObjC VCI, ELM327 20 exchanges / 2 sessions, VCI ECU 14 exchanges / 2 sessions); not a real target App | see [real-device test record](../docs/real-device-acceptance-results.md) |
+| External real target App / Android physical device | **BLOCKED / NOT RUN** (no external host App, no Android physical device); no faked pass | see the test record |
 
-Node/Swift/UI 自动测试合计 **324 项通过**（191 + 79 + 41 + 13），0 失败；工具测试 11 项、发布检查 25 项另计。Android 本轮只验证 Gradle 构建/POM；上一轮 API 35 模拟器的 41 checks + GattStatus 9 checks + 旧 Echo 仍是 Android 运行时的最后实测证据。
+Node/Swift/UI automated tests total **324 passed** (191 + 79 + 41 + 13), 0 failed; tool tests 11 and release checks 25 are counted separately. Android this round only verified Gradle builds/POM; the previous round's API 35 emulator 41 checks + GattStatus 9 checks + legacy Echo remain the last measured Android runtime evidence.
 
-### Round 4 覆盖
+### Round 4 coverage
 
-| 验收点 | 证据 |
+| Acceptance point | Evidence |
 | --- | --- |
-| 1. hooks/Pack 加载：CLI `--pack`、`--check`、多设备独立 hooks、symlink bin | `simulator/pack-loader.mjs` + `pack-loader.test.mjs`（5）、`serve-profile.test.mjs` 新增；`examples/hooks-pack` 6 checks；`serve-profile --pack` 真机无关冒烟 |
-| 1. hooks/Pack 加载：Electron 设备库导入、只读、会话级、hooks 生效 | `electron/bridge.mjs` `loadExternalPackSource`/`importPackSource`、UI `导入 Pack`；device-bridge +3、actions +1、devices e2e +2（Pack 成功/失败）；`deviceLibrary` source=`pack` |
-| 2. 抓包导入/回放：格式校验、captureToProfile、replay、CLI、示例、UI 导入草稿 | `simulator/capture.mjs`、`capture-cli.mjs`、`capture.test.mjs`（30）；`examples/custom-device/capture.json`（8 步）；UI `导入抓包` + devices e2e +2（成功/失败） |
-| 3. SDK 缺口清单 + 兼容性自检 | `sdk-coverage.json`、`docs/sdk-coverage.md`、`scripts/sdk-selfcheck.mjs`（126 rules）、`sdk-selfcheck.test.mjs`（11）；Demo 试跑 210 supported / 21 localOnly / 0 unsupported / 0 unknown |
-| 4. 真实目标 App/硬件验收 | `docs/real-device-acceptance.md`（37 用例矩阵）、`scripts/real-device-preflight.mjs`、`docs/real-device-acceptance-results.md`；iPhone 16 4 次 Demo smoke PASS；目标 App/Android 真机 BLOCKED |
-| 5. 开源发布：Apache-2.0、CI、包元数据、英文 README、本地发布验证 | `LICENSE`/`NOTICE`/`THIRD_PARTY_NOTICES.md`、`README.en.md`、`CONTRIBUTING.md`/`SECURITY.md`/`CHANGELOG.md`、`.github/workflows/{ci,release}.yml`、包/Podspec/Gradle 元数据；`npm pack` 28 files 验证、Electron package、pod spec lint、Gradle POM、release-check 25 PASS |
+| 1. hooks/Pack loading: CLI `--pack`, `--check`, independent hooks per device, symlink bin | `simulator/pack-loader.mjs` + `pack-loader.test.mjs` (5), new cases in `serve-profile.test.mjs`; `examples/hooks-pack` 6 checks; `serve-profile --pack` smoke independent of physical devices |
+| 1. hooks/Pack loading: Electron device library import, read-only, session-scoped, hooks effective | `electron/bridge.mjs` `loadExternalPackSource`/`importPackSource`, UI `Import Pack`; device-bridge +3, actions +1, devices e2e +2 (Pack success/failure); `deviceLibrary` source=`pack` |
+| 2. Capture import/replay: format validation, captureToProfile, replay, CLI, example, UI import draft | `simulator/capture.mjs`, `capture-cli.mjs`, `capture.test.mjs` (30); `examples/custom-device/capture.json` (8 steps); UI `Import capture` + devices e2e +2 (success/failure) |
+| 3. SDK gap list + compatibility self-check | `sdk-coverage.json`, `docs/sdk-coverage.md`, `scripts/sdk-selfcheck.mjs` (126 rules), `sdk-selfcheck.test.mjs` (11); Demo trial run 210 supported / 21 localOnly / 0 unsupported / 0 unknown |
+| 4. Real target App/hardware acceptance | `docs/real-device-acceptance.md` (37-case matrix), `scripts/real-device-preflight.mjs`, `docs/real-device-acceptance-results.md`; iPhone 16 4 Demo smoke PASS; target App/Android physical device BLOCKED |
+| 5. Open-source release: Apache-2.0, CI, package metadata, English README, local release verification | `LICENSE`/`NOTICE`/`THIRD_PARTY_NOTICES.md`, `README.en.md`, `CONTRIBUTING.md`/`SECURITY.md`/`CHANGELOG.md`, `.github/workflows/{ci,release}.yml`, package/Podspec/Gradle metadata; `npm pack` 28 files verified, Electron package, pod spec lint, Gradle POM, release-check 25 PASS |
 
-### Round 4 边界与未验证
+### Round 4 boundaries and unverified items
 
-- **真实目标 App 验收 BLOCKED**：没有外部宿主 App；本轮 iPhone 16 仅验证仓库 Swift/ObjC Demo 的 Legacy VCI/ELM327/ECU 路径（4 次 smoke PASS），不覆盖通用可选能力（pair/descriptor/indicate/MTU/长写/故障注入/多设备）、手工 UI、权限/前后台/长稳；**Android 真机 BLOCKED**（adb 无设备）。
-- **未实际发布**：无 git remote、无 registry 凭据；未 push/tag、未真实触发 GitHub Actions、未 npm publish / Maven 远端 / pod trunk push。仓库 URL 假设 `https://github.com/ble2wifi/ble2wifi`，如实际不同需替换。
-- 抓包只支持 `ble2wifi-capture/v1` WS 转录，不是 btsnoop/HCI 解析；Electron 外部 Pack 为会话级只读，不持久化，单文件导入不支持相对 import；SDK 自检为静态扫描（反射/动态调用可能漏报）。
-- CI workflow 已通过 PyYAML/actionlint 本地校验，但未在 GitHub 上实际运行；Windows 未验证；Android 模拟器本轮未重跑（只重跑 Gradle 构建）。
+- **Real target App acceptance BLOCKED**: there is no external host App; this round's iPhone 16 only verified the repository Swift/ObjC Demo's Legacy VCI/ELM327/ECU paths (4 smoke PASS), and does not cover generic optional capabilities (pair/descriptor/indicate/MTU/long write/fault injection/multi-device), manual UI, permissions/foreground-background/long-term stability; **Android physical device BLOCKED** (no adb device).
+- **Not actually published**: no git remote, no registry credentials; no push/tag, no actual GitHub Actions run, no npm publish / Maven remote / pod trunk push. The repository URL is assumed to be `https://github.com/ble2wifi/ble2wifi`; replace it if the actual URL differs.
+- Capture only supports `ble2wifi-capture/v1` WS transcripts, not btsnoop/HCI parsing; Electron external Packs are session-scoped read-only and not persisted, single-file import does not support relative imports; SDK self-check is static scanning (reflection/dynamic calls may be missed).
+- The CI workflow passed local validation with PyYAML/actionlint, but has not actually run on GitHub; Windows is unverified; Android emulator was not re-run this round (only Gradle builds).
 
 ---
 
-## Round 3 + Path A 验证（2026-12-22）
+## Round 3 + Path A verification (2026-12-22)
 
-按代码层审查的 P0→P1→P2 顺序完成：P0 原生标准 API 面/配对绑定/GATT 状态与故障注入；P1 分片 MTU 长写、声明式触发器/表达式/类型、linkState、descriptor 动态、scan 过滤、schema/lint；P2 多设备并发、设备包导入导出/行为模板、原生 Electron e2e。随后按 **Path A（JSON DeviceProfile）** 补齐自助接入：可导入示例 + 无依赖 WS 冒烟、`serve-profile` CLI（--check / 多设备 / LAN token）、设备库后端完整校验、5 分钟教程。
+Completed in the code-review P0→P1→P2 order: P0 native standard API surface/pairing and bonding/GATT status and fault injection; P1 fragmented MTU long writes, declarative triggers/expressions/types, linkState, descriptor dynamics, scan filtering, schema/lint; P2 multi-device concurrency, device pack import/export and behavior templates, native Electron e2e. Then **Path A (JSON DeviceProfile)** completed self-service onboarding: importable example + dependency-free WS smoke, `serve-profile` CLI (--check / multi-device / LAN token), full backend validation in the device library, and a 5-minute tutorial.
 
-| 测试 | 结果 | 命令 |
+| Test | Result | Command |
 | --- | --- | --- |
-| 模拟器核心、DSL、分片、多设备、Schema、CLI、Legacy 兼容 | **151 / 151 通过** | `npm --prefix simulator test` |
-| Electron 业务、设备库、多设备、validateDevice、原生 e2e | **75 / 75 通过** | `npm --prefix electron test` |
-| Playwright UI（25 project + 7 devices + 2 multi-device + 3 native Electron） | **37 / 37 通过** | `npm --prefix electron run test:ui` |
-| Swift SDK 集成（Echo 6 + P0 3 + P1 3 + 通用 1） | **13 / 13 通过** | `npm --prefix simulator run test:ios` |
-| 静态检查：node --check 75 + 两包 ESLint | **0 error / 0 warning** | `npm run check`；`npm run check:tests` |
-| Android API 35 模拟器：通用 SDK smoke / GATT 状态 smoke / 旧 Echo | **41 checks + 9 checks PASS / 旧 Echo PASS** | 见下（不计入上面的 276 项 Node/Swift/UI 计数） |
+| Simulator core, DSL, fragmentation, multi-device, Schema, CLI, legacy compatibility | **151 / 151 passed** | `npm --prefix simulator test` |
+| Electron business, device library, multi-device, validateDevice, native e2e | **75 / 75 passed** | `npm --prefix electron test` |
+| Playwright UI (25 project + 7 devices + 2 multi-device + 3 native Electron) | **37 / 37 passed** | `npm --prefix electron run test:ui` |
+| Swift SDK integration (Echo 6 + P0 3 + P1 3 + generic 1) | **13 / 13 passed** | `npm --prefix simulator run test:ios` |
+| Static checks: node --check 75 + ESLint in both packages | **0 error / 0 warning** | `npm run check`; `npm run check:tests` |
+| Android API 35 emulator: generic SDK smoke / GATT status smoke / legacy Echo | **41 checks + 9 checks PASS / legacy Echo PASS** | see below (not counted in the 276 Node/Swift/UI total above) |
 
-Node/Swift/UI 自动测试合计 **276 项通过，0 项失败**（151 simulator + 75 Electron + 37 UI + 13 Swift）。Android 在真实 Hook 改写后的 Debug Demo 上验证：通用 fixture 41 checks（含 2A19 一次性 0x02 读故障→重试、bond BONDING/BONDED 广播、API 面、MTU 517 的 514+186 分片、requestMtu(100) 后 97×7+21 分片）、GATT 状态 smoke 9 checks、旧 Echo PASS。
+Node/Swift/UI automated tests total **276 passed, 0 failed** (151 simulator + 75 Electron + 37 UI + 13 Swift). Android was verified on a Debug Demo after real Hook rewriting: generic fixture 41 checks (including 2A19 one-shot 0x02 read fault→retry, bond BONDING/BONDED broadcast, API surface, MTU 517 514+186 fragmentation, requestMtu(100) then 97×7+21 fragmentation), GATT status smoke 9 checks, and legacy Echo PASS.
 
-### Round 3 覆盖
+### Round 3 coverage
 
-| 验收点 | 证据 |
+| Acceptance point | Evidence |
 | --- | --- |
-| P0 GATT 状态码/faults/写规则 fail/错误映射 | `simulator/gatt-error.mjs`、`simulator/p0-gatt-runtime.test.mjs`（6）、`device-server.test.mjs` 状态断言、Android GattStatusSmoke 9、Swift `GenericSdkP0Tests` |
-| P0 原生 API 面、Android bond 广播、iOS 显式配对 | Android 33→41 checks 中的 API/bond/2A19 段；`BleVisitor` registerReceiver 代理回退；Swift P0 3 项 + Demo xcodebuild；iOS/Android 文档 |
-| P1 分片长写/MTU | `p1-runtime.test.mjs` 16 项（含并发/顺序/原子性）、`device.test.mjs` 15 项、`device-server.test.mjs` 分片/0x07/0x0D、Swift P1 3 项（514+186、70×10、并发写串行、1025→0x0D）、Android 41 checks（含并发分片写 FIFO） |
-| P1 DSL：触发器、if/now/random、i8/f32/f64、bits、嵌套路径、$relative、linkState、descriptor read/hooks、scan 过滤 | `p1-values.test.mjs`（9）、`p1-runtime.test.mjs`（16）、`device-server.test.mjs` scan 用例、`schema.test.mjs`（7） |
-| P1 schema/lint | `simulator/device-profile-v3.schema.json`、`schema.test.mjs` 7；`npm run check`（75 JS、0 warning）、`architecture.test.mjs` 4 项 |
-| P2 多设备并发 | `simulator/multi-device.test.mjs`（5）、`electron/device-bridge.test.mjs`（8，含 3 multi）、`electron/e2e/multi-device.spec.mjs`（2）、UI 状态按 deviceId 隔离 |
-| P2 UI 设备包导入/导出、行为摘要/模板 | `electron/e2e/devices.spec.mjs` 7（含 Path A 后端语义校验）、UI 37/37 |
-| P2 原生 Electron e2e | `electron/e2e/electron-native.spec.mjs` 3：真实窗口/preload IPC/源校验/文件对话框 |
-| 旧行为回归 | 151 simulator、75 Electron、37 UI、13 Swift、旧 Echo Android smoke；旧单设备/legacy/默认 Profile 路径保持 |
+| P0 GATT status codes/faults/write-rule fail/error mapping | `simulator/gatt-error.mjs`, `simulator/p0-gatt-runtime.test.mjs` (6), `device-server.test.mjs` status assertions, Android GattStatusSmoke 9, Swift `GenericSdkP0Tests` |
+| P0 native API surface, Android bond broadcasts, iOS explicit pairing | Android 33→41 checks API/bond/2A19 sections; `BleVisitor` registerReceiver proxy fallback; Swift P0 3 items + Demo xcodebuild; iOS/Android docs |
+| P1 fragmented long write/MTU | `p1-runtime.test.mjs` 16 items (including concurrency/order/atomicity), `device.test.mjs` 15 items, `device-server.test.mjs` fragmentation/0x07/0x0D, Swift P1 3 items (514+186, 70×10, concurrent-write serialization, 1025→0x0D), Android 41 checks (including concurrent fragmented-write FIFO) |
+| P1 DSL: triggers, if/now/random, i8/f32/f64, bits, nested paths, $relative, linkState, descriptor read/hooks, scan filtering | `p1-values.test.mjs` (9), `p1-runtime.test.mjs` (16), `device-server.test.mjs` scan cases, `schema.test.mjs` (7) |
+| P1 schema/lint | `simulator/device-profile-v3.schema.json`, `schema.test.mjs` 7; `npm run check` (75 JS, 0 warning), `architecture.test.mjs` 4 items |
+| P2 multi-device concurrency | `simulator/multi-device.test.mjs` (5), `electron/device-bridge.test.mjs` (8, including 3 multi), `electron/e2e/multi-device.spec.mjs` (2), UI state isolated by deviceId |
+| P2 UI device pack import/export, behavior summary/templates | `electron/e2e/devices.spec.mjs` 7 (including Path A backend semantic validation), UI 37/37 |
+| P2 native Electron e2e | `electron/e2e/electron-native.spec.mjs` 3: real window/preload IPC/source checks/file dialog |
+| Legacy behavior regression | 151 simulator, 75 Electron, 37 UI, 13 Swift, legacy Echo Android smoke; old single-device/legacy/default Profile paths preserved |
 
-### Path A 覆盖（JSON DeviceProfile 接入）
+### Path A coverage (JSON DeviceProfile onboarding)
 
-| 验收点 | 证据 |
+| Acceptance point | Evidence |
 | --- | --- |
-| 可导入示例：FFE0/FFE1/FFE2/FFE3、stream、写规则、linkState、descriptor、广播扩展、MTU | `examples/custom-device/device-profile.json`（`compileProfile` + CLI --check）；`npm run example:custom-device` → **14 checks PASS** |
-| Headless CLI：--check、单设备、多设备、LAN 自动 token | `simulator/serve-profile.test.mjs`（5）；`npm run serve -- --check ...` |
-| 设备库“校验 JSON”走后端完整 compile | `electron/device-bridge.test.mjs` validateDevice 1 项；`electron/e2e/devices.spec.mjs` 第 7 项（语义错误不保存、修复后编译成功） |
-| 新用户教程与文档修正 | `docs/custom-protocol-guide.md`、`examples/custom-device/README.md`、`docs/path-a-json-deviceprofile-plan.md`；修复旧表达式/配对表述与 Android 锚点 |
+| Importable example: FFE0/FFE1/FFE2/FFE3, stream, write rules, linkState, descriptor, advertising extensions, MTU | `examples/custom-device/device-profile.json` (`compileProfile` + CLI --check); `npm run example:custom-device` → **14 checks PASS** |
+| Headless CLI: --check, single device, multi-device, LAN auto token | `simulator/serve-profile.test.mjs` (5); `npm run serve -- --check ...` |
+| Device library "Validate JSON" uses full backend compile | `electron/device-bridge.test.mjs` 1 validateDevice test; `electron/e2e/devices.spec.mjs` item 7 (semantic errors are not saved; compiles after fix) |
+| New-user tutorial and doc corrections | `docs/custom-protocol-guide.md`, `examples/custom-device/README.md`, `docs/path-a-json-deviceprofile-plan.md`; fixed old expression/pairing wording and the Android anchor |
 
-### Round 3 边界（仍未完成/未验证）
+### Round 3 boundaries (still incomplete/unverified)
 
-- 真实射频/HCI、SMP 链路加密、系统配对弹窗/真实 Android 系统 bond 广播、后台 BLE/HID/ANCS/音频仍不模拟；Android bond 广播通过 BONDING/BONDED 事件 + Hook registerReceiver 代理近似（API 35 标准 action 被 protected-broadcast 拒绝时走 app-private action 还原）。
-- 真实 ATT MTU 交换与 GATT prepare/execute 分段未实现；当前为应用层 `offset/final` 分片（单值 ≤8192，SDK 自动分片），默认 Profile 行为保持。
-- 多设备模式下手动通知 UI 禁用（后端按 link 路由可用）；设备库页运行锁对非首台仅后端拦截、未全部置灰；Windows/Linux 原生 e2e 未验证。
-- 未拆 BridgeBle.java/device.mjs/bridge.mjs 大文件；无 TypeScript/JSDoc typecheck；ESLint 仅覆盖 JS/ESM；图形化行为编辑器未做，仅模板插入/导入导出/摘要。
-- 真实目标手环/第三方闭源 App 实机验收、多 Android 版本/厂商 ROM、真机 iOS 仍待验证。
+- Real RF/HCI, SMP link encryption, system pairing dialogs/real Android system bond broadcasts, background BLE/HID/ANCS/audio are still not simulated; Android bond broadcasts are approximated with BONDING/BONDED events + a Hook registerReceiver proxy (when API 35 rejects the standard action as a protected broadcast, an app-private action is used to restore it).
+- Real ATT MTU exchange and GATT prepare/execute segmentation are not implemented; the current approach is application-layer `offset/final` fragmentation (single value ≤8192, automatically fragmented by the SDK), and default Profile behavior is preserved.
+- In multi-device mode the manual notification UI is disabled (backend routing by link works); the device library page's run lock only blocks non-first devices in the backend and does not grey out all of them; Windows/Linux native e2e is unverified.
+- Large files BridgeBle.java/device.mjs/bridge.mjs were not split; no TypeScript/JSDoc typecheck; ESLint covers only JS/ESM; graphical behavior editor not done, only template insertion/import-export/summary.
+- Physical-device acceptance of real target bands/third-party closed-source Apps, multiple Android versions/vendor ROMs, and iOS physical devices still await verification.
 
-## 第二轮验证记录（2026-12-19）
-### 第二轮（原记录）
+## Round 2 verification record (2026-12-19)
+### Round 2 (original record)
 
-在第一轮通用 GATT 底座基础上，第二轮补齐 **原生 SDK 可选能力映射、跨端通用设备端到端验证、运行时表达力与 MTU/长写**；当前结果：
+Building on the Round 1 generic GATT foundation, Round 2 completed **native SDK optional capability mapping, cross-platform generic device end-to-end verification, runtime expressiveness and MTU/long writes**; current results:
 
-| 测试 | 结果 | 命令 |
+| Test | Result | Command |
 | --- | --- | --- |
-| 模拟器核心、行为、真实 WS、Long write/MTU、Legacy 兼容 | **91 / 91 通过** | `npm --prefix simulator test` |
-| Electron 业务、设备库、持久化、真实 WS 设备模式 | **71 / 71 通过** | `npm --prefix electron test` |
-| Playwright 界面（旧 25 + 设备库/通用设备模式 3） | **28 / 28 通过** | `npm --prefix electron run test:ui` |
-| Swift SDK 集成（旧 Echo/VCI/ECU 6 + 通用 fixture 1） | **7 / 7 通过** | `npm --prefix simulator run test:ios` |
-| Android API 35 模拟器通用 SDK smoke | **21 checks PASS** | 见下（不计入上面的 197 项 Node/Swift 计数） |
+| Simulator core, behavior, real WS, Long write/MTU, Legacy compatibility | **91 / 91 passed** | `npm --prefix simulator test` |
+| Electron business, device library, persistence, real WS device mode | **71 / 71 passed** | `npm --prefix electron test` |
+| Playwright UI (old 25 + device library/generic device mode 3) | **28 / 28 passed** | `npm --prefix electron run test:ui` |
+| Swift SDK integration (old Echo/VCI/ECU 6 + generic fixture 1) | **7 / 7 passed** | `npm --prefix simulator run test:ios` |
+| Android API 35 emulator generic SDK smoke | **21 checks PASS** | see below (not counted in the 197 Node/Swift total above) |
 
-Node/Swift 自动测试合计 **197 项通过，0 项失败**。另有 Android Debug Demo 在 API 35 模拟器实际运行：通用 fixture smoke 21 项检查 PASS，旧 Echo smoke 也 PASS。说明与边界：
+Node/Swift automated tests total **197 passed, 0 failed**. In addition, the Android Debug Demo actually ran on the API 35 emulator: generic fixture smoke 21 checks PASS and legacy Echo smoke PASS. Notes and boundaries:
 
-- Swift `verify-ios.mjs` 现在启动第 4 个通用 fixture server，`GenericSdkTests` 用真实 BLE 风格 API 对 3 服务/5 特征设备完成：广播扩展、多服务 discover、descriptor 2901/2903 读写、pairing 自动重试、2 条 indicate 自动 ack、maxWriteLength=1024、700 B 长写与规则读回。旧 6 项 Echo/VCI/ECU 仍通过。
-- Android `BridgeBle` / `BridgeSocket` 已映射 descriptor、auto ack、auto pair、ScanRecord 扩展、maxWriteLength/requestMtu/长写；`GenericSmokeActivity` 在真实 `emulator-5554`（API 35，arm64）通过 21 checks，旧 `IntegrationActivity` Echo 流程仍 PASS。验证通过 Debug Demo 的 Hook 字节码改写路径，不是纯 JVM 单测；未覆盖所有 Android 版本/厂商 ROM。
-- iOS/Android SDK 都只改桥接层；旧客户端默认 Profile 行为不变。`appearance` 无标准扫描 API（iOS 未暴露；Android 为 Mock 扩展 `getAppearance()`），仍以 WS `scan.result` 为准。真实 SMP/系统配对弹窗/Android bond 广播、真实 ATT MTU 交换、真实 GATT prepare/execute 分段、GATT 错误码/故障注入仍不在范围。
-- `test:ui` 通过 Playwright 加载生产页面、actions/bridge 与临时 WS 服务；Electron 原生 IPC/文件对话框/打包产物仍需桌面实机验收。
-- 通用 fixture 是仓库内合成设备（3 服务，心率/控制点/descriptor/广播），不等同于真实目标手环/手表的实机验收；第三方闭源 App 接管与真实硬件仍未验证。
+- Swift `verify-ios.mjs` now starts a 4th generic fixture server; `GenericSdkTests` uses real BLE-style APIs against a 3-service/5-characteristic device and completes: advertising extensions, multi-service discovery, descriptor 2901/2903 read/write, automatic pairing retry, 2 indications auto-acked, maxWriteLength=1024, 700 B long write and rule read-back. The old 6 Echo/VCI/ECU tests still pass.
+- Android `BridgeBle` / `BridgeSocket` now map descriptors, auto ack, auto pair, ScanRecord extensions, maxWriteLength/requestMtu/long writes; `GenericSmokeActivity` passed 21 checks on a real `emulator-5554` (API 35, arm64), and the old `IntegrationActivity` Echo flow still PASSes. Verification went through the Debug Demo's Hook bytecode rewriting path, not pure JVM unit tests; not all Android versions/vendor ROMs are covered.
+- Both iOS/Android SDKs only changed the bridge layer; old clients' default Profile behavior is unchanged. `appearance` has no standard scan API (not exposed on iOS; Android provides the Mock-only `getAppearance()` extension), so WS `scan.result` remains authoritative. Real SMP/system pairing dialogs/Android bond broadcasts, real ATT MTU exchange, real GATT prepare/execute segmentation, and GATT error codes/fault injection remain out of scope.
+- `test:ui` loads the production page, actions/bridge and a temporary WS service through Playwright; Electron native IPC/file dialogs/packaged artifacts still require real desktop acceptance.
+- The generic fixture is a synthetic in-repo device (3 services, heart rate/control point/descriptor/advertising), not equivalent to physical-device acceptance of real target bands/watches; third-party closed-source App takeover and real hardware remain unverified.
 
-### 第二轮覆盖
+### Round 2 coverage
 
-| 验收点 | 证据 |
+| Acceptance point | Evidence |
 | --- | --- |
-| DeviceProfile v3 校验/默认值/多服务多特征；CCCD 0x2902 保留；`maxWriteLength` 1–8192；`mtu` 23–517 | `simulator/device.test.mjs`（15 项） |
-| 周期流/once/set、delayMs、退订/断链清理、规则顺序/状态/whenState/nextState、JSON/Hex/Text/any、延迟、原子失败、hooks；`add` 相对标量（mod/min/max）、stream set/value 原子失败、onRead effects、退订取消延迟通知、未 ack indication 释放队列、ack 必填 notificationId | `simulator/device-stream.test.mjs`（13 项）、`device.test.mjs` |
-| 真实 WS 通用能力：多服务/动态读/流/规则、分片/手动通知、跨会话隔离、断连清理、pairing/descriptor/广播、写上限/ack、compiled pack；fixture 全能力契约（MTU/长写/descriptor/indicate/广播） | `simulator/device-server.test.mjs`（8 项，含 fixture WS） |
-| 可选能力通过真实 iOS BLE 风格 API 端到端：broadcast、自动 pair、descriptor 读写、自动 indication ack、write limit 1024、700 B 长写、多服务 | `ios/sdk/Tests/GenericSdkTests.swift`（1 项）+ `verify-ios.mjs`，旧 6 项通过 |
-| Android Hook 重写路径端到端：ScanRecord 扩展、descriptor/CCCD、auto pair/ack、requestMtu 517、700 B 写/通知/读回、旧 Echo | `android/demo/src/debug/java/dev/ble2wifi/demo/GenericSmokeActivity.java`（API 35 emulator 21 checks）、`IntegrationActivity` Echo PASS |
-| 旧行为回归：Electron 57 旧业务/WS、UI 25 旧断言、Swift 6 旧项、Legacy server 测试、架构边界 3 | 71 Electron / 28 UI / 7 Swift / 91 simulator 全过 |
-| 设备库持久化/UI（第一轮） | `electron/device-library.test.mjs` 9、`device-bridge.test.mjs` 5、`e2e/devices.spec.mjs` 3 |
-| 可复现时序：可注入手动时钟；stream/规则/队列确定；WS 短周期/事件等待；fixture 心率 120ms | `device-stream.test.mjs`、`device-server.test.mjs`、Generic SDK tests |
+| DeviceProfile v3 validation/defaults/multi-service multi-characteristic; CCCD 0x2902 reserved; `maxWriteLength` 1–8192; `mtu` 23–517 | `simulator/device.test.mjs` (15 items) |
+| Periodic streams/once/set, delayMs, unsubscribe/disconnect cleanup, rule order/state/whenState/nextState, JSON/Hex/Text/any, delays, atomic failure, hooks; `add` relative scalar (mod/min/max), stream set/value atomic failure, onRead effects, unsubscribe cancels delayed notifications, unacked indication releases the queue, ack requires notificationId | `simulator/device-stream.test.mjs` (13 items), `device.test.mjs` |
+| Real WS generic capabilities: multi-service/dynamic read/streams/rules, fragmentation/manual notification, cross-session isolation, disconnect cleanup, pairing/descriptor/advertising, write limit/ack, compiled pack; fixture full-capability contract (MTU/long write/descriptor/indicate/advertising) | `simulator/device-server.test.mjs` (8 items, including fixture WS) |
+| Optional capabilities end-to-end through real iOS BLE-style APIs: broadcast, auto pair, descriptor read/write, automatic indication ack, write limit 1024, 700 B long write, multi-service | `ios/sdk/Tests/GenericSdkTests.swift` (1 item) + `verify-ios.mjs`, old 6 items pass |
+| Android Hook rewrite path end-to-end: ScanRecord extensions, descriptor/CCCD, auto pair/ack, requestMtu 517, 700 B write/notify/read-back, legacy Echo | `android/demo/src/debug/java/dev/ble2wifi/demo/GenericSmokeActivity.java` (API 35 emulator 21 checks), `IntegrationActivity` Echo PASS |
+| Legacy behavior regression: Electron 57 old business/WS, UI 25 old assertions, Swift 6 old items, Legacy server tests, architecture boundaries 3 | 71 Electron / 28 UI / 7 Swift / 91 simulator all pass |
+| Device library persistence/UI (Round 1) | `electron/device-library.test.mjs` 9, `device-bridge.test.mjs` 5, `e2e/devices.spec.mjs` 3 |
+| Reproducible timing: injectable manual clock; stream/rule/queue deterministic; WS short-period/event waiting; fixture heart rate 120ms | `device-stream.test.mjs`, `device-server.test.mjs`, Generic SDK tests |
 
-默认值验证：未配置 options/descriptor/扩展广播时，`discover`、`scan.result`、通知事件、默认 512 写上限与旧测试预期一致。新 SDK 已映射可选操作；旧 SDK/自定义 WS 客户端忽略附加字段或继续使用原默认行为即可兼容。详见 [DeviceProfile v3](../docs/device-profile-v3.md)、[第二轮计划](../docs/generic-completion-plan.md) 与 [协议](../protocol/README.md#可选扩展操作)。
+Default-value verification: when options/descriptor/extended advertising are not configured, `discover`, `scan.result`, notification events, and the default 512 write limit match old test expectations. The new SDKs map the optional operations; old SDKs/custom WS clients can ignore extra fields or keep the original default behavior for compatibility. See [DeviceProfile v3](../docs/device-profile-v3.md), [Round 2 plan](../docs/generic-completion-plan.md), and [protocol](README.md#optional-extension-operations).
 
-## 历史记录（第一轮通用化与 Legacy 项目模式）
+## Historical record (Round 1 generalization and Legacy project mode)
 
-历史验证日期：2026-11-27。当时可执行测试 **94 项通过，0 项失败、0 项跳过**：模拟器 36 项、桌面业务与真实 WebSocket 43 项、浏览器界面 12 项、Swift SDK 3 项。
+Historical verification date: 2026-11-27. The executable tests at that time: **94 passed, 0 failed, 0 skipped**: simulator 36, desktop business and real WebSocket 43, browser UI 12, Swift SDK 3.
 
-这些结果验证了协议引擎、配置工具和仓库内合成示例。用户指定项目的协议说明、实际 Req / Ans 和完整收发报文尚未提供，因此首要目标“完成指定项目的全部蓝牙交互”仍待实际项目验收。
+These results verified the protocol engine, configuration tools and synthetic in-repo examples. The user-specified project's protocol description, actual Req / Ans and complete request/response packets have not yet been provided, so the primary goal "complete all Bluetooth interactions for the specified project" still awaits actual project acceptance.
 
-2026-11-28 新增 ECU 配置后回归通过 99 项。模拟器 36 项、桌面业务和 WebSocket 46 项、浏览器界面 13 项、Swift SDK 4 项。新增覆盖 VCI 序号与 XOR、诊断重试与故障码隔离、ELM327 按 ECU 路由、界面保存和 Swift SDK 的分片 VIN 通知。Android SDK 已发布到仓库内测试 Maven 目录，Debug Demo 已在 Android API 35 模拟器通过 ELM327 电压查询。Android Demo 验证使用合并的 `FFF1` 收发特征，两个项目样例默认分开写入与通知特征。
+On 2026-11-28, after adding ECU configuration, the regression passed 99 tests. Simulator 36, desktop business and WebSocket 46, browser UI 13, Swift SDK 4. The additions covered VCI sequence and XOR, diagnostic retry and fault-code isolation, ELM327 routing by ECU, UI saving, and fragmented VIN notifications in the Swift SDK. The Android SDK was published to the in-repo test Maven directory, and the Debug Demo passed ELM327 voltage queries on an Android API 35 emulator. Android Demo verification used the merged `FFF1` send/receive characteristic, while both project samples default to separate write and notify characteristics.
 
-Swift Debug Demo 在 iOS 26.3 模拟器完成 ELM327 **20 次收发**和 VCI ECU **14 次收发**。每个场景包含两条 GATT 连接，分别执行扫描、发现、订阅、通知比对、读回和断开。复诊确认转速采样和模拟故障码在重连后恢复。验收使用 [iOS 模拟器命令](../ios/demo/README.md#ios-模拟器-ecu-诊断)。
+The Swift Debug Demo completed ELM327 **20 exchanges** and VCI ECU **14 exchanges** on the iOS 26.3 simulator. Each scenario includes two GATT connections performing scan, discover, subscribe, notification comparison, read-back and disconnect. The follow-up confirmed that RPM sampling and simulated fault codes recover after reconnect. Acceptance used the [iOS simulator commands](../ios/demo/README.md#ios-simulator-ecu-diagnostics).
 
-## 需求与证据
+## Requirements and evidence
 
-| 需求 | 可复现的验证 | 结果与范围 |
+| Requirement | Reproducible verification | Result and scope |
 | --- | --- | --- |
-| Req / Ans 只表示指令体，Header / Body / End 分开 | `simulator/protocol.test.mjs`、`protocol-boundaries.test.mjs`，`electron/project.test.mjs`、`e2e/project.spec.mjs` | 通过。VCI 明确验证偏移 9 的 Body；自定义完整报文独立给出预期字节；预览与历史显示各段。 |
-| 同一指令体用于不同项目，各自封装 | `electron/project-acceptance.test.mjs`、`project.test.mjs` | 通过。相同 Body 在 VCI / XOR 和自定义 SUM8 / 固定帧尾项目中分别完成真实 WS 收发。 |
-| 长度规则、大小端、计数器与请求字段映射 | `simulator/protocol.test.mjs`、`protocol-boundaries.test.mjs`、`electron/project.test.mjs` | 通过。覆盖 body / frame / afterLength、长度修正、位宽限制、计数器回绕 / 负步长 / add、重试与请求字段映射。 |
-| 可修改 XOR、SUM 与 CRC 规则 | `simulator/protocol.test.mjs`、`protocol-boundaries.test.mjs`、`electron/e2e/project.spec.mjs` | 通过。XOR8、SUM8/16、CRC8/16/32；以 `123456789` 标准校验值验证常用 CRC 变体，界面验证默认值与自定义参数。 |
-| GATT 分片、粘包、转义与边界恢复 | `simulator/protocol-stream.test.mjs`、`protocol-boundaries.test.mjs` | 通过。72 组配置，各含 15 种 Body 长度，固定随机种子切分及整批粘包；转义长度 / 校验字节遍历所有切分点，另验证重叠帧头、错误帧恢复和超时。 |
-| 长指令体、空 Body、请求与响应不同上限 | `simulator/protocol-boundaries.test.mjs`、`electron/project-acceptance.test.mjs`、`project.test.mjs` | 通过。空 Body 恰好填满最大帧、65536 字节完整帧、单向 700 字节配另一方向 1 字节长度字段、超过旧 256 KiB 文本限制的导入导出；单次 GATT 写入超过 512 字节会拒绝。 |
-| 多步骤、状态、重复请求、多响应、延迟和无响应 | `simulator/protocol.test.mjs`、`project-session.test.mjs`、`electron/project.test.mjs` | 通过。未命中 / 校验失败不推进业务步骤，循环重置业务状态，重试重发原完整响应，静默指令改变状态且不消耗响应计数器。 |
-| 每连接独立及断开清理 | `simulator/project-session.test.mjs`、`electron/project.test.mjs` | 通过。同一 WS 内多个 GATT 连接独立运行；重连从头开始；断开取消分片和接收超时；发送队列上限 1 MiB，溢出不提交业务步骤。 |
-| 外设、UUID 和写入属性可配置 | `electron/project.test.mjs` | 通过。16 / 32 / 128 位 UUID、自定义服务 / 收发特征、有响应与无响应写入、拒绝错误特征和不支持的写入方式。模型限于一个服务及收发通道。 |
-| 测试人员编辑与配置持久化 | `electron/actions.test.mjs`、`project-acceptance.test.mjs`、`e2e/project.spec.mjs` | 通过。JSON 项目备份、TXT 指令体交换、中文编码、实际保存动作和重启恢复；非法草稿 / 写盘失败不替换当前配置，取消导出保留文件。 |
-| 协议字段编辑不会破坏其他字段 | `electron/e2e/project.spec.mjs` | 通过。开关长度 / 计数器 / 校验保留名称、位置、引用和两个方向各自参数；切换预置清理旧缓存；导入只改协议时也确认草稿替换；返回查看模式禁用无响应开关。 |
-| 可诊断完整协议帧 | `electron/project.test.mjs`、`history.test.mjs`、`e2e/project.spec.mjs` | 通过。完整帧及 Body 保存、持久化、搜索，显示协议错误 / 业务未命中 / 重试；超长 JSON 预览截断后仍能查找完整 Body。 |
-| SDK 透传完整原始 GATT 字节 | `simulator/verify-ios.mjs`、`ios/sdk/Tests/EchoTests.swift` | 通过。macOS 上运行 Swift SDK 测试，自动启动临时 Echo 与 VCI 项目服务，验证发现、写入、分片通知、读取和断开。未覆盖 iOS 真机与 App UI。 |
+| Req / Ans represent only command bodies; Header / Body / End are separate | `simulator/protocol.test.mjs`, `protocol-boundaries.test.mjs`, `electron/project.test.mjs`, `e2e/project.spec.mjs` | Pass. VCI explicitly verifies Body at offset 9; custom complete packets independently specify expected bytes; preview and history show each segment. |
+| The same command body is used by different projects, framed separately | `electron/project-acceptance.test.mjs`, `project.test.mjs` | Pass. The same Body completes real WS send/receive in the VCI / XOR and custom SUM8 / fixed frame-tail projects respectively. |
+| Length rules, endianness, counters and request field mapping | `simulator/protocol.test.mjs`, `protocol-boundaries.test.mjs`, `electron/project.test.mjs` | Pass. Covers body / frame / afterLength, length adjustment, width limits, counter wrap-around / negative step / add, retries and request field mapping. |
+| Modifiable XOR, SUM and CRC rules | `simulator/protocol.test.mjs`, `protocol-boundaries.test.mjs`, `electron/e2e/project.spec.mjs` | Pass. XOR8, SUM8/16, CRC8/16/32; common CRC variants verified with the `123456789` standard check value; UI verifies defaults and custom parameters. |
+| GATT fragmentation, coalesced packets, escaping and boundary recovery | `simulator/protocol-stream.test.mjs`, `protocol-boundaries.test.mjs` | Pass. 72 configuration groups, each with 15 Body lengths, fixed random-seed splits and whole-batch coalescing; escaped length / checksum bytes iterate all split points; also verifies overlapping frame headers, erroneous-frame recovery and timeouts. |
+| Long command bodies, empty Body, different request/response limits | `simulator/protocol-boundaries.test.mjs`, `electron/project-acceptance.test.mjs`, `project.test.mjs` | Pass. Empty Body exactly filling the maximum frame, a 65536-byte full frame, 700 bytes in one direction with a 1-byte length field in the other, import/export beyond the old 256 KiB text limit; a single GATT write over 512 bytes is rejected. |
+| Multi-step, state, repeated requests, multiple responses, delays and no-response | `simulator/protocol.test.mjs`, `project-session.test.mjs`, `electron/project.test.mjs` | Pass. A miss / validation failure does not advance business steps, loops reset business state, retries resend the original complete response, silent commands change state without consuming a response counter. |
+| Per-connection independence and disconnect cleanup | `simulator/project-session.test.mjs`, `electron/project.test.mjs` | Pass. Multiple GATT connections in one WS run independently; reconnection starts from the beginning; disconnect cancels fragmentation and receive timeouts; send queue limit 1 MiB, overflow does not commit business steps. |
+| Peripheral, UUID and write properties configurable | `electron/project.test.mjs` | Pass. 16 / 32 / 128-bit UUIDs, custom service / send-receive characteristics, write with and without response, rejection of wrong characteristics and unsupported write modes. The model is limited to one service and send/receive channels. |
+| Tester editing and configuration persistence | `electron/actions.test.mjs`, `project-acceptance.test.mjs`, `e2e/project.spec.mjs` | Pass. JSON project backup, TXT command-body exchange, Chinese encoding, actual save actions and restart recovery; invalid drafts / disk-write failures do not replace the current configuration, and cancelling export keeps the file. |
+| Editing protocol fields does not break other fields | `electron/e2e/project.spec.mjs` | Pass. Toggling length / counter / checksum preserves names, positions, references and each direction's own parameters; switching presets clears the old cache; importing a protocol-only change also confirms draft replacement; returning to view mode disables the no-response toggle. |
+| Diagnosable complete protocol frames | `electron/project.test.mjs`, `history.test.mjs`, `e2e/project.spec.mjs` | Pass. Complete frames and Body are saved, persisted and searchable; protocol errors / business misses / retries are shown; the full Body remains searchable after long JSON preview truncation. |
+| SDK passes through complete raw GATT bytes | `simulator/verify-ios.mjs`, `ios/sdk/Tests/EchoTests.swift` | Pass. Swift SDK tests run on macOS and automatically start temporary Echo and VCI project servers, verifying discover, write, fragmented notifications, read and disconnect. iOS physical devices and App UI are not covered. |
 
-72 组组合测试补充分片覆盖；算法正确性另由标准校验值及手工给出的完整报文验证，避免只依赖同一编解码器的往返结果。
+The 72 configuration-group tests supplement fragmentation coverage; algorithm correctness is also verified by standard check values and manually supplied complete packets, avoiding reliance only on round-trip results of the same codec.
 
-## 2026-12-19 通用化改造中暴露并修复的问题
+## Issues exposed and fixed during the 2026-12-19 generalization
 
-- 通用 runtime 初版的通知分片读取了错误的 peripheral 字段（`chunkSize` 为 undefined），导致流通知为空；已改为读取规范化 Profile 的 `chunkSize/notificationIntervalMs`，并用首帧 golden 字节和分片队列测试固定。
-- 共享 UUID 简写正则把 `${BASE_SUFFIX}` 当成字面量，hooks 收到的 `characteristic` 显示为完整 UUID；已修正并测试 `FFF0/FFF1` 显示形式。
-- 流量日志未保存合法 `value`，导致手动通知在 snapshot traffic 中缺字段；已补并保留历史/旧模式行为。
-- 设备手动通知 target 在界面曾以数组 JSON 传递，与 bridge 约定的对象不一致；已改为 `{serviceUuid, characteristicUuid}` 并由 UI/后端测试覆盖。
-- 旧 UI 的模拟模式下拉断言只列 project/echo；按新增“通用设备模拟”同步为三项，其余旧断言未变。
-- 独立审查发现的边界问题已回归：`indicationAck` 开启时退订待确认特征/停止待确认流未释放其他排队通知；退订未取消延迟通知定时器；`payload` ValueSpec 出现在特征/读/流/descriptor 值时曾静默返回空字节（现编译期拒绝且求值无伪 payload）；Legacy `notify` 的“未订阅”校验顺序回归；hooks 返回 effects 非原子；UI 非法 JSON 时“复制为自定义”回退旧记录覆盖草稿、设备草稿关窗无 `beforeunload` 提示、前后端校验/锁定竞态。均已修复并补测试或断言（详见 `device.test.mjs`、`device-stream.test.mjs`、`server.test.mjs`、`e2e/devices.spec.mjs` 与 bridge 锁定逻辑）。
+- The first generic runtime version read the wrong peripheral field for notification fragmentation (`chunkSize` was undefined), causing empty stream notifications; it now reads the normalized Profile's `chunkSize/notificationIntervalMs`, pinned by first-frame golden bytes and fragmentation-queue tests.
+- The shared UUID shorthand regex treated `${BASE_SUFFIX}` as a literal, so `characteristic` received by hooks showed the full UUID; fixed and tested the `FFF0/FFF1` display form.
+- Traffic logs did not save a valid `value`, so manual notifications lacked the field in snapshot traffic; added while preserving history/legacy behavior.
+- The device manual-notification target was once passed by the UI as an array JSON, inconsistent with the object agreed with the bridge; changed to `{serviceUuid, characteristicUuid}` and covered by UI/backend tests.
+- The legacy UI simulation-mode dropdown assertion listed only project/echo; updated to three options with the new "Generic device simulation", leaving other old assertions unchanged.
+- Boundary issues found by the independent review were regressed: with `indicationAck` enabled, unsubscribing a pending-ack characteristic/stopping a pending-ack stream did not release other queued notifications; unsubscribing did not cancel delayed notification timers; a `payload` ValueSpec in characteristic/read/stream/descriptor values silently returned empty bytes (now rejected at compile time and no fake payload during evaluation); the Legacy `notify` "not subscribed" validation order regression; hooks returning non-atomic effects; the UI "Copy as custom" fallback overwriting the draft with an old record on invalid JSON, device drafts closing the window without a `beforeunload` prompt, frontend/backend validation/lock races. All fixed with tests or assertions (see `device.test.mjs`, `device-stream.test.mjs`, `server.test.mjs`, `e2e/devices.spec.mjs` and bridge lock logic).
 
-## 历史测试暴露并修复的问题（Legacy）
+## Issues exposed and fixed by historical tests (Legacy)
 
-- 请求与响应共用较小的 Body 上限，误拒绝另一方向合法长报文；TXT 导出还可能丢失项目上下文，退回 512 字节限制。
-- 空 Body 恰好填满最大帧时被拒绝；固定整数和请求初始计数器验证未一致应用 `add` 修正。
-- 无长度协议允许数据提前出现结束符；与转义标记重合的结束符及保留字段名没有在配置时拒绝。
-- 计数器重新启用后改变位置并误改消息类型；校验字段丢失自定义名称 / 引用；CRC 表单默认值与引擎不一致。
-- 相同指令体、不同协议的导入可无确认覆盖草稿；返回查看模式时无响应开关仍可编辑。
+- Request and response shared a smaller Body limit, wrongly rejecting a legitimate long packet in the other direction; TXT export could also lose project context and fall back to the 512-byte limit.
+- An empty Body exactly filling the maximum frame was rejected; fixed integers and the request initial counter validation did not apply the `add` adjustment consistently.
+- Protocols without a length field allowed the terminator to appear early in the data; terminators overlapping the escape marker and reserved field names were not rejected at configuration time.
+- After re-enabling a counter it changed position and wrongly altered the message type; the checksum field lost its custom name / reference; CRC form defaults were inconsistent with the engine.
+- Importing the same command body under different protocols could overwrite the draft without confirmation; the no-response toggle remained editable when returning to view mode.
 
-## 运行方式
+## How to run
 
-从仓库根目录安装模拟器依赖并测试：
+Install simulator dependencies from the repository root and run tests:
 
 ```sh
 npm --prefix simulator ci
 npm --prefix simulator test
 ```
 
-安装桌面依赖后执行业务及界面测试。共享 `simulator/` 源码更新后重新执行 `npm ci`，刷新 `file:../simulator` 的本地副本：
+After installing desktop dependencies, run the business and UI tests. After shared `simulator/` sources change, re-run `npm ci` to refresh the local copy of `file:../simulator`:
 
 ```sh
 npm --prefix electron ci
@@ -211,26 +214,26 @@ npm --prefix electron test
 npm --prefix electron run test:ui
 ```
 
-界面测试默认在 macOS 使用已安装的 Google Chrome；其他环境使用 Playwright Chromium，先在 `electron/` 执行 `npx playwright install chromium`。可用 `BLE2WIFI_TEST_BROWSER=chromium` 指定。结果写入 `electron/test-results/ui-report.json`，失败时保存截图和 trace；这些输出不入库。测试使用随机本机端口和临时配置文件，不覆盖正常桌面配置。
+UI tests use installed Google Chrome on macOS by default; other environments use Playwright Chromium — run `npx playwright install chromium` in `electron/` first. `BLE2WIFI_TEST_BROWSER=chromium` can be used to select it. Results are written to `electron/test-results/ui-report.json`, with screenshots and traces saved on failure; these outputs are not committed. Tests use random local ports and temporary configuration files and do not overwrite normal desktop configuration.
 
-macOS / Xcode 工具链下执行 SDK 集成测试，脚本会自动启动并关闭临时服务：
+Run SDK integration tests under a macOS / Xcode toolchain; the script automatically starts and stops temporary services:
 
 ```sh
 npm --prefix simulator run test:ios
 ```
 
-Android Debug Demo 的构建与通用 fixture smoke（`GenericSmokeActivity`，需 JDK 17、API 24+ 模拟器/真机与 `adb`）命令见 [Android README](../android/README.md#generic-gatt)。2026-12-19 复验环境为 Android API 35 `arm64-v8a` 无窗口模拟器，fixture 为 `simulator/fixtures/generic-sdk-profile.mjs`。
+For the Android Debug Demo build and generic fixture smoke (`GenericSmokeActivity`, requiring JDK 17, an API 24+ emulator/device and `adb`), see the commands in [Android README](../android/README.md#generic-gatt). The 2026-12-19 re-verification environment was an Android API 35 `arm64-v8a` headless emulator, with fixture `simulator/fixtures/generic-sdk-profile.mjs`.
 
-## 未完成的验收与能力边界（2026-12-19）
+## Unfinished acceptance and capability boundaries (2026-12-19)
 
-| 项目 | 当前状态 | 完成条件 |
+| Item | Current status | Completion condition |
 | --- | --- | --- |
-| 用户指定的真实蓝牙项目 / 真实手环手表 | 待目标项目验收 | 本轮验证使用内置心率手环、UART Echo 和合成/自定义 Profile；需用目标 App（接入 BLE2WiFi SDK/Hook）与真实设备协议确定值格式、流周期、控制命令、异常与重连场景，再形成对应自定义 Profile/Pack 并实机联调。 |
-| Electron 原生运行时 / IPC / 文件对话框 | 未验证 | Playwright 测试加载真实 renderer、共用生产 actions/bridge 与磁盘存储，通过 HTTP 测试适配器连接临时 WS 服务；不能据此证明 preload、原生 IPC、系统对话框及打包产物正确。需运行实际桌面应用完成设备库保存/启动/通知/状态流程。 |
-| Android SDK / Hook / Demo 与真机 | 第二轮已更新并完成 API 35 模拟器通用 smoke；真机/多 ROM 待验收 | `BridgeBle`/`BridgeSocket` 已映射 descriptor/auto-ack/auto-pair/广播扩展/maxWriteLength/requestMtu；Debug Demo 通过 Hook 改写后 `GenericSmokeActivity` 21 checks PASS、旧 Echo PASS。未覆盖所有 Android 版本/厂商 ROM 或真实手机。 |
-| 业务脚本、加密与设备主动业务 | 部分支持且第二轮增强 | 声明式支持 streams（周期/once、每 tick set、相对 add mod/min/max）、rules（写触发、文本/Hex/JSON/any、状态/流控制/断连、相对 set）、动态读值与受信任 Pack hooks（onRead effects；读写连接订阅 hooks）；仍不支持任意表达式/条件 DSL、时间/随机/内置加解密、用户上传 JS、图形化编排。Thinkcar/ECU 业务加密继续由 Legacy Pack 承载。 |
-| 可选 GATT 能力的原生 SDK 映射 | 服务端与 iOS/Android SDK 均已实现并测试；部分标准边界保留 | iOS/Android SDK 已映射 `pair`（自动重试）、`descriptor.read/write`、`indication.ack`（自动）、广播 manufacturerData/serviceData/txPower、connect maxWriteLength、Android `mtu.request` 与长写上限。Android `appearance`/raw manufacturer 为 Mock 扩展，iOS 未暴露 appearance；旧 SDK 忽略新字段，默认配置兼容。 |
-| 无线/系统 GATT 能力 | 真实底层能力仍在范围之外；应用层长写已支持 | 不模拟真实射频/HCI、SMP 配对/绑定/链路加密、系统配对弹窗/Android bond 广播、后台 BLE、HID/ANCS/系统服务、音频。通用设备显式 maxWriteLength 支持应用层单值 ≤8192 B 与可见 MTU 请求，但不做真实 ATT MTU 协商或 GATT prepare/execute 分段；Legacy 仍固定 512。协议错误保持字符串 `error`，不发送 GATT 状态码/故障注入。 |
-| 一台运行模拟多台设备 | 不做 | 一次运行只模拟一台设备（`scan.result` 仅一台）；保留同一设备多条 GATT 连接（上限 16）与链路隔离。 |
+| User-specified real Bluetooth project / real band or watch | Awaiting target-project acceptance | This round used built-in heart-rate band, UART Echo and synthetic/custom Profiles; the target App (integrated with BLE2WiFi SDK/Hook) and real device protocol are needed to determine value formats, stream periods, control commands, exceptions and reconnect scenarios, then build the corresponding custom Profile/Pack and run physical-device integration. |
+| Electron native runtime / IPC / file dialogs | Unverified | Playwright tests load the real renderer, share production actions/bridge and disk storage, and connect to a temporary WS service through an HTTP test adapter; this cannot prove preload, native IPC, system dialogs or packaged artifacts are correct. Run the actual desktop application through device-library save/start/notify/state flows. |
+| Android SDK / Hook / Demo and physical device | Updated in Round 2 and passed the API 35 emulator generic smoke; physical device/multiple ROMs await acceptance | `BridgeBle`/`BridgeSocket` map descriptor/auto-ack/auto-pair/advertising extensions/maxWriteLength/requestMtu; the Debug Demo's Hook-rewritten `GenericSmokeActivity` passed 21 checks and legacy Echo PASS. Not all Android versions/vendor ROMs or real phones are covered. |
+| Business scripts, encryption and device-proactive business | Partially supported, enhanced in Round 2 | Declarative support: streams (periodic/once, per-tick set, relative add mod/min/max), rules (write-triggered, text/Hex/JSON/any, state/stream control/disconnect, relative set), dynamic read values and trusted Pack hooks (onRead effects; read/write/connect/subscribe hooks); still not supported: arbitrary expression/condition DSL, time/random/built-in encryption, user-uploaded JS, graphical orchestration. Thinkcar/ECU business encryption continues to be carried by Legacy Packs. |
+| Native SDK mapping of optional GATT capabilities | Server and iOS/Android SDKs implemented and tested; some standard boundaries remain | iOS/Android SDKs map `pair` (auto retry), `descriptor.read/write`, `indication.ack` (auto), advertising manufacturerData/serviceData/txPower, connect maxWriteLength, Android `mtu.request` and the long-write limit. Android `appearance`/raw manufacturer are Mock extensions; iOS does not expose appearance; old SDKs ignore new fields and default configurations stay compatible. |
+| Wireless/system GATT capabilities | Real underlying capabilities remain out of scope; application-layer long writes supported | Real RF/HCI, SMP pairing/bonding/link encryption, system pairing dialogs/Android bond broadcasts, background BLE, HID/ANCS/system services, audio are not simulated. Generic devices' explicit maxWriteLength supports application-layer single values ≤8192 B and visible MTU requests, but does not do real ATT MTU negotiation or GATT prepare/execute segmentation; Legacy stays fixed at 512. Protocol errors remain string `error`, without GATT status codes/fault injection. |
+| One run simulating multiple devices | Not done | One run simulates only one device (`scan.result` has only one); multiple GATT connections to the same device (up to 16) and link isolation are retained. |
 
-通用设备（v3）与 Legacy 项目（v2）数据相互独立：旧 JSON/TXT 工装继续由旧模式与旧 UI 原样消费，不转换为 v3 Profile；新设备统一使用设备库与 `devices.json`。指定接头的完整流程及发布产物按上表验收。
+Generic devices (v3) and Legacy projects (v2) store data independently: old JSON/TXT tooling continues to be consumed as-is by the old mode and old UI, not converted to v3 Profiles; new devices uniformly use the device library and `devices.json`. Complete flows for specified connectors and release artifacts are accepted per the table above.
