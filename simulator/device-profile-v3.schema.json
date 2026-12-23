@@ -1935,6 +1935,18 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 65535
+        },
+        "advertiseFlags": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "serviceSolicitationUuids": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/uuid"
+          }
         }
       }
     },

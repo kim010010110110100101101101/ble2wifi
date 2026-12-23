@@ -4,7 +4,7 @@ All notable changes to BLE2WiFi are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses semantic versioning.
 Dates are in UTC+8 (Asia/Shanghai).
 
-## [Unreleased]
+## [0.1.1] - 2026-12-23
 
 ### Added
 
@@ -31,6 +31,17 @@ Dates are in UTC+8 (Asia/Shanghai).
 - **Release packaging** — `ble2wifi-simulator` can be packed for npm with `npm pack` and exposes
   the `ble2wifi-serve-profile` and `ble2wifi-capture` CLIs; the Electron app keeps `private: true`
   and packages with `npm run package`; Android POMs and the CocoaPod publish full metadata.
+- **Android automated verification** — 28 JVM tests (JUnit 4, Robolectric 4.14.1, OkHttp
+  MockWebServer) cover ScanRecord synthesis/Parcelable, BridgeSocket timeout isolation, GATT
+  scan/read/write/chunking/queue/status/pair/CCCD flows and API compatibility; `scripts/android-api-diff.mjs`
+  checks all 308 public members across the 9 Hook-remapped android-35 classes (0 missing, 0 conflicts);
+  `scripts/android-smoke.mjs` drives fixtures/APK/reverse/logcat and passed GenericSmoke (41 checks),
+  GattStatusSmoke (9 checks) and legacy Echo on a temporary API 35 AVD. CI adds JVM/API-audit steps
+  and an Android emulator job.
+- **Release and hygiene tooling** — `scripts/package-smoke.mjs` installs the packed tarball in a
+  clean project and exercises both bins and the JS API; `scripts/release-check.mjs` now verifies
+  legal payload copies, community files, stale tags, documentation privacy and local-path leaks;
+  `CODE_OF_CONDUCT.md`, `SUPPORT.md`, `RELEASING.md`, issue/PR templates and `CODEOWNERS` added.
 
 ### Changed
 
@@ -40,6 +51,39 @@ Dates are in UTC+8 (Asia/Shanghai).
   `https://github.com/ble2wifi/ble2wifi`; update these URLs if the repository moves.
 - Documentation indexes updated for `docs/hooks-and-packs.md`, `docs/capture-format.md`,
   `docs/sdk-coverage.md`, `docs/real-device-acceptance.md` and the open-source readiness plan.
+- `ble2wifi-simulator` tarballs now include `LICENSE`, `NOTICE` and `THIRD_PARTY_NOTICES.md`;
+  the Android runtime AAR bundles the same files under `assets/licenses/` (AGP strips
+  `META-INF/LICENSE`/`NOTICE` from `classes.jar`), and the Hook JAR carries them under `META-INF/`.
+  Version bumped to `0.1.1`.
+- CI now runs root tooling/examples/package smoke, builds both iOS Demos for the Simulator, runs
+  Android JVM tests and the Android API audit, and the release workflow checks packaged legal files.
+
+### Fixed
+
+- **Simulator chunked writes**: a non-final fragment that pushes cumulative bytes over
+  `writeLimit` is rejected immediately with `0x0D` and pending fragments are discarded, instead of
+  accepting over-limit pending bytes until `final` and allowing unbounded buffering.
+- **Simulator loopback CLI**: `--host localhost` and `--host ::1` no longer demand a LAN Bearer
+  token, and IPv6 endpoints print as valid `ws://[::1]:port/ble` URLs.
+- **Capture replay URL**: scheme-less hostnames such as `localhost:8765` and `devbox.local:8765`
+  now receive the documented default `ws://` prefix instead of being rejected as unknown schemes.
+- **Per-request timeouts**: iOS and Android transport timeouts fail only the overdue request;
+  they no longer close the WebSocket or drop unrelated links and queued requests.
+- **Android compatibility**: Hook-remapped classes expose the full android-35 public API surface
+  (missing `ScanRecord` raw bytes/AD map/constants and Adapter/Device/Gatt members filled in;
+  unsupported classic/legacy APIs throw a clear `UnsupportedOperationException`);
+  `setCharacteristicNotification` is local-only and CCCD writes drive subscribe idempotently.
+- **iOS Objective-C**: the Demo compatibility header now maps `CBDescriptor` to
+  `BLE2WiFiDescriptor`, and both Swift and Objective-C Demos build for the iOS Simulator.
+
+### Security
+
+- Redacted personal names, email, Apple Team ID/certificate IDs, device UDIDs, CoreDevice IDs,
+  provisioning-profile UUIDs, device names and LAN addresses from the tracked acceptance record;
+  added automated Markdown email/signing-identity/UDID and hardcoded home-path checks. See
+  [RELEASING.md](RELEASING.md) for the first-push history sanitation procedure.
+- Bundled Apache-2.0 `LICENSE`/`NOTICE`/third-party notices with npm and Android runtime/hook
+  artifacts, and added a clean-install tarball smoke test.
 
 ## [0.1.0] - 2026-12-22
 
@@ -63,5 +107,6 @@ Dates are in UTC+8 (Asia/Shanghai).
   SDK tests with temporary simulators, Android build and emulator smoke checks, and the
   [acceptance record](protocol/ACCEPTANCE.md).
 
-[Unreleased]: https://github.com/ble2wifi/ble2wifi/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/ble2wifi/ble2wifi/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/ble2wifi/ble2wifi/releases/tag/v0.1.1
 [0.1.0]: https://github.com/ble2wifi/ble2wifi/releases/tag/v0.1.0

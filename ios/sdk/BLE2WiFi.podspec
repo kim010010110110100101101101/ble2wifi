@@ -1,6 +1,6 @@
 Pod::Spec.new do |spec|
   spec.name = 'BLE2WiFi'
-  spec.version = '0.1.0'
+  spec.version = '0.1.1'
   spec.summary = 'Core Bluetooth-compatible WebSocket mock client for iOS'
   spec.description = <<~DESC
     BLE2WiFi provides a Core Bluetooth-compatible client that routes scanning,
@@ -15,7 +15,7 @@ Pod::Spec.new do |spec|
   # accepted by CocoaPods lint/trunk and the root LICENSE is still included in the repository.
   spec.license = { :type => 'Apache-2.0' }
   spec.author = { 'BLE2WiFi contributors' => 'https://github.com/ble2wifi/ble2wifi/issues' }
-  # Release tags are v<version> (for example v0.1.0). If the repository moves,
+  # Release tags are v<version> (for example v0.1.1). If the repository moves,
   # update homepage/source here and the repository URLs in the npm/Gradle metadata.
   spec.source = { :git => 'https://github.com/ble2wifi/ble2wifi.git', :tag => "v#{spec.version}" }
   # This podspec lives in the ios/sdk subdirectory of a monorepo. With

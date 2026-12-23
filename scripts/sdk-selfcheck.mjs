@@ -586,8 +586,8 @@ function scanIntegration() {
     if (gradles.length === 0) {
       addHint({ platform: 'android', id: 'android-gradle', status: 'info', message: '未扫描到 Gradle 构建文件（可能不在 --path 范围）；无法确认 Hook 插件/依赖' });
     } else {
-      if (!foundHook) addHint({ platform: 'android', id: 'android-hook-plugin', status: 'missing', message: 'Gradle 文件未发现 dev.ble2wifi.hook 插件', advice: "App 模块 plugins 添加 id 'dev.ble2wifi.hook' version '0.1.0'" });
-      if (!foundDep) addHint({ platform: 'android', id: 'android-runtime-dep', status: 'missing', message: 'Gradle 文件未发现 dev.ble2wifi:runtime 依赖', advice: "debugImplementation 'dev.ble2wifi:runtime:0.1.0'" });
+      if (!foundHook) addHint({ platform: 'android', id: 'android-hook-plugin', status: 'missing', message: 'Gradle 文件未发现 dev.ble2wifi.hook 插件', advice: "App 模块 plugins 添加 id 'dev.ble2wifi.hook' version '0.1.1'" });
+      if (!foundDep) addHint({ platform: 'android', id: 'android-runtime-dep', status: 'missing', message: 'Gradle 文件未发现 dev.ble2wifi:runtime 依赖', advice: "debugImplementation 'dev.ble2wifi:runtime:0.1.1'" });
     }
     if (gradleProps.length === 0) {
       if (gradles.length > 0) addHint({ platform: 'android', id: 'android-packages', status: 'info', message: '未扫描到 gradle.properties；无法确认 ble2wifi.packages' });

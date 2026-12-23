@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// P2-14 maintainability: one command for JS syntax + ESLint across electron and simulator.
+// P2-14 maintainability: one command for JS syntax + ESLint across electron and simulator,
+// plus syntax checks for root tooling scripts (release/package/Android helpers).
 // Optional `--with-tests` also runs each package's `node --test` unit suite.
 // Swift, Android, Playwright UI and Electron native e2e suites are intentionally out of scope.
 
@@ -61,7 +62,7 @@ function collectJsFiles(dir, { extensions, ignoredDirs }) {
 }
 
 const failures = [];
-console.log('P2-14 static check (electron + simulator)');
+console.log('P2-14 static check (electron + simulator + root scripts)');
 
 // 1. Syntax: node --check on every JS file in the lint scope (same ignores as ESLint).
 let syntaxFileCount = 0;
@@ -79,6 +80,26 @@ for (const pkg of packages) {
   }
   if (failed > 0) failures.push(`${pkg.name}: ${failed} 个文件 node --check 失败`);
   console.log(`  ${failed === 0 ? 'OK' : 'FAIL'} ${pkg.name}: node --check ${files.length - failed}/${files.length} 个 JS 文件`);
+}
+
+// 1b. Root scripts have no ESLint config, but every executable helper must at least parse.
+const rootScriptDir = join(root, 'scripts');
+const rootScripts = existsSync(rootScriptDir)
+  ? readdirSync(rootScriptDir).filter((name) => name.endsWith('.mjs')).sort()
+  : [];
+{
+  syntaxFileCount += rootScripts.length;
+  let failed = 0;
+  for (const name of rootScripts) {
+    const result = spawnSync(process.execPath, ['--check', join(rootScriptDir, name)], { encoding: 'utf8' });
+    if (result.status !== 0) {
+      failed += 1;
+      console.error(`  FAIL node --check scripts/${name}`);
+      if (result.stderr) console.error(result.stderr.trimEnd());
+    }
+  }
+  if (failed > 0) failures.push(`scripts: ${failed} 个文件 node --check 失败`);
+  console.log(`  ${failed === 0 ? 'OK' : 'FAIL'} scripts: node --check ${rootScripts.length - failed}/${rootScripts.length} 个 JS 文件`);
 }
 
 // 2. ESLint: use each package's local install so no global/npx network access is needed.

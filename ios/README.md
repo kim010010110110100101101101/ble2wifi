@@ -107,9 +107,9 @@ pod 'BLE2WiFi', :path => '../ble2wifi/ios/sdk', :configurations => ['Debug']
 也可从 git tag 直装（仓库根提供 `BLE2WiFi.podspec` 符号链接，已实测 `pod install` 成功）：
 
 ```ruby
-pod 'BLE2WiFi', :git => 'https://github.com/ble2wifi/ble2wifi.git', :tag => 'v0.1.0', :configurations => ['Debug']
+pod 'BLE2WiFi', :git => 'https://github.com/ble2wifi/ble2wifi.git', :tag => 'v0.1.1', :configurations => ['Debug']
 # 或显式指定子目录 podspec：
-# pod 'BLE2WiFi', :git => 'https://github.com/ble2wifi/ble2wifi.git', :tag => 'v0.1.0',
+# pod 'BLE2WiFi', :git => 'https://github.com/ble2wifi/ble2wifi.git', :tag => 'v0.1.1',
 #     :podspec => 'ios/sdk/BLE2WiFi.podspec', :configurations => ['Debug']
 ```
 
@@ -144,3 +144,5 @@ Debug 下先调用 `try BLE2WiFiConfiguration.configure(url: url)`，再创建 `
 在 macOS 的 `simulator/` 运行 `npm run test:ios`，会自动启动临时 Echo、VCI 指令体项目与通用 fixture，执行旧 SDK 测试与通用设备端到端测试（共 13 项：Echo 6 + P0 3 + P1 3 + 通用 1），并关闭临时服务。
 
 Round 3 新增 iOS API：`readRSSI()`、`discoverIncludedServices`、`retrievePeripherals(withIdentifiers:)`、`retrieveConnectedPeripherals(withServices:)` 及对应 delegate selector；显式 `pair()/pair(completion:)/isPaired/didCompletePairing`；`BLE2WiFiError.gattStatus`；MTU 已知时 `writeValue` 自动按 `offset/final` 分片（withResponse 仅最终回调）。未做真实 ATT MTU 请求（CoreBluetooth 无公开 API）；RSSI 取最近扫描值，includedServices 恒空，didModifyServices 仅声明。
+
+传输健壮性：单个 WS 请求 8 秒超时只失败该请求（不关闭 WebSocket，也不影响其他 link/排队请求）；只有传输断开才调用 `fail` 清理会话，并在启用 `BLE2WiFiReconnect` 时按退避重连。ObjC 兼容头 `BLEMode.h` 已包含 `CBDescriptor` 映射。

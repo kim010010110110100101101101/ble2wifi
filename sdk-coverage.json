@@ -1426,15 +1426,15 @@
         }
       ],
       "integration": {
-        "gradlePlugin": "id 'dev.ble2wifi.hook' version '0.1.0'",
-        "dependency": "debugImplementation 'dev.ble2wifi:runtime:0.1.0'",
+        "gradlePlugin": "id 'dev.ble2wifi.hook' version '0.1.1'",
+        "dependency": "debugImplementation 'dev.ble2wifi:runtime:0.1.1'",
         "gradleProperty": "ble2wifi.packages=com.example.app.ble",
         "configure": "BridgeBle.configure(url, bearerToken, allowInsecure)  // 主线程，扫描前",
         "cleartext": "Debug manifest: android:usesCleartextTraffic=\"true\"（或 debug network security config）",
         "permission": "targetSdk >= 37 时需要 ACCESS_LOCAL_NETWORK 运行时权限（Runtime 合并清单已声明，宿主需请求）",
         "required": [
           "settings.gradle 的 pluginManagement / dependencyResolutionManagement 加入 SDK Maven 仓库。",
-          "App 模块应用 id 'dev.ble2wifi.hook'，并 debugImplementation 'dev.ble2wifi:runtime:0.1.0'。",
+          "App 模块应用 id 'dev.ble2wifi.hook'，并 debugImplementation 'dev.ble2wifi:runtime:0.1.1'。",
           "gradle.properties 设置 ble2wifi.packages=<包前缀，逗号分隔>，覆盖使用 BLE 类型与回调的源码包。",
           "Debug 启动代码在主线程调用 BridgeBle.configure(url, bearerToken, allowInsecure)，再开始扫描。",
           "ws:// 明文需 Debug manifest 的 usesCleartextTraffic=\"true\" 或 network security config；wss:// 不需要。",

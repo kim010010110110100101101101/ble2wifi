@@ -11,4 +11,5 @@
 #define CBPeripheralDelegate BLE2WiFiPeripheralDelegate
 #define CBService BLE2WiFiService
 #define CBCharacteristic BLE2WiFiCharacteristic
+#define CBDescriptor BLE2WiFiDescriptor
 #endif

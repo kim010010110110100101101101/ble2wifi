@@ -28,7 +28,7 @@ const HELP = [
   '',
   'Options:',
   '  --skip-pack     skip the npm pack dry-run',
-  '  --tag <tag>     verify the release tag (v0.1.0 or 0.1.0) matches all manifest versions',
+  '  --tag <tag>     verify the release tag (v0.1.1 or 0.1.1) matches all manifest versions',
   '  --help, -h      show this help',
   '',
 ].join('\n');
@@ -65,6 +65,9 @@ function readJson(rel) {
   try { return JSON.parse(read(rel)); }
   catch (error) { throw new Error(`${rel} is not valid JSON: ${error.message}`); }
 }
+function git(args) {
+  return spawnSync('git', ['-C', root, ...args], { encoding: 'utf8' });
+}
 async function check(label, fn) {
   try {
     const detail = await fn();
@@ -96,12 +99,19 @@ console.log(`assumed repository: ${REPO} (replace URLs in manifests if the proje
 section('Required files');
 await check('legal and community files', () => requireFiles('legal/docs', [
   'LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md', 'README.en.md', 'README.md',
-  'CONTRIBUTING.md', 'SECURITY.md', 'CHANGELOG.md', 'package.json',
+  'CONTRIBUTING.md', 'SECURITY.md', 'CHANGELOG.md', 'CODE_OF_CONDUCT.md', 'SUPPORT.md',
+  'RELEASING.md', '.github/CODEOWNERS', '.github/PULL_REQUEST_TEMPLATE.md',
+  '.github/ISSUE_TEMPLATE/bug_report.yml', '.github/ISSUE_TEMPLATE/feature_request.yml',
+  '.github/ISSUE_TEMPLATE/config.yml', 'package.json',
 ]));
 await check('release automation files', () => requireFiles('automation', [
   '.github/workflows/ci.yml', '.github/workflows/release.yml',
   'scripts/release-check.mjs', 'scripts/check.mjs', 'scripts/sdk-selfcheck.mjs',
-  'scripts/real-device-preflight.mjs',
+  'scripts/real-device-preflight.mjs', 'scripts/package-smoke.mjs',
+  'scripts/android-api-diff.mjs', 'scripts/android-smoke.mjs',
+  'android/sdk/runtime/src/test/java/dev/ble2wifi/BridgeSocketTest.java',
+  'android/sdk/runtime/src/test/java/dev/ble2wifi/BridgeBleCompatTest.java',
+  'android/sdk/runtime/src/test/java/dev/ble2wifi/ScanRecordTest.java',
 ]));
 await check('simulator package files', () => requireFiles('simulator', [
   'simulator/package.json', 'simulator/package-lock.json', 'simulator/server.mjs',
@@ -160,15 +170,85 @@ await check('THIRD_PARTY_NOTICES covers principal dependencies', () => {
   assert(/has \*\*no third-party runtime dependencies\*\*/i.test(text), 'must state that the iOS SDK has no third-party runtime dependencies');
   return 'runtime + build/test deps listed';
 });
+await check('distributable artifacts bundle LICENSE / NOTICE / THIRD_PARTY_NOTICES', () => {
+  const copies = [
+    'simulator/LICENSE', 'simulator/NOTICE', 'simulator/THIRD_PARTY_NOTICES.md',
+    'android/sdk/runtime/src/main/resources/META-INF/LICENSE',
+    'android/sdk/runtime/src/main/resources/META-INF/NOTICE',
+    'android/sdk/runtime/src/main/resources/META-INF/THIRD_PARTY_NOTICES.md',
+    // AGP strips LICENSE/NOTICE from classes.jar META-INF, so the AAR carries all three
+    // under assets/licenses as well; the hook plugin JAR keeps its META-INF copies.
+    'android/sdk/runtime/src/main/assets/licenses/LICENSE',
+    'android/sdk/runtime/src/main/assets/licenses/NOTICE',
+    'android/sdk/runtime/src/main/assets/licenses/THIRD_PARTY_NOTICES.md',
+    'android/sdk/hook/src/main/resources/META-INF/LICENSE',
+    'android/sdk/hook/src/main/resources/META-INF/NOTICE',
+    'android/sdk/hook/src/main/resources/META-INF/THIRD_PARTY_NOTICES.md',
+  ];
+  for (const rel of copies) {
+    const base = rel.split('/').pop();
+    assert(read(rel) === read(base), `${rel} must be an exact copy of root ${base}`);
+  }
+  const files = readJson('simulator/package.json').files || [];
+  for (const name of ['LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md']) {
+    assert(files.includes(name), `simulator/package.json files must include ${name}`);
+  }
+  return `${copies.length} payload copies match root legal files`;
+});
+
+// ---------------------------------------------------------------------------
+// 2b. Release hygiene: do not publish personal emails or device identifiers
+// ---------------------------------------------------------------------------
+section('Release hygiene');
+await check('tracked documentation contains no unredacted emails, Apple signing identities or device UDIDs', () => {
+  // Include untracked, non-ignored Markdown so new docs are scanned before they are committed.
+  const listed = git(['ls-files', '--cached', '--others', '--exclude-standard', '--', '*.md']);
+  assert(listed.status === 0, `git ls-files failed: ${(listed.stderr || '').trim()}`);
+  const allowedEmails = /(?:github\.com|users\.noreply\.github\.com|example\.(?:test|com|invalid)|\.invalid)$/i;
+  const findings = [];
+  for (const rel of listed.stdout.split('\n').filter(Boolean)) {
+    const text = read(rel);
+    for (const match of text.matchAll(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g)) {
+      if (!allowedEmails.test(match[0])) findings.push(`${rel}: email ${match[0]}`);
+    }
+    for (const match of text.matchAll(/\b[0-9A-F]{8}-[0-9A-F]{16}\b/g)) {
+      findings.push(`${rel}: device-UDID-like identifier ${match[0]}`);
+    }
+    for (const match of text.matchAll(/Apple Development:\s*([^\s<(][^\n<]*)/g)) {
+      findings.push(`${rel}: unredacted signing identity ${match[1].slice(0, 40)}`);
+    }
+    for (const match of text.matchAll(/(?:team|Team)\s+`?([A-Z0-9]{10})`?/g)) {
+      findings.push(`${rel}: Apple team-like identifier ${match[1]}`);
+    }
+  }
+  assert(findings.length === 0, findings.slice(0, 8).join('; '));
+  return `${listed.stdout.split('\n').filter(Boolean).length} tracked Markdown files scanned`;
+});
+await check('repository sources contain no hardcoded local home-directory paths', () => {
+  const exts = ['*.mjs', '*.js', '*.cjs', '*.json', '*.gradle', '*.java', '*.kt', '*.swift', '*.m', '*.h',
+    '*.yml', '*.yaml', '*.plist', '*.pbxproj', '*.sh', '*.properties', '*.txt', '*.md'];
+  const listed = git(['ls-files', '--cached', '--others', '--exclude-standard', '--', ...exts]);
+  assert(listed.status === 0, `git ls-files failed: ${(listed.stderr || '').trim()}`);
+  const findings = [];
+  for (const rel of listed.stdout.split('\n').filter(Boolean)) {
+    const text = read(rel);
+    for (const match of text.matchAll(/\/Users\/([A-Za-z0-9._-]+)/g)) {
+      if (match[1] === 'Shared') continue;
+      findings.push(`${rel}: ${match[0]}`);
+    }
+  }
+  assert(findings.length === 0, findings.slice(0, 8).join('; '));
+  return `${listed.stdout.split('\n').filter(Boolean).length} source/doc files scanned`;
+});
 
 // ---------------------------------------------------------------------------
 // 3. English README
 // ---------------------------------------------------------------------------
 section('English README');
-await check('README.en.md length is 150-250 lines', () => {
+await check('README.en.md length is 150-270 lines', () => {
   const text = read('README.en.md');
   const count = text.trimEnd().split('\n').length;
-  assert(count >= 150 && count <= 250, `got ${count} lines (expected 150-250)`);
+  assert(count >= 150 && count <= 270, `got ${count} lines (expected 150-270)`);
   return `${count} lines`;
 });
 await check('README.en.md covers required sections', () => {
@@ -293,12 +373,27 @@ await check('lockfiles match package versions', () => {
   return `lockfiles at ${version}`;
 });
 if (tag) {
-  await check('release tag matches manifest versions', () => {
+  await check('release tag matches manifest versions, HEAD and release tree', () => {
     const normalized = tag.replace(/^refs\/tags\//, '').replace(/^v/, '');
     assert(/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(normalized), `unexpected tag format: ${tag}`);
     const version = versions ? [...new Set(Object.values(versions))][0] : undefined;
     assert(normalized === version, `tag ${tag} (${normalized}) does not match manifest version ${version}`);
-    return `tag ${tag} matches ${version}`;
+    const refs = tag.startsWith('refs/tags/') ? [tag] : [`refs/tags/${tag}`, `refs/tags/v${tag}`];
+    let resolved;
+    let resolvedRef;
+    for (const ref of refs) {
+      const result = git(['rev-parse', '-q', '--verify', `${ref}^{commit}`]);
+      if (result.status === 0 && result.stdout.trim()) { resolved = result.stdout.trim(); resolvedRef = ref; break; }
+    }
+    assert(resolved, `release tag ${tag} does not exist locally (create and push the tag from the release commit)`);
+    const head = git(['rev-parse', 'HEAD']);
+    assert(head.status === 0, 'git rev-parse HEAD failed');
+    assert(resolved === head.stdout.trim(), `tag ${tag} points at ${resolved.slice(0, 12)}, not HEAD ${head.stdout.trim().slice(0, 12)} (stale tag; re-tag the release commit)`);
+    for (const rel of ['LICENSE', 'README.en.md', 'BLE2WiFi.podspec', 'scripts/release-check.mjs', 'simulator/pack-loader.mjs']) {
+      const exists = git(['cat-file', '-e', `${resolved}:${rel}`]);
+      assert(exists.status === 0, `tag ${tag} tree is missing release file: ${rel}`);
+    }
+    return `tag ${resolvedRef} at ${resolved.slice(0, 7)} matches ${version} and includes release files`;
   });
 }
 
@@ -398,20 +493,26 @@ await check('ci.yml covers Node 22, Playwright UI, Swift and Android jobs', () =
     'working-directory: simulator',
     'working-directory: electron',
     'npm ci', 'npm test', 'npm run lint', 'run: npm run check', 'scripts/release-check.mjs',
+    'npm run test:tools', 'npm run test:pack', 'npm run example:custom-device', 'npm run example:hooks-pack',
     'npx playwright install --with-deps chromium', 'npm run test:ui',
-    'runs-on: macos-latest', 'xcrun swift build', 'npm run test:ios',
+    'runs-on: macos-latest', 'xcrun swift build', 'npm run test:ios', 'pod install',
+    'BLE2WiFiObjCDemo', 'generic/platform=iOS Simulator',
     'runs-on: ubuntu-latest', 'java-version: \'17\'', 'run: sdkmanager',
     'platforms;android-35', 'build-tools;35.0.0', '-p sdk publish', '-p demo assembleDebug',
+    ':runtime:testReleaseUnitTest', 'scripts/android-api-diff.mjs',
+    'assets/licenses/', 'META-INF/',
+    'android-emulator:', 'reactivecircus/android-emulator-runner@v2', 'scripts/android-smoke.mjs',
   ];
   for (const marker of required) assert(text.includes(marker), `ci.yml missing: ${marker}`);
   const doc = workflowDocs['.github/workflows/ci.yml'];
   if (doc) {
-    for (const job of ['node', 'ui', 'swift', 'android']) assert(doc.jobs?.[job], `ci.yml missing job: ${job}`);
+    for (const job of ['node', 'ui', 'swift', 'android', 'android-emulator']) assert(doc.jobs?.[job], `ci.yml missing job: ${job}`);
     assert(String(doc.jobs.node['runs-on']).includes('ubuntu'), 'node job should run on ubuntu-latest');
     assert(String(doc.jobs.swift['runs-on']).includes('macos'), 'swift job should run on macos-latest');
     assert(String(doc.jobs.android['runs-on']).includes('ubuntu'), 'android job should run on ubuntu-latest');
+    assert(String(doc.jobs['android-emulator']['runs-on']).includes('ubuntu'), 'android-emulator job should run on ubuntu-latest');
   }
-  return '4 jobs (node, ui, swift, android)';
+  return '5 jobs (node, ui, swift, android, android-emulator)';
 });
 await check('release.yml builds on v* tags without registry publishing', () => {
   const text = read('.github/workflows/release.yml');
@@ -471,12 +572,16 @@ if (skipPack) {
     assert(pack.name === simulatorPkg.name && pack.version === simulatorPkg.version, `tarball is ${pack.name}@${pack.version}`);
     const entries = new Map(pack.files.map((file) => [file.path, file]));
     const required = [
+      'LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md',
       'package.json', 'server.mjs', 'serve-profile.mjs', 'capture-cli.mjs', 'capture.mjs', 'pack-loader.mjs',
       'packs.mjs', 'packs/legacy-vci.mjs', 'packs/demo-heart-rate-band.mjs', 'packs/demo-uart-echo.mjs',
       'device-profile-v3.schema.json', 'device.mjs', 'profile.mjs', 'values.mjs', 'behavior.mjs',
       'mock.mjs', 'project.mjs', 'protocol.mjs', 'gatt-error.mjs',
     ];
     for (const file of required) assert(entries.has(file), `missing from tarball: ${file}`);
+    for (const name of ['LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md']) {
+      assert(readFileSync(join(root, 'simulator', name), 'utf8') === read(name), `tarball input ${name} differs from root legal file`);
+    }
     const runtimeModules = readdirSync(join(root, 'simulator')).filter((name) =>
       name.endsWith('.mjs') && !name.endsWith('.test.mjs') && !['verify-ios.mjs', 'eslint.config.mjs'].includes(name));
     for (const name of runtimeModules) assert(entries.has(name), `runtime module not packed: ${name}`);

@@ -213,7 +213,7 @@ node scripts/real-device-preflight.mjs --target-app --bundle-id com.example.host
 注意：
 
 - `simulator/fixtures/serve-generic-sdk.mjs` 默认只绑定 `127.0.0.1` 且不接收 Bearer Token，**不能直接给真机 LAN 使用**；真机请用 Electron 通用设备模式或 `serve-profile.mjs`/自定义启动。
-- 查看 Mac 局域网 IP：`ipconfig getifaddr en0`（Wi‑Fi；有线可能为 `en1`/`en5`，以 Electron 显示或 `ifconfig` 为准）。本次实测 Mac IP 为 `<MAC_LAN_IP>`，手机来源 IP 为 `<PHONE_LAN_IP>`（同 `/23` 网段）。
+- 查看 Mac 局域网 IP：`ipconfig getifaddr en0`（Wi‑Fi；有线可能为 `en1`/`en5`，以 Electron 显示或 `ifconfig` 为准）。本次实测 Mac IP 为 `<MAC_LAN_IP>`，手机来源 IP 为 `<PHONE_LAN_IP>`（公开文档中以占位符表示）（同 `/23` 网段）。
 - Mac 防火墙需允许入站 TCP 8765（本次实测防火墙状态为关闭，未修改任何防火墙设置）。访客 Wi‑Fi、AP 客户端隔离、VPN/代理、不同 VLAN 都会导致手机无法访问 Mac。
 - 记住：`ws://` + Token 仅限隔离调试网络；Token 不要写入公开文档/截图。
 
@@ -337,10 +337,10 @@ wait $LAUNCH_PID
 
    ```groovy
    plugins {
-       id 'dev.ble2wifi.hook' version '0.1.0'
+       id 'dev.ble2wifi.hook' version '0.1.1'
    }
    dependencies {
-       debugImplementation 'dev.ble2wifi:runtime:0.1.0'
+       debugImplementation 'dev.ble2wifi:runtime:0.1.1'
    }
    ```
 

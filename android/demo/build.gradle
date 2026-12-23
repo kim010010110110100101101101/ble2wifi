@@ -1,6 +1,6 @@
 plugins {
     id 'com.android.application' version '8.9.2'
-    id 'dev.ble2wifi.hook' version '0.1.0'
+    id 'dev.ble2wifi.hook' version '0.1.1'
 }
 
 android {
@@ -18,4 +18,4 @@ android {
     sourceSets.debug.assets.srcDir '../../protocol/fixtures'
 }
 
-dependencies { debugImplementation 'dev.ble2wifi:runtime:0.1.0' }
+dependencies { debugImplementation 'dev.ble2wifi:runtime:0.1.1' }

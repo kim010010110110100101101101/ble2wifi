@@ -143,7 +143,7 @@ See the [iOS guide](ios/README.md) for the full hooking instructions and LAN per
 pod 'BLE2WiFi', :path => '../sdk', :configurations => ['Debug']
 ```
 
-Git-tag install also works: `pod 'BLE2WiFi', :git => 'https://github.com/ble2wifi/ble2wifi.git', :tag => 'v0.1.0', :configurations => ['Debug']` (root `BLE2WiFi.podspec` symlink; `:podspec => 'ios/sdk/BLE2WiFi.podspec'` also works). Not yet on CocoaPods trunk.
+Git-tag install also works: `pod 'BLE2WiFi', :git => 'https://github.com/ble2wifi/ble2wifi.git', :tag => 'v0.1.1', :configurations => ['Debug']` (root `BLE2WiFi.podspec` symlink; `:podspec => 'ios/sdk/BLE2WiFi.podspec'` also works). Not yet on CocoaPods trunk.
 
 ```swift
 #if BLE2WIFI
@@ -162,8 +162,8 @@ Publish the SDK to a Maven repository (the repo-local demo repo is created by
 `./gradlew -p sdk publish`), then apply the hook plugin and runtime in a Debug variant:
 
 ```gradle
-plugins { id 'dev.ble2wifi.hook' version '0.1.0' }
-dependencies { debugImplementation 'dev.ble2wifi:runtime:0.1.0' }
+plugins { id 'dev.ble2wifi.hook' version '0.1.1' }
+dependencies { debugImplementation 'dev.ble2wifi:runtime:0.1.1' }
 ```
 
 Set `ble2wifi.packages=com.example.app.ble` in `gradle.properties` and call
@@ -189,20 +189,27 @@ temporary data, and do not touch normal desktop data.
 | `(cd electron && npm ci && npm run lint && npm test)` | Desktop backend, device library, Packs, bridge, validation, native WS + ESLint | Node 22 |
 | `npm --prefix electron run test:ui` | Playwright: browser UI specs + native Electron IPC spec | Chromium (installed by Playwright); display / `xvfb-run` on Linux |
 | `npm --prefix simulator run test:ios` | Swift SDK tests against temporary simulators | macOS + Xcode |
-| `npm run check` | `node --check` + ESLint for both Node packages (requires their `node_modules`) | Node 22 |
+| `npm run check` | `node --check` for both Node packages + root scripts, plus ESLint for both packages | Node 22 |
 | `npm run check:tests` | `npm run check` plus both Node unit-test suites | Node 22 |
+| `npm run test:pack` | Pack the simulator tarball, install it into a clean temp project and exercise both bins + JS API (6 checks) | Node 22 |
 | `npm run example:custom-device` | Dependency-free WS smoke of the example JSON profile | Node 22 |
 | `npm run selfcheck:sdk -- --platform all --path ios/demo --path android/demo` | Host-app BLE API coverage scan (`supported` / `unsupported` / `unknown`) + integration hints | Node 22 |
 | `node scripts/real-device-preflight.mjs` | Read-only real-device / target-App preflight (`--json`, `--strict`, `--target ios`) | Node 22 |
 | `npm run test:tools && npm run example:hooks-pack` | SDK self-check tests (11) and hooks/Pack WS smoke (6 checks) | Node 22 |
-| `npm run release:check` | Release readiness: license/docs/metadata/workflows + `npm pack` dry-run | Node 22 |
+| `npm run android:test` | Android JVM tests: JUnit 4 + Robolectric + OkHttp MockWebServer (28 tests, incl. 12 transport tests) | JDK 17, Android SDK 35 |
+| `npm run android:api-diff` | Hook-remapped `BridgeBle$*` public surface vs android-35 (308/308 covered, 0 missing/0 conflicts) | JDK 17, compiled Android classes |
+| `npm run android:smoke -- --avd <new-avd> --create-avd` | Emulator smoke: Generic 41 checks, GattStatus 9 checks, legacy Echo; cleans its temp AVD | Android SDK emulator + image 35 |
+| `npm run release:check` | Release readiness: license copies/docs/PII/home paths/tag/workflows + `npm pack` dry-run | Node 22 |
 | `./gradlew -p sdk publish && ./gradlew -p demo assembleDebug` (in `android/`) | Android Runtime AAR, hook plugin + Demo APK | JDK 17, Android SDK 35 |
 
-Android runtime behavior (generic GATT smoke, GATT status smoke, legacy Echo) is exercised on an
-Android emulator or device with `adb`; see [android/README.md](android/README.md#generic-gatt).
+Android runtime behavior (generic GATT smoke 41 checks, GATT status smoke 9 checks, legacy Echo) is
+exercised by `scripts/android-smoke.mjs` on an Android emulator or device; see
+[android/README.md](android/README.md#generic-gatt). A local API 35 AVD run passed all three
+scenarios; the script and an `android-emulator` CI job are committed, not yet run on GitHub.
 The iOS simulator smoke and real-device steps are covered in [ios/README.md](ios/README.md),
 [protocol/ACCEPTANCE.md](protocol/ACCEPTANCE.md) and the [real-device acceptance guide](docs/real-device-acceptance.md).
-CI runs Node, Playwright/Chromium UI, Swift and Android Gradle builds; no emulators or real hardware.
+CI runs Node/tooling/package smoke, Playwright/Chromium UI, Swift tests, iOS Simulator Demo builds,
+Android Gradle/JVM/API-audit steps and an Android emulator smoke job; real hardware is not in CI.
 Recorded 2026-12-23: iOS Demo smoke on a physical device passed; Android-device and external target-App acceptance remain blocked — see [results](docs/real-device-acceptance-results.md).
 
 ## Capability boundaries
@@ -239,6 +246,7 @@ Recorded 2026-12-23: iOS Demo smoke on a physical device passed; Android-device 
 - [Acceptance record](protocol/ACCEPTANCE.md) — what has been verified and what is still out of scope
 - [Open-source readiness plan](docs/open-source-readiness-plan.md) — release checklist and remaining items (Chinese)
 - [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md)
+- [Releasing guide](RELEASING.md) (sanitization, tag/version, registry and signing steps) · [Support](SUPPORT.md) · [Code of Conduct](CODE_OF_CONDUCT.md)
 
 Release metadata and CI live in [`.github/workflows`](.github/workflows); run `node scripts/release-check.mjs` locally.
 

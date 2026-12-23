@@ -292,9 +292,12 @@ final class BridgeSocket {
             completion(.failure(BLE2WiFiError("Invalid or oversized BLE bridge frame")))
             return
         }
+        // A single slow/overdue response fails only that request. Tearing down the whole
+        // WebSocket here would also drop unrelated links and queued requests; transport
+        // failures still go through fail(_:) and close every pending request.
         let timeout = DispatchWorkItem { [weak self] in
-            guard let self = self, self.pending[id] != nil else { return }
-            self.fail(BLE2WiFiError("BLE bridge request timed out: \(operation)"))
+            guard let self = self, let (completion, _) = self.pending.removeValue(forKey: id) else { return }
+            completion(.failure(BLE2WiFiError("BLE bridge request timed out: \(operation)")))
         }
         pending[id] = (completion, timeout)
         queue.asyncAfter(deadline: .now() + 8, execute: timeout)

@@ -1,6 +1,6 @@
 {
   "name": "ble2wifi-workspace",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "BLE2WiFi workspace: Electron desktop app, BLE GATT simulator/CLI, DeviceProfile v3 and iOS/Android SDKs",
   "engines": {
@@ -13,8 +13,13 @@
     "example:custom-device": "node examples/custom-device/smoke.mjs",
     "capture:import": "node simulator/capture-cli.mjs import",
     "capture:replay": "node simulator/capture-cli.mjs replay",
+    "android:test": "cd android && ./gradlew --no-daemon -p sdk :runtime:testReleaseUnitTest",
+    "android:api-diff": "node scripts/android-api-diff.mjs",
+    "android:smoke": "node scripts/android-smoke.mjs",
     "selfcheck:sdk": "node scripts/sdk-selfcheck.mjs",
     "release:check": "node scripts/release-check.mjs",
+    "check:release": "node scripts/release-check.mjs",
+    "test:pack": "node scripts/package-smoke.mjs",
     "test:tools": "node --test scripts/*.test.mjs",
     "example:hooks-pack": "node examples/hooks-pack/smoke.mjs"
   },

@@ -30,6 +30,7 @@ final class BridgeSocket extends WebSocketListener {
     interface Events { void accept(JSONObject event); }
 
     private static final int LIMIT = 65536;
+    private static final long REQUEST_TIMEOUT_MS = 8000;
     private static final OkHttpClient CLIENT = new OkHttpClient.Builder()
         .followRedirects(false).followSslRedirects(false).pingInterval(15, TimeUnit.SECONDS).build();
     private final Handler queue;
@@ -61,12 +62,25 @@ final class BridgeSocket extends WebSocketListener {
             reply.accept(null);
             return;
         }
-        Runnable timeout = () -> { if (pending.containsKey(id)) close(); };
+        Runnable timeout = () -> timeout(id, operation);
         pending.put(id, new Pending(reply, timeout));
-        queue.postDelayed(timeout, 8000);
+        queue.postDelayed(timeout, REQUEST_TIMEOUT_MS);
         if (socket == null) socket = CLIENT.newWebSocket(endpoint, this);
         if (!open) outbound.addLast(text);
         else if (!socket.send(text)) close();
+    }
+
+    /**
+     * Fires on the main queue when a request has been pending for REQUEST_TIMEOUT_MS. Fails only
+     * that request (legacy fail(String) => accept(null) for callers that do not override it) and
+     * leaves the WebSocket, other pending requests and events untouched, so one slow or lost reply
+     * cannot tear down the shared session. A late reply for the timed-out id is ignored.
+     */
+    private void timeout(String id, String operation) {
+        if (closed) return;
+        Pending request = pending.remove(id);
+        if (request == null) return;
+        request.reply().fail("Request timed out after " + REQUEST_TIMEOUT_MS + " ms: " + operation);
     }
 
     boolean isClosed() { return closed; }

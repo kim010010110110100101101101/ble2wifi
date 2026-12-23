@@ -60,7 +60,7 @@ BOOL ok = [BLE2WiFiBridge configureWithEndpoint:endpoint bearerToken:token allow
 4. 真机局域网：宿主 `Info.plist` 必须含 `NSLocalNetworkUsageDescription`（iOS 14+，CocoaPods 不会自动添加）；`ws://` 需 `allowInsecure: true`。ATS 不是该 WS 链路的阻塞项（详见 [ios/README.md](../ios/README.md)）。
 5. 只切换显式导入兼容模块/兼容头的源文件；`CoreBluetooth.*` 限定名、未导入兼容头的 ObjC 文件、预编译 SDK 不会被接管。
 
-> Demo 的 `BLEMode.h` 映射了 `CBCentralManager/CBCentralManagerDelegate/CBPeripheral/CBPeripheralDelegate/CBService/CBCharacteristic`，**没有映射 `CBDescriptor`**；ObjC 宿主用到 `CBDescriptor` 时需自行加 `#define CBDescriptor BLE2WiFiDescriptor`。
+> Demo 的 `BLEMode.h` 映射了 `CBCentralManager/CBCentralManagerDelegate/CBPeripheral/CBPeripheralDelegate/CBService/CBCharacteristic/CBDescriptor`；ObjC 宿主可按同样方式在自己的兼容头中为 `CBDescriptor` 加 `#define CBDescriptor BLE2WiFiDescriptor`。
 
 ### 1.2 支持的 API
 
@@ -188,9 +188,9 @@ Android 采用**Gradle 字节码 Hook**：只在 Debug 构建对 `ble2wifi.packa
 // App 模块 build.gradle
 plugins {
     id 'com.android.application'
-    id 'dev.ble2wifi.hook' version '0.1.0'
+    id 'dev.ble2wifi.hook' version '0.1.1'
 }
-dependencies { debugImplementation 'dev.ble2wifi:runtime:0.1.0' }
+dependencies { debugImplementation 'dev.ble2wifi:runtime:0.1.1' }
 ```
 
 ```properties
@@ -207,7 +207,7 @@ BluetoothManager manager = getSystemService(BluetoothManager.class); // 必须�
 必做项：
 
 1. `settings.gradle` 的 `pluginManagement.repositories` / `dependencyResolutionManagement.repositories` 加入 SDK Maven 仓库（参见 [android/demo/settings.gradle](../android/demo/settings.gradle)）。
-2. App 模块应用 `dev.ble2wifi.hook` 插件并 `debugImplementation 'dev.ble2wifi:runtime:0.1.0'`。
+2. App 模块应用 `dev.ble2wifi.hook` 插件并 `debugImplementation 'dev.ble2wifi:runtime:0.1.1'`。
 3. `gradle.properties` 设置 `ble2wifi.packages=<包前缀>`（逗号分隔）；空值不插桩。
 4. Debug 启动代码在主线程调用 `BridgeBle.configure(url, bearerToken, allowInsecure)`。
 5. `ws://` 明文需 Debug manifest 的 `android:usesCleartextTraffic="true"` 或 network security config（`BridgeBle.configure` 会检测并抛出说明）；`wss://` 不需要。
@@ -268,6 +268,8 @@ Hook 重映射的类型（`BleVisitor.TYPES`）：
 | `isConnectable()` / `isLegacy()` / `getDataStatus()` / `getPrimaryPhy()` / `getSecondaryPhy()` / `getAdvertisingSid()` / `getTxPower()` / `getPeriodicAdvertisingInterval()` | supported | 常量 / 扫描值；`getTxPower` 缺失为 `TX_POWER_NOT_PRESENT` |
 | `ScanRecord.getDeviceName()` / `getServiceUuids()` / `getManufacturerSpecificData(...)` / `getServiceData(...)` / `getTxPowerLevel()` | supported | 广播字段；`manufacturerData` 前 2 字节按 little-endian company id 拆分（<2 字节不放入 SparseArray） |
 | `ScanRecord.getAppearance()` / `getRawManufacturerData()` | supported | **Mock 自有扩展**（android.jar 无此方法；普通源码需按扩展调用或反射）；缺失 `appearance` 为 `-1`，raw 缺失为 `null` |
+| `ScanRecord.getBytes()` / `getAdvertisingDataMap()` / `getAdvertiseFlags()` / `getServiceSolicitationUuids()` / `toString()` | supported | 由 `scan.result` 结构化字段合成完整 AD 字节（含可选 `advertiseFlags`、`serviceSolicitationUuids`；默认 flags `0x06`），getter 与 AD map 从同一份字节读取；支持自定义 WS fixture 或 Profile 扩展字段；服务端不保存原始空口广播 |
+| `ScanResult` `Parcelable` / `equals` / `hashCode` / `DATA_TYPE_*` / `ScanCallback.SCAN_FAILED_*` 常量 | supported | Mock 自洽的 Parcelable 往返；常量与 android-35 对齐，`scripts/android-api-diff.mjs` 审计 |
 
 **BluetoothGatt / BluetoothGattCallback**
 
@@ -277,8 +279,8 @@ Hook 重映射的类型（`BleVisitor.TYPES`）：
 | `getServices()` / `getService(UUID)` | supported | 返回已发现服务（discover 前为空） |
 | `readCharacteristic(c)` | supported | 映射 `read`；成功写入 `characteristic.value` 并回调 4 参 `onCharacteristicRead` |
 | `writeCharacteristic(c)` / `writeCharacteristic(c, byte[], int)` | supported | 映射 `write`；`writeLimit` 内可发；已知 mtu 时自动 `offset/final` 分片；FIFO 串行 |
-| `setCharacteristicNotification(c, boolean)` | supported | 映射 `subscribe`（不写 CCCD）；仅 notify/indicate 特征接受 |
-| `writeDescriptor(d)` / `writeDescriptor(d, byte[])` | supported | CCCD → `subscribe`；自定义 descriptor → `descriptor.write`；回调 `onDescriptorWrite` |
+| `setCharacteristicNotification(c, boolean)` | supported | **仅本地通知注册**（不发送 `subscribe`、不写 CCCD）；仅 notify/indicate 特征接受 |
+| `writeDescriptor(d)` / `writeDescriptor(d, byte[])` | supported | CCCD 写入驱动 `subscribe`（ENABLE_NOTIFICATION / ENABLE_INDICATION / DISABLE；重复相同值幂等，不重复触发服务端 hooks/rules，仍回调 `onDescriptorWrite`）；自定义 descriptor → `descriptor.write`；通知交付需本地注册开启且 CCCD 已订阅 |
 | `readDescriptor(d)` | supported | CCCD 本地回 `cccdValue`；自定义 descriptor → `descriptor.read`；回调 4 参 `onDescriptorRead` |
 | `requestMtu(int)` | supported | 映射 `mtu.request`（23..517）；更新该 link 分片阈值并回调 `onMtuChanged`；**不是真实 ATT MTU 交换** |
 | `connect()` | supported | 同一 mock Gatt 重新连接（断开后可复用） |
@@ -371,6 +373,8 @@ Hook 重映射的类型（`BleVisitor.TYPES`）：
 - `BluetoothGattService` / `BluetoothGattCharacteristic` / `BluetoothGattDescriptor` 等由 BridgeBle 构造，`getUuid` / `getProperties` / `getValue` / `setValue` / `getDescriptor` 等系统方法正常。
 - `getServices()` 返回 `ArrayList` 拷贝；discover 前为空。
 - `onServiceChanged` 无自然事件源；`onCharacteristicChanged` 4 参状态重载不会被调用；localOnly 列表见 2.3。
+- **请求超时与断线**：单个 WS 请求 8s 超时只失败当前请求（GATT 回调失败状态、scan 映射 `SCAN_FAILED_INTERNAL_ERROR`），不关闭 WebSocket 或会话；迟到 result 被忽略；畸形 JSON/非 v1/二进制帧仍关闭会话。`requestTimeoutFailsOnlyTheGattOperationAndKeepsLinkAndSessionAlive` 由 Robolectric 测试覆盖。
+- **android-35 公共 API 表面审计**：`scripts/android-api-diff.mjs` 对比 9 个被 Hook 重映射类型与 android-35 `android.jar`，当前 **308/308 成员覆盖、0 missing、0 conflicts**（`android/api-diff-baseline.json` 为空）；覆盖不等于全部可用，无法模拟的 `openGattServer`、RFCOMM/L2CAP socket、旧 `startLeScan` 抛含方法名的 `UnsupportedOperationException`，`getProfileProxy`/`startDiscovery` 等 no-op/近似行为按 2.3 与缺口说明。
 - `getScanMode()` 恒 `SCAN_MODE_CONNECTABLE`；`isMultipleAdvertisementSupported` 等能力查询恒 `false`（`isLe2MPhySupported` 恒 `true`）。
 - Android 17（API 37）targetSdk ≥ 37 需要 `ACCESS_LOCAL_NETWORK` 运行时权限（Runtime 合并清单已声明，宿主需请求）。
 - 一个 Session 最多 16 条 GATT link（协议上限）；多设备由桌面端多设备模式 / `devices` 数组提供。
@@ -382,16 +386,16 @@ Hook 重映射的类型（`BleVisitor.TYPES`）：
 1. **iOS 外设角色 / 广播**：`CBPeripheralManager` 等完全未实现（只做 Central）。
 2. **iOS 后台 / 状态恢复**：`CBCentralManagerOptionRestoreIdentifierKey`、`willRestoreState`、`UIBackgroundModes` 均不支持。
 3. **iOS 显式 `CoreBluetooth.*` / 未导入兼容头 / 预编译 SDK 不接管**：只切换显式导入 BLE2WiFi 的源码；仅加 Pod 不够。
-4. **Android 广播 / 外设**：`BluetoothLeAdvertiser` 恒 `null`、`BluetoothGattServer` / `openGattServer` 未实现。
+4. **Android 广播 / 外设**：`BluetoothLeAdvertiser` 恒 `null`、`BluetoothGattServer` / `openGattServer` 未实现（后者调用抛清晰 `UnsupportedOperationException`，不再静默 `NoSuchMethodError`）。
 5. **Android Hook 覆盖面**：字符串 `getSystemService`、`ContextCompat`、反射、预编译依赖、非 debug、未列入 `ble2wifi.packages` 的类都不生效。
 6. **Android 扫描限制**：PendingIntent 扫描、`setReportDelay`、`setCallbackType` ≠ ALL_MATCHES、`setManufacturerData` / `setServiceData` / `setServiceSolicitationUuid` 过滤、`onBatchScanResults` 均不支持。
-7. **Android 经典蓝牙 / 旧扫描**：`startDiscovery`、`startLeScan` / `stopLeScan` 未模拟。
+7. **Android 经典蓝牙 / 旧扫描**：`startDiscovery` no-op/false；`startLeScan`、RFCOMM/L2CAP socket 创建/监听抛清晰 `UnsupportedOperationException`，`stopLeScan` 为安全 no-op。
 8. **localOnly（Android）**：`requestConnectionPriority`、`readRemoteRssi`、reliable write、PHY、`onServiceChanged`、`onConnectionPriorityChanged` 等无 WS 事件源。
 9. **localOnly（iOS）**：`readRSSI`、`discoverIncludedServices`、`synchronizeCallbacks`、`canSendWriteWithoutResponse`、`isPrimary`、`includedServices`。
 10. **声明但不触发 / 未声明回调**：`didModifyServices`、`peripheralIsReady`、`didUpdateANCSAuthorizationFor`、`onCharacteristicChanged` 4 参状态重载、`onServiceChanged`。
 11. **真实链路能力边界**：无真实射频/HCI、无 SMP 配对/链路加密、无真实 ATT MTU / prepare-execute 长写、无后台 BLE、无 HID/ANCS 系统服务。
 12. **Android 14+ bond 广播代理**：只对 Hook 改写的 `registerReceiver` 调用有效；manifest receiver / `ContextCompat.registerReceiver` 不生效。
-13. **iOS ObjC `CBDescriptor` 兼容头缺失**：Demo 的 `BLEMode.h` 未映射 `CBDescriptor`，需要宿主自行 `#define`。
+13. **iOS ObjC 兼容层自动化覆盖有限**：`BLEMode.h` 已映射 `CBDescriptor` 且 Demo 可编译/真机 Legacy smoke 通过，但逐项 ObjC API 单测仍少于 Swift；新增 API 时需同步兼容头映射与 ObjC 测试。
 
 ---
 

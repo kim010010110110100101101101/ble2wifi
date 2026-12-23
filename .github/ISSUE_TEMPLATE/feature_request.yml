@@ -1,0 +1,42 @@
+name: Feature request
+description: Propose a concrete capability or compatibility improvement.
+title: "[Feature]: "
+labels: ["enhancement", "needs-triage"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem to solve
+      description: What development/testing scenario is blocked today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Describe the API/protocol/UI behavior and any compatibility constraints.
+    validations:
+      required: true
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Primary area
+      options:
+        - Simulator core / protocol
+        - CLI / Pack / capture
+        - Electron desktop / UI
+        - iOS SDK / Demo
+        - Android SDK / Hook / Demo
+        - Docs / release tooling
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Existing workarounds, other tools, or narrower options.
+  - type: textarea
+    id: boundaries
+    attributes:
+      label: Scope and boundaries
+      description: Explain whether this needs real radio/SMP/ATT, new dependencies, or security review.

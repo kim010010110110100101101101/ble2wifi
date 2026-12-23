@@ -1,8 +1,8 @@
 plugins {
     id 'com.android.application'
-    id 'dev.ble2wifi.hook' version '0.1.0'
+    id 'dev.ble2wifi.hook' version '0.1.1'
 }
 
 dependencies {
-    debugImplementation 'dev.ble2wifi:runtime:0.1.0'
+    debugImplementation 'dev.ble2wifi:runtime:0.1.1'
 }

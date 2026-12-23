@@ -68,3 +68,8 @@
 - P1：修正 `docs/capture-format.md` 两处“未提供 Electron UI 导入抓包”旧表述；Pack 导入前加 `window.confirm`（提示主进程执行任意 Node 代码）；补仓库根 `BLE2WiFi.podspec` 符号链接并在临时 git tag 仓库实测 `pod install` 成功（`scripts/release-check.mjs` 增加 root podspec 断言）。
 - P2：`serve-profile --check` 现在校验重复 deviceId/address（+1 测试，simulator 191）；复制 Pack 时提示“仅复制 profile、不含 hooks”；文档明确 hooks 必须同步；新增 `simulator/README.md`（npm 包内）；`--check` 摘要改为 `Profile / Pack 校验通过`。
 - 未处理/保留：`pelican-bicycle.html` 为无关未跟踪文件，未提交；真实目标 App/Android 真机仍 BLOCKED；无 remote/凭据，未实际发布。
+
+## 按开源 review 的 Round 5 修复（2026-12-23 后续）
+
+- **已修**：模拟器分片写累计上限与 pending 清理、`--host localhost/::1` 与 IPv6 端点、抓包回放省略 `ws://` 的主机名；iOS/Android 单请求超时仅失败该请求；ObjC `CBDescriptor` 映射与 Simulator Demo 构建；Android 28 项 JVM 测试、308/308 API 表面审计、模拟器 smoke 驱动与 CI 集成；npm tarball/AAR/Hook JAR 内法律文件与干净安装烟测；发布检查增加 tag 与 HEAD/树校验、PII/本机路径扫描；验收文档实名/邮箱/Team ID/证书 ID/UDID/描述文件 UUID/设备名/IP 脱敏；新增行为准则、支持、Issue/PR 模板、CODEOWNERS、RELEASING 手册与 CI 门禁；版本升至 `0.1.1`，准备替换过期 `v0.1.0` tag。
+- **仍需外部条件/后续**：Git 历史脱敏（首次公开前，见 [RELEASING.md](../RELEASING.md)）；真实 GitHub 仓库地址、remote、push、Actions 实跑、npm/Maven/Pod 发布与签名凭据；真实目标 App + Android 真机验收；Windows 原生 e2e 与安装包/英文 UI/核心文档翻译；抓包自动录制、图形化行为编辑、Pack 持久化策略等产品增强。

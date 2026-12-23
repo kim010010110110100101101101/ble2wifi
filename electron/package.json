@@ -1,7 +1,7 @@
 {
   "name": "ble2wifi-desktop",
   "productName": "BLE2WiFi",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "BLE2WiFi desktop workbench: an Electron console for BLE peripheral simulation, JSON DeviceProfile device library, mock rules, history and real-time traffic.",
   "license": "Apache-2.0",
   "author": "BLE2WiFi contributors",

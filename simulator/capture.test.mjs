@@ -597,6 +597,14 @@ test('replayCapture：options 与抓包校验错误清晰', async () => {
   await assert.rejects(replayCapture({ capture: exampleCapture, url: 'ws://127.0.0.1:1/ble', timeoutMs: 0 }), (error) => error.code === 'REPLAY_OPTIONS' && error.message.includes('timeoutMs'));
   await assert.rejects(replayCapture({ capture: exampleCapture, url: 'ws://127.0.0.1:1/ble', timeoutMs: 100, token: '' }), (error) => error.code === 'REPLAY_OPTIONS' && error.message.includes('token'));
   await assert.rejects(replayCapture({ capture: exampleCapture, url: 'ws://not a valid url' }), (error) => error.code === 'REPLAY_OPTIONS' && error.message.includes('WS 地址无效'));
+  // Scheme-less hostnames (not just numeric IPs) must receive the documented ws:// default.
+  for (const [input, expected] of [['localhost:1', 'ws://localhost:1/ble'], ['devbox.invalid:1', 'ws://devbox.invalid:1/ble']]) {
+    await assert.rejects(replayCapture({ capture: exampleCapture, url: input, timeoutMs: 500 }), (error) => {
+      assert.equal(error.code, 'REPLAY_CONNECTION', input + ': ' + error.code);
+      assert.ok(error.message.includes(expected), error.message);
+      return true;
+    });
+  }
 });
 
 test('replayCapture：连接被拒绝时给出清晰的连接错误', async () => {

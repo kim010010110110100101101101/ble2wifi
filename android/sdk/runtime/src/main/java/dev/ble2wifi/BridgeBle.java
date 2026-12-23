@@ -4,11 +4,16 @@ import static dev.ble2wifi.BridgeSocket.fields;
 
 import android.annotation.SuppressLint;
 import android.app.PendingIntent;
+import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothClass;
+import android.bluetooth.BluetoothGattServer;
+import android.bluetooth.BluetoothGattServerCallback;
 import android.bluetooth.BluetoothGattCharacteristic;
 import android.bluetooth.BluetoothGattDescriptor;
 import android.bluetooth.BluetoothGattService;
 import android.bluetooth.BluetoothProfile;
+import android.bluetooth.BluetoothServerSocket;
+import android.bluetooth.BluetoothSocket;
 import android.bluetooth.BluetoothStatusCodes;
 import android.bluetooth.le.BluetoothLeAdvertiser;
 import android.bluetooth.le.ScanFilter;
@@ -27,6 +32,9 @@ import android.os.SystemClock;
 import android.security.NetworkSecurityPolicy;
 import android.util.Base64;
 import android.util.SparseArray;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -333,6 +341,12 @@ public final class BridgeBle {
             }
             return matched;
         }
+
+        /** The mock exposes BLE central (GATT client) roles only; there is no GATT server. */
+        public BluetoothGattServer openGattServer(Context context, BluetoothGattServerCallback callback) {
+            throw new UnsupportedOperationException(
+                "BLE2WiFi mock: BluetoothManager.openGattServer is not supported (the mock only emulates a BLE central / GATT client)");
+        }
     }
 
     public static final class Adapter {
@@ -368,6 +382,7 @@ public final class BridgeBle {
         private static final String MOCK_NAME = "BLE2WiFi Mock";
 
         private final Scanner scanner = new Scanner();
+        private volatile String localName = MOCK_NAME;
         private Adapter() {}
         public static Adapter getDefaultAdapter() { return ADAPTER; }
         public boolean isEnabled() {
@@ -391,7 +406,77 @@ public final class BridgeBle {
         }
         public Device getRemoteLeDevice(String address, int addressType) { return getRemoteDevice(address); }
         public String getAddress() { return MOCK_ADDRESS; }
-        public String getName() { return MOCK_NAME; }
+        public String getName() { return localName; }
+
+        /**
+         * Mock local name: updates what {@link #getName()} returns while the mock adapter is
+         * enabled. No ACTION_LOCAL_NAME_CHANGED broadcast is emitted (the platform action is a
+         * protected broadcast). Returns false for a null name or while disabled.
+         */
+        public boolean setName(String name) {
+            if (name == null || !isEnabled()) return false;
+            localName = name;
+            return true;
+        }
+
+        /** The mock adapter is always SCAN_MODE_CONNECTABLE (never discoverable), so the timeout is zero. */
+        public Duration getDiscoverableTimeout() { return Duration.ZERO; }
+
+        /** LE Audio is not simulated; returns BluetoothStatusCodes.FEATURE_NOT_SUPPORTED. */
+        public int isLeAudioSupported() { return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED; }
+
+        /** LE Audio broadcast source is not simulated; returns BluetoothStatusCodes.FEATURE_NOT_SUPPORTED. */
+        public int isLeAudioBroadcastSourceSupported() { return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED; }
+
+        /** LE Audio broadcast assistant is not simulated; returns BluetoothStatusCodes.FEATURE_NOT_SUPPORTED. */
+        public int isLeAudioBroadcastAssistantSupported() { return BluetoothStatusCodes.FEATURE_NOT_SUPPORTED; }
+
+        /** No BluetoothProfile proxies are simulated; returns false without invoking the listener. */
+        public boolean getProfileProxy(Context context, BluetoothProfile.ServiceListener listener, int profile) { return false; }
+
+        /** No BluetoothProfile proxies are simulated; no-op. */
+        public void closeProfileProxy(int profile, BluetoothProfile proxy) {}
+
+        /** Classic RFCOMM server sockets are not simulated; throws UnsupportedOperationException. */
+        public BluetoothServerSocket listenUsingRfcommWithServiceRecord(String name, UUID uuid) {
+            throw unsupported("BluetoothAdapter.listenUsingRfcommWithServiceRecord");
+        }
+
+        /** Classic RFCOMM server sockets are not simulated; throws UnsupportedOperationException. */
+        public BluetoothServerSocket listenUsingInsecureRfcommWithServiceRecord(String name, UUID uuid) {
+            throw unsupported("BluetoothAdapter.listenUsingInsecureRfcommWithServiceRecord");
+        }
+
+        /** Classic L2CAP server sockets are not simulated; throws UnsupportedOperationException. */
+        public BluetoothServerSocket listenUsingL2capChannel() {
+            throw unsupported("BluetoothAdapter.listenUsingL2capChannel");
+        }
+
+        /** Classic L2CAP server sockets are not simulated; throws UnsupportedOperationException. */
+        public BluetoothServerSocket listenUsingInsecureL2capChannel() {
+            throw unsupported("BluetoothAdapter.listenUsingInsecureL2capChannel");
+        }
+
+        /**
+         * Deprecated platform scan API: its android.jar LeScanCallback type is not bridged, so
+         * this cannot deliver mock scan results. Throws instead of silently returning false.
+         */
+        public boolean startLeScan(BluetoothAdapter.LeScanCallback callback) {
+            throw unsupported("BluetoothAdapter.startLeScan; use getBluetoothLeScanner().startScan(...) instead");
+        }
+
+        /** Deprecated platform scan API; see {@link #startLeScan(BluetoothAdapter.LeScanCallback)}. */
+        public boolean startLeScan(UUID[] serviceUuids, BluetoothAdapter.LeScanCallback callback) {
+            throw unsupported("BluetoothAdapter.startLeScan; use getBluetoothLeScanner().startScan(...) instead");
+        }
+
+        /** Nothing can be started through the unsupported legacy startLeScan, so stopping is a no-op. */
+        public void stopLeScan(BluetoothAdapter.LeScanCallback callback) {}
+
+        /** Builds the clear runtime failure used for API that the BLE GATT mock cannot emulate. */
+        private static UnsupportedOperationException unsupported(String method) {
+            return new UnsupportedOperationException("BLE2WiFi mock: " + method + " is not supported by the Android mock runtime");
+        }
         public int getScanMode() { return SCAN_MODE_CONNECTABLE; }
         public boolean startDiscovery() { return false; }
         public boolean cancelDiscovery() { return true; }
@@ -602,11 +687,39 @@ public final class BridgeBle {
         public Gatt connectGatt(Context context, boolean autoConnect, GattCallback callback, int transport, int phy, Handler handler) {
             return connectGatt(context, autoConnect, callback, transport, phy);
         }
+
+        /** Classic RFCOMM sockets are not simulated; throws UnsupportedOperationException. */
+        public BluetoothSocket createRfcommSocketToServiceRecord(UUID uuid) {
+            throw unsupported("BluetoothDevice.createRfcommSocketToServiceRecord");
+        }
+
+        /** Classic RFCOMM sockets are not simulated; throws UnsupportedOperationException. */
+        public BluetoothSocket createInsecureRfcommSocketToServiceRecord(UUID uuid) {
+            throw unsupported("BluetoothDevice.createInsecureRfcommSocketToServiceRecord");
+        }
+
+        /** Classic L2CAP sockets are not simulated; throws UnsupportedOperationException. */
+        public BluetoothSocket createL2capChannel(int psm) {
+            throw unsupported("BluetoothDevice.createL2capChannel");
+        }
+
+        /** Classic L2CAP sockets are not simulated; throws UnsupportedOperationException. */
+        public BluetoothSocket createInsecureL2capChannel(int psm) {
+            throw unsupported("BluetoothDevice.createInsecureL2capChannel");
+        }
+
+        private static UnsupportedOperationException unsupported(String method) {
+            return new UnsupportedOperationException("BLE2WiFi mock: " + method + " is not supported by the Android mock runtime");
+        }
     }
 
     private record Scan(String id, ScanCallback callback, List<ScanFilter> filters) {}
 
     public static final class Scanner {
+        public static final String EXTRA_CALLBACK_TYPE = "android.bluetooth.le.extra.CALLBACK_TYPE";
+        public static final String EXTRA_ERROR_CODE = "android.bluetooth.le.extra.ERROR_CODE";
+        public static final String EXTRA_LIST_SCAN_RESULT = "android.bluetooth.le.extra.LIST_SCAN_RESULT";
+
         private Scanner() {}
         public void startScan(ScanCallback callback) { startScan(null, null, callback); }
 
@@ -679,14 +792,17 @@ public final class BridgeBle {
 
     public abstract static class ScanCallback {
         public static final int SCAN_FAILED_ALREADY_STARTED = 1;
+        public static final int SCAN_FAILED_APPLICATION_REGISTRATION_FAILED = 2;
         public static final int SCAN_FAILED_INTERNAL_ERROR = 3;
         public static final int SCAN_FAILED_FEATURE_UNSUPPORTED = 4;
+        public static final int SCAN_FAILED_OUT_OF_HARDWARE_RESOURCES = 5;
+        public static final int SCAN_FAILED_SCANNING_TOO_FREQUENTLY = 6;
         public void onScanResult(int callbackType, ScanResult result) {}
         public void onBatchScanResults(List<ScanResult> results) {}
         public void onScanFailed(int errorCode) {}
     }
 
-    public static final class ScanResult {
+    public static final class ScanResult implements Parcelable {
         public static final int DATA_COMPLETE = 0;
         public static final int DATA_TRUNCATED = 2;
         public static final int PERIODIC_INTERVAL_NOT_PRESENT = 0;
@@ -694,16 +810,33 @@ public final class BridgeBle {
         public static final int SID_NOT_PRESENT = 255;
         public static final int TX_POWER_NOT_PRESENT = 127;
 
+        /** Parcelable support: device, RSSI, timestamp and the raw advertisement bytes round-trip. */
+        public static final Parcelable.Creator<ScanResult> CREATOR = new Parcelable.Creator<ScanResult>() {
+            @Override public ScanResult createFromParcel(Parcel source) {
+                Device device = Device.CREATOR.createFromParcel(source);
+                int rssi = source.readInt();
+                long timestampNanos = source.readLong();
+                byte[] raw = source.createByteArray();
+                return new ScanResult(device, rssi, ScanRecord.fromRaw(raw == null ? new byte[0] : raw), timestampNanos);
+            }
+
+            @Override public ScanResult[] newArray(int size) { return new ScanResult[size]; }
+        };
+
         private final Device device;
         private final int rssi;
         private final ScanRecord record;
         private final long timestampNanos;
 
         ScanResult(Device device, int rssi, ScanRecord record) {
+            this(device, rssi, record, SystemClock.elapsedRealtimeNanos());
+        }
+
+        ScanResult(Device device, int rssi, ScanRecord record, long timestampNanos) {
             this.device = device;
             this.rssi = rssi;
             this.record = record;
-            this.timestampNanos = SystemClock.elapsedRealtimeNanos();
+            this.timestampNanos = timestampNanos;
         }
 
         public Device getDevice() { return device; }
@@ -718,31 +851,141 @@ public final class BridgeBle {
         public int getAdvertisingSid() { return SID_NOT_PRESENT; }
         public int getTxPower() { return record.txPowerLevel == Integer.MIN_VALUE ? TX_POWER_NOT_PRESENT : record.txPowerLevel; }
         public int getPeriodicAdvertisingInterval() { return PERIODIC_INTERVAL_NOT_PRESENT; }
+
+        @Override public int describeContents() { return 0; }
+
+        @Override public void writeToParcel(Parcel destination, int flags) {
+            device.writeToParcel(destination, flags);
+            destination.writeInt(rssi);
+            destination.writeLong(timestampNanos);
+            destination.writeByteArray(record.getBytes());
+        }
+
+        @Override public boolean equals(Object other) {
+            if (this == other) return true;
+            if (!(other instanceof ScanResult result)) return false;
+            return rssi == result.rssi && timestampNanos == result.timestampNanos && device.equals(result.device) &&
+                Arrays.equals(record.getBytes(), result.record.getBytes());
+        }
+
+        @Override public int hashCode() {
+            return Objects.hash(device, rssi, timestampNanos, Arrays.hashCode(record.getBytes()));
+        }
+
         @Override public String toString() { return "ScanResult{device=" + device + ", rssi=" + rssi + ", txPower=" + getTxPower() + "}"; }
     }
 
     public static final class ScanRecord {
+        // AD data type ids, identical to android.bluetooth.le.ScanRecord (android-35).
+        public static final int DATA_TYPE_NONE = -1;
+        public static final int DATA_TYPE_FLAGS = 1;
+        public static final int DATA_TYPE_SERVICE_UUIDS_16_BIT_PARTIAL = 2;
+        public static final int DATA_TYPE_SERVICE_UUIDS_16_BIT_COMPLETE = 3;
+        public static final int DATA_TYPE_SERVICE_UUIDS_32_BIT_PARTIAL = 4;
+        public static final int DATA_TYPE_SERVICE_UUIDS_32_BIT_COMPLETE = 5;
+        public static final int DATA_TYPE_SERVICE_UUIDS_128_BIT_PARTIAL = 6;
+        public static final int DATA_TYPE_SERVICE_UUIDS_128_BIT_COMPLETE = 7;
+        public static final int DATA_TYPE_LOCAL_NAME_SHORT = 8;
+        public static final int DATA_TYPE_LOCAL_NAME_COMPLETE = 9;
+        public static final int DATA_TYPE_TX_POWER_LEVEL = 10;
+        public static final int DATA_TYPE_CLASS_OF_DEVICE = 13;
+        public static final int DATA_TYPE_SIMPLE_PAIRING_HASH_C = 14;
+        public static final int DATA_TYPE_SIMPLE_PAIRING_RANDOMIZER_R = 15;
+        public static final int DATA_TYPE_DEVICE_ID = 16;
+        public static final int DATA_TYPE_SECURITY_MANAGER_OUT_OF_BAND_FLAGS = 17;
+        public static final int DATA_TYPE_SLAVE_CONNECTION_INTERVAL_RANGE = 18;
+        public static final int DATA_TYPE_SERVICE_SOLICITATION_UUIDS_16_BIT = 20;
+        public static final int DATA_TYPE_SERVICE_SOLICITATION_UUIDS_128_BIT = 21;
+        public static final int DATA_TYPE_SERVICE_DATA_16_BIT = 22;
+        public static final int DATA_TYPE_PUBLIC_TARGET_ADDRESS = 23;
+        public static final int DATA_TYPE_RANDOM_TARGET_ADDRESS = 24;
+        public static final int DATA_TYPE_APPEARANCE = 25;
+        public static final int DATA_TYPE_ADVERTISING_INTERVAL = 26;
+        public static final int DATA_TYPE_LE_BLUETOOTH_DEVICE_ADDRESS = 27;
+        public static final int DATA_TYPE_LE_ROLE = 28;
+        public static final int DATA_TYPE_SIMPLE_PAIRING_HASH_C_256 = 29;
+        public static final int DATA_TYPE_SIMPLE_PAIRING_RANDOMIZER_R_256 = 30;
+        public static final int DATA_TYPE_SERVICE_SOLICITATION_UUIDS_32_BIT = 31;
+        public static final int DATA_TYPE_SERVICE_DATA_32_BIT = 32;
+        public static final int DATA_TYPE_SERVICE_DATA_128_BIT = 33;
+        public static final int DATA_TYPE_LE_SECURE_CONNECTIONS_CONFIRMATION_VALUE = 34;
+        public static final int DATA_TYPE_LE_SECURE_CONNECTIONS_RANDOM_VALUE = 35;
+        public static final int DATA_TYPE_URI = 36;
+        public static final int DATA_TYPE_INDOOR_POSITIONING = 37;
+        public static final int DATA_TYPE_TRANSPORT_DISCOVERY_DATA = 38;
+        public static final int DATA_TYPE_LE_SUPPORTED_FEATURES = 39;
+        public static final int DATA_TYPE_CHANNEL_MAP_UPDATE_INDICATION = 40;
+        public static final int DATA_TYPE_PB_ADV = 41;
+        public static final int DATA_TYPE_MESH_MESSAGE = 42;
+        public static final int DATA_TYPE_MESH_BEACON = 43;
+        public static final int DATA_TYPE_MANUFACTURER_SPECIFIC_DATA = 255;
+        public static final int DATA_TYPE_BIG_INFO = 44;
+        public static final int DATA_TYPE_BROADCAST_CODE = 45;
+        public static final int DATA_TYPE_RESOLVABLE_SET_IDENTIFIER = 46;
+        public static final int DATA_TYPE_ADVERTISING_INTERVAL_LONG = 47;
+        public static final int DATA_TYPE_3D_INFORMATION_DATA = 61;
+
+        private static final int DEFAULT_ADVERTISE_FLAGS = 0x06;
+        private static final long BASE_UUID_MSB = 0x0000000000001000L;
+        private static final long BASE_UUID_LSB = 0x800000805f9b34fbL;
+
         private final String name;
         private final List<ParcelUuid> uuids;
+        private final List<ParcelUuid> solicitationUuids;
         private final SparseArray<byte[]> manufacturerData;
         private final Map<ParcelUuid, byte[]> serviceData;
         private final int txPowerLevel;
         private final int appearance;
         private final byte[] rawManufacturerData;
+        private final byte[] rawBytes;
+        private final Map<Integer, byte[]> advertisingData;
+        private final int advertiseFlags;
 
-        ScanRecord(String name, List<ParcelUuid> uuids, SparseArray<byte[]> manufacturerData,
-                   Map<ParcelUuid, byte[]> serviceData, int txPowerLevel, int appearance, byte[] rawManufacturerData) {
+        private ScanRecord(String name, List<ParcelUuid> uuids, SparseArray<byte[]> manufacturerData,
+                           Map<ParcelUuid, byte[]> serviceData, int txPowerLevel, int appearance, byte[] rawManufacturerData,
+                           byte[] rawBytes, Map<Integer, byte[]> advertisingData, int advertiseFlags,
+                           List<ParcelUuid> solicitationUuids) {
             this.name = name;
             this.uuids = uuids;
+            this.solicitationUuids = solicitationUuids;
             this.manufacturerData = manufacturerData;
             this.serviceData = serviceData;
             this.txPowerLevel = txPowerLevel;
             this.appearance = appearance;
             this.rawManufacturerData = rawManufacturerData;
+            this.rawBytes = rawBytes;
+            this.advertisingData = advertisingData;
+            this.advertiseFlags = advertiseFlags;
         }
 
         public String getDeviceName() { return name; }
         public List<ParcelUuid> getServiceUuids() { return new ArrayList<>(uuids); }
+
+        /** Service solicitation UUIDs (AD types 0x14/0x1F/0x15); empty when none were advertised. */
+        public List<ParcelUuid> getServiceSolicitationUuids() { return new ArrayList<>(solicitationUuids); }
+
+        /**
+         * AD flags byte (AD type 0x01), or -1 when absent. scan.result has no flags field, so the
+         * canonical advertisement built from the structured frame defaults to 0x06 (LE general
+         * discoverable, BR/EDR not supported); a fixture may override it with "advertiseFlags".
+         */
+        public int getAdvertiseFlags() { return advertiseFlags; }
+
+        /**
+         * Raw advertisement bytes (AD structures). The WS scan.result frame carries only structured
+         * fields, so these bytes are synthesized from them: flags, complete UUID lists, local name,
+         * TX power, appearance, solicitation UUIDs, service data and manufacturer data, in that
+         * order. Every getter below is parsed back from these same bytes, so encode/decode is a
+         * lossless round trip. Bytes are in on-air (little-endian) order, like real ScanRecord bytes.
+         */
+        public byte[] getBytes() { return rawBytes.clone(); }
+
+        /** AD data type -> payload (without length/type) for every AD structure in getBytes(). */
+        public Map<Integer, byte[]> getAdvertisingDataMap() {
+            Map<Integer, byte[]> copy = new LinkedHashMap<>();
+            for (Map.Entry<Integer, byte[]> entry : advertisingData.entrySet()) copy.put(entry.getKey(), entry.getValue().clone());
+            return copy;
+        }
 
         /**
          * Android convention: the first two manufacturer bytes are a little-endian company id
@@ -766,18 +1009,30 @@ public final class BridgeBle {
         /** Own extension: the complete manufacturer bytes, company id included. Null when absent. */
         public byte[] getRawManufacturerData() { return rawManufacturerData == null ? null : rawManufacturerData.clone(); }
 
+        @Override public String toString() {
+            return "ScanRecord{advertiseFlags=" + advertiseFlags + ", serviceUuids=" + uuids +
+                ", solicitationUuids=" + solicitationUuids + ", manufacturerData=" + manufacturerData +
+                ", serviceData=" + serviceData + ", txPowerLevel=" + txPowerLevel +
+                ", appearance=" + appearance + ", deviceName=" + name + ", rawBytes=" + rawBytes.length + "}";
+        }
+
+        /**
+         * Builds the canonical advertisement for a scan.result frame, then parses it back. Optional
+         * frame fields: advertiseFlags (default 0x06; negative omits the AD) and
+         * serviceSolicitationUuids (same UUID text forms as serviceUuids).
+         */
         static ScanRecord parse(JSONObject frame) {
-            var uuids = new ArrayList<ParcelUuid>();
+            List<ParcelUuid> uuids = new ArrayList<>();
             JSONArray values = frame.optJSONArray("serviceUuids");
             if (values != null) for (int index = 0; index < values.length(); index++) {
                 try { uuids.add(parcelUuid(values.getString(index))); }
                 catch (JSONException | IllegalArgumentException ignored) {}
             }
-            SparseArray<byte[]> manufacturers = new SparseArray<>();
-            byte[] rawManufacturer = decodeHex(frame.optString("manufacturerData", null));
-            if (rawManufacturer != null && rawManufacturer.length >= 2) {
-                int companyId = (rawManufacturer[0] & 0xff) | ((rawManufacturer[1] & 0xff) << 8);
-                manufacturers.put(companyId, Arrays.copyOfRange(rawManufacturer, 2, rawManufacturer.length));
+            List<ParcelUuid> solicitationUuids = new ArrayList<>();
+            JSONArray solicited = frame.optJSONArray("serviceSolicitationUuids");
+            if (solicited != null) for (int index = 0; index < solicited.length(); index++) {
+                try { solicitationUuids.add(parcelUuid(solicited.getString(index))); }
+                catch (JSONException | IllegalArgumentException ignored) {}
             }
             Map<ParcelUuid, byte[]> services = new LinkedHashMap<>();
             JSONArray serviceEntries = frame.optJSONArray("serviceData");
@@ -789,10 +1044,170 @@ public final class BridgeBle {
                     if (uuid != null && data != null) services.put(uuid, data);
                 } catch (JSONException | IllegalArgumentException ignored) {}
             }
+            byte[] rawManufacturer = decodeHex(frame.optString("manufacturerData", null));
             int txPower = frame.optInt("txPower", Integer.MIN_VALUE);
             int appearance = frame.optInt("appearance", -1);
-            return new ScanRecord(frame.optString("name", null), uuids, manufacturers,
-                Collections.unmodifiableMap(services), txPower, appearance, rawManufacturer);
+            int advertiseFlags = frame.optInt("advertiseFlags", DEFAULT_ADVERTISE_FLAGS);
+            byte[] rawBytes = encode(frame.optString("name", null), uuids, rawManufacturer, services,
+                txPower, appearance, advertiseFlags, solicitationUuids);
+            return fromRaw(rawBytes);
+        }
+
+        /**
+         * Parses real on-air AD structures (length, type, payload; terminated by 0 or end of array).
+         * Unknown, zero-length and truncated trailing structures are ignored rather than throwing.
+         */
+        static ScanRecord fromRaw(byte[] raw) {
+            byte[] bytes = raw == null ? new byte[0] : raw.clone();
+            List<ParcelUuid> uuids = new ArrayList<>();
+            List<ParcelUuid> solicitationUuids = new ArrayList<>();
+            SparseArray<byte[]> manufacturers = new SparseArray<>();
+            Map<ParcelUuid, byte[]> services = new LinkedHashMap<>();
+            Map<Integer, byte[]> advertisingData = new LinkedHashMap<>();
+            byte[] rawManufacturer = null;
+            String name = null;
+            int txPower = Integer.MIN_VALUE;
+            int appearance = -1;
+            int flags = -1;
+            int offset = 0;
+            while (offset < bytes.length) {
+                int length = bytes[offset] & 0xff;
+                if (length == 0) break; // early-terminator / padding
+                if (offset + 1 + length > bytes.length) break; // truncated AD structure
+                int type = bytes[offset + 1] & 0xff;
+                byte[] payload = Arrays.copyOfRange(bytes, offset + 2, offset + 1 + length);
+                offset += 1 + length;
+                advertisingData.put(type, payload);
+                switch (type) {
+                    case 0x01: flags = payload.length > 0 ? payload[0] & 0xff : -1; break;
+                    case 0x02: case 0x03: appendDecodedUuids(uuids, payload, 2); break;
+                    case 0x04: case 0x05: appendDecodedUuids(uuids, payload, 4); break;
+                    case 0x06: case 0x07: appendDecodedUuids(uuids, payload, 16); break;
+                    case 0x14: case 0x1F: case 0x15: {
+                        int width = type == 0x14 ? 2 : type == 0x1F ? 4 : 16;
+                        appendDecodedUuids(solicitationUuids, payload, width);
+                        break;
+                    }
+                    case 0x08: if (name == null) name = new String(payload, StandardCharsets.UTF_8); break;
+                    case 0x09: name = new String(payload, StandardCharsets.UTF_8); break;
+                    case 0x0A: if (payload.length > 0) txPower = payload[0]; break;
+                    case 0x19: if (payload.length >= 2) appearance = (payload[0] & 0xff) | ((payload[1] & 0xff) << 8); break;
+                    case 0x16: case 0x20: case 0x21: {
+                        int width = type == 0x16 ? 2 : type == 0x20 ? 4 : 16;
+                        if (payload.length >= width) {
+                            services.put(new ParcelUuid(decodeUuid(payload, 0, width)),
+                                Arrays.copyOfRange(payload, width, payload.length));
+                        }
+                        break;
+                    }
+                    case 0xFF: {
+                        rawManufacturer = payload;
+                        if (payload.length >= 2) {
+                            int companyId = (payload[0] & 0xff) | ((payload[1] & 0xff) << 8);
+                            manufacturers.put(companyId, Arrays.copyOfRange(payload, 2, payload.length));
+                        }
+                        break;
+                    }
+                    default: break;
+                }
+            }
+            return new ScanRecord(name, uuids, manufacturers, Collections.unmodifiableMap(services), txPower,
+                appearance, rawManufacturer, bytes, advertisingData, flags, solicitationUuids);
+        }
+
+        private static byte[] encode(String name, List<ParcelUuid> uuids, byte[] rawManufacturer,
+                                     Map<ParcelUuid, byte[]> serviceData, int txPower, int appearance,
+                                     int advertiseFlags, List<ParcelUuid> solicitationUuids) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            if (advertiseFlags >= 0 && advertiseFlags <= 0xff) appendAd(out, 0x01, new byte[] { (byte) advertiseFlags });
+            appendUuidLists(out, uuids, 0x03, 0x05, 0x07);
+            if (name != null) appendAd(out, 0x09, name.getBytes(StandardCharsets.UTF_8));
+            if (txPower != Integer.MIN_VALUE) appendAd(out, 0x0A, new byte[] { (byte) txPower });
+            if (appearance >= 0 && appearance <= 0xffff) appendAd(out, 0x19, new byte[] { (byte) appearance, (byte) (appearance >>> 8) });
+            appendUuidLists(out, solicitationUuids, 0x14, 0x1F, 0x15);
+            for (Map.Entry<ParcelUuid, byte[]> entry : serviceData.entrySet()) {
+                if (entry.getKey() == null) continue;
+                UUID uuid = entry.getKey().getUuid();
+                int width = uuidWidth(uuid);
+                byte[] id = uuidBytes(uuid, width);
+                byte[] value = entry.getValue() == null ? new byte[0] : entry.getValue();
+                byte[] payload = new byte[id.length + value.length];
+                System.arraycopy(id, 0, payload, 0, id.length);
+                System.arraycopy(value, 0, payload, id.length, value.length);
+                appendAd(out, width == 2 ? 0x16 : width == 4 ? 0x20 : 0x21, payload);
+            }
+            if (rawManufacturer != null) appendAd(out, 0xFF, rawManufacturer);
+            return out.toByteArray();
+        }
+
+        private static void appendAd(ByteArrayOutputStream out, int type, byte[] payload) {
+            out.write(payload.length + 1);
+            out.write(type & 0xff);
+            out.write(payload, 0, payload.length);
+        }
+
+        private static void appendUuidLists(ByteArrayOutputStream out, List<ParcelUuid> values, int type16, int type32, int type128) {
+            for (int width : new int[] { 2, 4, 16 }) {
+                ByteArrayOutputStream payload = new ByteArrayOutputStream();
+                for (ParcelUuid value : values) {
+                    if (value == null) continue;
+                    UUID uuid = value.getUuid();
+                    if (uuidWidth(uuid) == width) payload.writeBytes(uuidBytes(uuid, width));
+                }
+                if (payload.size() > 0) appendAd(out, width == 2 ? type16 : width == 4 ? type32 : type128, payload.toByteArray());
+            }
+        }
+
+        private static void appendDecodedUuids(List<ParcelUuid> target, byte[] payload, int width) {
+            for (int offset = 0; offset + width <= payload.length; offset += width) {
+                target.add(new ParcelUuid(decodeUuid(payload, offset, width)));
+            }
+        }
+
+        /** 2, 4 or 16: how many on-air bytes a UUID occupies (16-bit/32-bit Bluetooth base UUIDs). */
+        private static int uuidWidth(UUID uuid) {
+            if (uuid.getLeastSignificantBits() != BASE_UUID_LSB) return 16;
+            long msb = uuid.getMostSignificantBits();
+            if ((msb & 0xffffffffL) != 0x1000L) return 16;
+            long high = msb >>> 32;
+            if (high == 0) return 16;
+            return (high >>> 16) == 0 ? 2 : 4;
+        }
+
+        /** On-air UUID bytes are little-endian: 16/32-bit numeric value or reversed 128-bit UUID. */
+        private static byte[] uuidBytes(UUID uuid, int width) {
+            byte[] bytes = new byte[width];
+            long msb = uuid.getMostSignificantBits();
+            if (width == 2) {
+                long value = (msb >>> 32) & 0xffffL;
+                bytes[0] = (byte) value;
+                bytes[1] = (byte) (value >>> 8);
+            } else if (width == 4) {
+                long value = (msb >>> 32) & 0xffffffffL;
+                for (int index = 0; index < 4; index++) bytes[index] = (byte) (value >>> (8 * index));
+            } else {
+                long lsb = uuid.getLeastSignificantBits();
+                for (int index = 0; index < 8; index++) bytes[index] = (byte) (lsb >>> (8 * index));
+                for (int index = 0; index < 8; index++) bytes[8 + index] = (byte) (msb >>> (8 * index));
+            }
+            return bytes;
+        }
+
+        private static UUID decodeUuid(byte[] data, int offset, int width) {
+            if (width == 2) {
+                long value = (data[offset] & 0xffL) | ((data[offset + 1] & 0xffL) << 8);
+                return new UUID((value << 32) | BASE_UUID_MSB, BASE_UUID_LSB);
+            }
+            if (width == 4) {
+                long value = 0;
+                for (int index = 0; index < 4; index++) value |= (data[offset + index] & 0xffL) << (8 * index);
+                return new UUID((value << 32) | BASE_UUID_MSB, BASE_UUID_LSB);
+            }
+            long lsb = 0;
+            long msb = 0;
+            for (int index = 0; index < 8; index++) lsb |= (data[offset + index] & 0xffL) << (8 * index);
+            for (int index = 0; index < 8; index++) msb |= (data[offset + 8 + index] & 0xffL) << (8 * index);
+            return new UUID(msb, lsb);
         }
 
         private static ParcelUuid parcelUuid(String text) {
@@ -876,6 +1291,8 @@ public final class BridgeBle {
         private final String id = UUID.randomUUID().toString();
         private final HashSet<BluetoothGattCharacteristic> notifications = new HashSet<>();
         private final HashSet<BluetoothGattCharacteristic> indications = new HashSet<>();
+        /** Local registration toggled by setCharacteristicNotification(); not a wire subscription. */
+        private final HashSet<BluetoothGattCharacteristic> localNotifications = new HashSet<>();
         private volatile List<BluetoothGattService> services = Collections.emptyList();
         private volatile boolean connected;
         private volatile boolean ended;
@@ -1066,9 +1483,17 @@ public final class BridgeBle {
             });
         }
 
+        /**
+         * Android semantics: toggles only the local notification/indication registration and
+         * never sends a subscribe request. The peripheral subscription is driven by writing the
+         * CCCD (0x2902) through writeDescriptor(); notifications are delivered only while both the
+         * local registration is enabled and the CCCD subscription succeeded. This keeps one
+         * physical subscribe per CCCD enable instead of duplicating server hooks/rules.
+         */
         public boolean setCharacteristicNotification(BluetoothGattCharacteristic characteristic, boolean enabled) {
             if (!owns(characteristic) || !canNotify(characteristic)) return false;
-            subscribe(characteristic, enabled, (result, status) -> {});
+            if (enabled) localNotifications.add(characteristic);
+            else localNotifications.remove(characteristic);
             return true;
         }
 
@@ -1083,8 +1508,24 @@ public final class BridgeBle {
                 boolean enableIndication = Arrays.equals(value, BluetoothGattDescriptor.ENABLE_INDICATION_VALUE);
                 boolean disable = Arrays.equals(value, BluetoothGattDescriptor.DISABLE_NOTIFICATION_VALUE);
                 if (!enableNotification && !enableIndication && !disable) return WRITE_ERROR;
-                subscribe(descriptor.getCharacteristic(), !disable, disable ? null : enableIndication,
-                    (result, status) -> callback.onDescriptorWrite(this, descriptor, status));
+                BluetoothGattCharacteristic characteristic = descriptor.getCharacteristic();
+                // Idempotent CCCD writes: when the mock subscription already matches the requested
+                // state, complete the descriptor write without sending a duplicate subscribe that
+                // would re-fire server hooks/rules.
+                boolean alreadyInTargetState = disable
+                    ? !notifications.contains(characteristic)
+                    : notifications.contains(characteristic) && indications.contains(characteristic) == enableIndication;
+                if (alreadyInTargetState) {
+                    descriptor.setValue(value.clone());
+                    MAIN.post(() -> {
+                        if (connected && !ended && !closing) callback.onDescriptorWrite(this, descriptor, SUCCESS);
+                    });
+                    return SUCCESS;
+                }
+                subscribe(characteristic, !disable, disable ? null : enableIndication, (result, status) -> {
+                    if (status == SUCCESS) descriptor.setValue(value.clone());
+                    callback.onDescriptorWrite(this, descriptor, status);
+                });
                 return SUCCESS;
             }
             submit("descriptor.write", key(descriptor, "value", Base64.encodeToString(value, Base64.NO_WRAP)), (result, status) -> {
@@ -1275,6 +1716,7 @@ public final class BridgeBle {
             services = Collections.emptyList();
             notifications.clear();
             indications.clear();
+            localNotifications.clear();
             // Queued writes die with the link (no callbacks, like an in-flight write on disconnect).
             writeQueue.clear();
             writeActive = false;
@@ -1307,7 +1749,7 @@ public final class BridgeBle {
                 if (service == null) return;
                 BluetoothGattCharacteristic characteristic = service.getCharacteristic(UUID.fromString(characteristicUuid));
                 byte[] bytes = decode(frame);
-                if (characteristic == null || !notifications.contains(characteristic) || bytes == null) return;
+                if (characteristic == null || !notifications.contains(characteristic) || !localNotifications.contains(characteristic) || bytes == null) return;
                 characteristic.setValue(bytes.clone());
                 try {
                     callback.onCharacteristicChanged(this, characteristic, bytes);

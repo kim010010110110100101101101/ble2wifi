@@ -52,6 +52,15 @@ jobs:
       - name: Workspace static check (root)
         run: npm run check
 
+      - name: Tooling tests, SDK self-check tests and example smokes
+        run: |
+          npm run test:tools
+          npm run example:custom-device
+          npm run example:hooks-pack
+
+      - name: Clean-install smoke for packed simulator tarball
+        run: npm run test:pack
+
       - name: Release readiness check
         run: node scripts/release-check.mjs
 
@@ -132,6 +141,21 @@ jobs:
         working-directory: simulator
         run: npm run test:ios
 
+      - name: Install CocoaPods dependencies for the iOS Demos
+        working-directory: ios/demo
+        run: pod install
+
+      - name: Build Swift and Objective-C Demos for iOS Simulator
+        working-directory: ios/demo
+        run: |
+          set -o pipefail
+          xcodebuild -workspace BLE2WiFiDemo.xcworkspace -scheme BLE2WiFiDemo -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build
+          xcodebuild -workspace BLE2WiFiDemo.xcworkspace -scheme BLE2WiFiObjCDemo -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build
+
   android:
     name: Android SDK + Demo build
     runs-on: ubuntu-latest
@@ -159,6 +183,24 @@ jobs:
           ./gradlew --no-daemon -p sdk publish
           ./gradlew --no-daemon -p demo assembleDebug
 
+      - name: Run Android JVM tests (JUnit + Robolectric + OkHttp MockWebServer)
+        working-directory: android
+        run: ./gradlew --no-daemon -p sdk :runtime:testReleaseUnitTest
+
+      - name: Audit Hook API surface against android-35
+        run: node scripts/android-api-diff.mjs
+
+      - name: Verify bundled legal files in built Android artifacts
+        run: |
+          set -euo pipefail
+          AAR=$(find android/sdk/build/demo-maven -name 'runtime-*.aar' -print -quit)
+          JAR=$(find android/sdk/build/demo-maven -name 'hook-*.jar' -print -quit)
+          test -n "$AAR" && test -n "$JAR"
+          for name in LICENSE NOTICE THIRD_PARTY_NOTICES.md; do
+            unzip -Z1 "$AAR" | grep -qx "assets/licenses/$name"
+            jar tf "$JAR" | grep -qx "META-INF/$name"
+          done
+
       - name: Upload Android build artifacts
         uses: actions/upload-artifact@v7
         with:
@@ -168,3 +210,52 @@ jobs:
             android/demo/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
+
+  android-emulator:
+    name: Android emulator runtime smoke
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android SDK platform 35 and build-tools
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Build Runtime/Hook and Debug Demo APK
+        working-directory: android
+        run: |
+          ./gradlew --no-daemon -p sdk publish
+          ./gradlew --no-daemon -p demo assembleDebug
+
+      # The driver starts the WS fixture, installs the built APK, adb-reverses the fixture
+      # ports, launches GenericSmokeActivity (41 checks), GattStatusSmokeActivity (9 checks)
+      # and IntegrationActivity (legacy Echo), asserts each PASS in logcat, then cleans up.
+      - name: Run Android emulator smoke
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: node scripts/android-smoke.mjs --serial emulator-5554 --skip-build

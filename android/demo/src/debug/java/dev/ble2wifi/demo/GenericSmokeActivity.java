@@ -200,6 +200,8 @@ public final class GenericSmokeActivity extends Activity {
         private boolean longWriteOk;
         private boolean finalRead;
         private boolean finalNotify;
+        private boolean readFff1Passed;
+        private boolean autoPairBondChecked;
         private boolean disconnecting;
         private boolean smallMtuRequested;
         private boolean smallMtuOk;
@@ -310,8 +312,24 @@ public final class GenericSmokeActivity extends Activity {
                 bondEvents.add(state + "<" + previous);
                 append("Bond broadcast: state=" + state + " previous=" + previous + " device=" + extra.getAddress());
                 if (phase == 2 && state == BluetoothDevice.BOND_BONDED) pendingBondCompleted();
+                else if (phase == 1) maybeCheckAutoPairBondBroadcasts();
             }
         };
+
+        // Bond broadcasts are delivered asynchronously by the platform, so the read callback after
+        // the automatic pair retry can arrive before the BONDED broadcast. Wait for both events
+        // instead of asserting on bondEvents inside onCharacteristicRead (cold-boot flake).
+        private void maybeCheckAutoPairBondBroadcasts() {
+            if (phase != 1 || !readFff1Passed || autoPairBondChecked || bondEvents.size() < 2) return;
+            if (bondEvents.size() != 2 || !"11<10".equals(bondEvents.get(0)) || !"12<11".equals(bondEvents.get(1))) {
+                finish(false, "auto-pair bond broadcasts mismatch: " + bondEvents);
+                return;
+            }
+            autoPairBondChecked = true;
+            pass("auto-pair bond broadcasts: 11<10 (BONDING) then 12<11 (BONDED); getBondedDevices contains device");
+            step = "read-battery-fault";
+            if (!link.readCharacteristic(battery)) finish(false, "Battery fault read rejected");
+        }
 
         private byte[] addressBytes(String address) {
             String[] parts = address.split(":");
@@ -590,17 +608,13 @@ public final class GenericSmokeActivity extends Activity {
                         return;
                     }
                     pass("read FFF1 = 07 after automatic pair retry (getBondState=BOND_BONDED)");
-                    if (bondEvents.size() != 2 || !"11<10".equals(bondEvents.get(0)) || !"12<11".equals(bondEvents.get(1))) {
-                        finish(false, "auto-pair bond broadcasts mismatch: " + bondEvents);
-                        return;
-                    }
                     if (!adapter.getBondedDevices().contains(device)) {
                         finish(false, "getBondedDevices missing device after auto pair");
                         return;
                     }
-                    pass("auto-pair bond broadcasts: 11<10 (BONDING) then 12<11 (BONDED); getBondedDevices contains device");
-                    step = "read-battery-fault";
-                    if (!gatt.readCharacteristic(battery)) finish(false, "Battery fault read rejected");
+                    readFff1Passed = true;
+                    step = "auto-pair-bond";
+                    maybeCheckAutoPairBondBroadcasts();
                 } else if ("read-battery-fault".equals(step)) {
                     if (status != 0x02) { finish(false, "battery fault read expected status 2, got " + status); return; }
                     pass("read 180F/2A19 one-shot fault -> onCharacteristicRead status 2 (0x02)");

@@ -42,7 +42,7 @@ related events. Unsolicited messages use `{"v":1,"kind":"event","event":"..."}`.
 
 | Op | Extra request fields | Success payload / events |
 | --- | --- | --- |
-| `scan.start` | `scanId`, `serviceUuids` (any match; empty = all) | `scan.result` events with `scanId`, `deviceId` (UUID), `address`, `name`, `rssi`, `serviceUuids`; generic devices may additionally include configured `manufacturerData`, `serviceData`, `txPower`, `appearance` |
+| `scan.start` | `scanId`, `serviceUuids` (any match; empty = all) | `scan.result` events with `scanId`, `deviceId` (UUID), `address`, `name`, `rssi`, `serviceUuids`; generic devices may additionally include configured `manufacturerData`, `serviceData`, `txPower`, `appearance`, `advertiseFlags` and `serviceSolicitationUuids` |
 | `scan.stop` | `scanId` | Stops that scan |
 | `connect` | `connectionId`, `deviceId` or `address` | Opens the link |
 | `disconnect` | `connectionId` | Closes the link |
@@ -115,7 +115,9 @@ Optional capability semantics (all default to current behavior):
   offsets (0x07 on mismatch) and applies hooks/rules only when the final chunk is
   committed. A single block above the chunk limit returns `Value exceeds MTU payload
   (N bytes)`; the cumulative total above `writeLimit` returns `Value exceeds write
-  limit (N bytes)`. Without an MTU the old single-block path applies. iOS/Android
+  limit (N bytes)` immediately when a non-final fragment crosses the total limit
+  (pending fragments are discarded, so it cannot grow past `writeLimit`). Without
+  an MTU the old single-block path applies. iOS/Android
   SDKs split automatically when their known MTU makes a value exceed the chunk limit
   and only call the App callback once at the end. This is application-level
   fragmentation, not real ATT prepare/execute. Legacy/Echo writes remain capped at
@@ -144,15 +146,20 @@ Optional capability semantics (all default to current behavior):
   semantics: `descriptors` stays nil until `discoverDescriptors(for:)`; Android
   exposes them after service discovery) and preserve subscription via CCCD/subscribe.
 - **Advertising extras** — `peripheral.manufacturerData` (Hex), `serviceData`
-  (`[{uuid,hex}]`), `txPower` and `appearance` are emitted in `scan.result` only
-  when configured. Mapped SDKs expose the first three through standard APIs
+  (`[{uuid,hex}]`), `txPower`, `appearance`, `advertiseFlags` (0–255) and
+  `serviceSolicitationUuids` (max 16 UUIDs, normalized to 128-bit) are emitted in
+  `scan.result` only when configured. Mapped SDKs expose the first three through standard APIs
   (iOS advertisement keys; Android ScanRecord methods). For Android,
   `manufacturerData` is treated as raw BLE manufacturer data: the first two bytes
   are the little-endian company ID, the remainder is the company payload; iOS
   receives the full raw Data. `appearance` has no standard scan-record API on
   iOS (not exposed); Android additionally exposes Mock-only `getAppearance()` /
   `getRawManufacturerData()` helpers (not in android.jar), while WS
-  `scan.result` always carries it.
+  `scan.result` always carries it. Android also synthesizes raw AD bytes from the
+  structured fields (`advertiseFlags`, local name, service/solicitation UUIDs,
+  txPower, appearance, service data, manufacturer data) for `ScanRecord.getBytes()`
+  and `getAdvertisingDataMap()`; without configured `advertiseFlags` it uses
+  `0x06` so existing profiles stay compatible.
 - **Still outside this round** — real HCI/radio, SMP pairing/encryption, system
   pairing UI and real Android system bond broadcasts (Mock emits BONDING/BONDED via
   a proxy receiver), system HID/ANCS services, real ATT MTU negotiation, actual

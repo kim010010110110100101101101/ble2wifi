@@ -480,7 +480,10 @@ function resolveReplayTarget(options) {
     throw new CaptureError('options.url / options.endpoint 必须为 ws:// 地址', { code: 'REPLAY_OPTIONS' });
   }
   let text = candidate.trim();
-  if (!/^[a-z][a-z0-9+.-]*:/i.test(text)) text = 'ws://' + text;
+  // Only treat an actual `scheme://` prefix as a scheme. A bare `localhost:8765`
+  // or `devbox.local:8765` would otherwise be mistaken for a custom scheme and
+  // rejected instead of having the documented default ws:// prefix added.
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) text = 'ws://' + text;
   let parsed;
   try { parsed = new URL(text); } catch {
     throw new CaptureError('WS 地址无效：' + JSON.stringify(candidate), { code: 'REPLAY_OPTIONS' });

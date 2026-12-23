@@ -12,11 +12,19 @@ export { device };
 const path = '/ble';
 const limit = 64 * 1024;
 
+// Hosts that are loopback-only and therefore safe to listen on without a Bearer
+// token: IPv4 127.0.0.0/8, IPv6 ::1 and the conventional localhost name.
+export function isLoopbackHost(host) {
+  if (typeof host !== 'string') return false;
+  const lower = host.trim().toLowerCase();
+  return lower === 'localhost' || lower === '::1' || lower === '[::1]' || /^127(?:\.\d{1,3}){3}$/.test(lower);
+}
+
 // WS v1 server composed from a driver: { project } -> legacy VCI driver, { device } -> generic
 // device runtime (raw DeviceProfile / compiled device / built-in pack), no arguments -> Echo.
 export function startSimulator({ host = '127.0.0.1', port = 8765, bearerToken, onActivity = () => {},
   matchWrite, project: compiled, device: deviceInput, devices: devicesInput, echo = true, hooks, clock, scheduler } = {}) {
-  if (host !== '127.0.0.1' && !bearerToken) throw new Error('LAN listening requires a Bearer token');
+  if (!isLoopbackHost(host) && !bearerToken) throw new Error('LAN listening requires a Bearer token');
   const devicesMode = devicesInput !== undefined;
   if (devicesMode) {
     if (deviceInput !== undefined && deviceInput !== null) throw new Error('devices cannot be combined with device or project');

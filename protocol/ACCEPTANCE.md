@@ -1,5 +1,29 @@
 # 测试与验收（指令体项目 + 通用设备模拟）
 
+## 后续修复验证：2026-12-23 Round 5（按开源 review 逐条修复）
+
+本轮针对模块缺口完成：模拟器 3 个确认缺陷、iOS/Android 单请求超时隔离、Android 28 项 JVM/Robolectric 测试与 API 表面审计、Android 模拟器 smoke 自动化、许可证/PII/tag 发布门禁、iOS 两个 Demo 的 Simulator CI 构建、社区与发布文档。可复现命令见 [README.md](../README.md#运行测试) 与 [RELEASING.md](../RELEASING.md)。
+
+| 验证 | 结果 | 命令 / 证据 |
+| --- | --- | --- |
+| 模拟器 / CLI / 协议 / Pack / 抓包 | **192 / 192 通过**（新增分片累计上限、localhost/::1、域名抓包 URL 回归） | `npm --prefix simulator test` |
+| Electron 后端 | **79 / 79 通过** | `npm --prefix electron test` |
+| Playwright UI + native Electron | **41 / 41 通过** | `npm --prefix electron run test:ui` |
+| Swift SDK 集成 | **13 / 13 通过**；Swift Demo 与 ObjC Demo 均 `xcodebuild ... -sdk iphonesimulator` 成功（ObjC 头已映射 `CBDescriptor`） | `npm --prefix simulator run test:ios`；xcodebuild 两 scheme |
+| 静态检查 | **88 个 JS 文件** `node --check` + 两包 ESLint 通过（新增 root scripts 检查） | `npm run check` |
+| 工具测试 / 示例 | tools **11 / 11**；custom-device 14 checks；hooks Pack 6 checks | `npm run test:tools`、`npm run example:*` |
+| 打包安装烟测 | npm tarball **32 files**（含 3 份法律文件）；干净目录安装后两 bin + JS API **6 checks PASS** | `npm run test:pack` |
+| Android JVM 测试 | **28 / 28 通过**（JUnit 4 + Robolectric 4.14.1 + OkHttp MockWebServer；`--rerun-tasks` 复核） | `npm run android:test` |
+| Android API 审计 | **308 / 308 成员覆盖，0 missing / 0 conflicts**（9 个被 Hook 重映射类型 vs android-35） | `npm run android:api-diff` |
+| Android 模拟器 smoke | 临时 API 35 arm64 AVD：Generic **41 checks**、GattStatus **9 checks**、Echo **PASS**；`--create-avd` 与 CI 用 `--serial --skip-build` 两路径均通过 | `npm run android:smoke -- --avd <新AVD> --create-avd`；日志 `/tmp/android-smoke-final.log`、`/tmp/android-smoke-serial2.log` |
+| iOS Swift 测试 | **13 / 13 通过**（8s 超时仅失败当前请求；非传输断开不关会话） | `npm --prefix simulator run test:ios` |
+| 发布就绪检查 | 无 tag：**28 passed / 0 failed**；带 `--tag v0.1.1` 见发布记录 | `npm run release:check` / `node scripts/release-check.mjs --tag v0.1.1` |
+| Android 产物法律文件 | AAR `assets/licenses/{LICENSE,NOTICE,THIRD_PARTY_NOTICES.md}`；Hook JAR `META-INF/{LICENSE,NOTICE,THIRD_PARTY_NOTICES.md}`（`unzip`/`jar tf` 实查） | 构建后检查见 CI |
+
+**未因此改变的边界**：外部真实目标 App、Android 实体真机、iOS 真机通用可选能力、Windows 原生 e2e、CI 在真实 GitHub 运行、npm/Maven/CocoaPods 远端发布仍为 BLOCKED / NOT RUN；Android smoke 为模拟器证据，不能替代真机。抓包仍无自动录制器、行为仍无图形编辑器、Electron 仍无签名安装包、UI/核心长文档仍以中文为主。
+
+**公开仓库前仍需人工**：确认真实 GitHub 仓库/命名空间并替换假设 URL/CODEOWNERS；脱敏历史提交（本轮开始前 15 个提交含旧作者邮箱与未脱敏文档，见 [RELEASING.md](../RELEASING.md)）；实际 push/tag、registry 凭据与签名/公证；真实目标 App/真机验收。
+
 ## 最新验证：2026-12-23 Round 4（开源化收尾）
 
 按 review 清单逐项实现：**hooks/Pack 加载入口（CLI + Electron）→ 通用抓包导入/回放 → SDK 缺口清单与兼容性自检 → 真实目标 App/硬件验收 → LICENSE / CI / 正式包发布 / 英文 README**。计划与边界见 [docs/open-source-readiness-plan.md](../docs/open-source-readiness-plan.md)。

@@ -31,7 +31,7 @@ async function startCli(args) {
     const timer = setTimeout(() => rejectEndpoint(new Error(`CLI startup timeout: ${stderr || stdout}`)), 8000);
     child.stdout.on('data', (chunk) => {
       stdout += chunk;
-      const match = stdout.match(/Endpoint: (ws:\/\/127\.0\.0\.1:(\d+)\/ble)/);
+      const match = stdout.match(/Endpoint: (ws:\/\/[^\s]+:(\d+)\/ble)/);
       if (match) { clearTimeout(timer); resolveEndpoint(match[1]); }
     });
     child.once('exit', (code) => { clearTimeout(timer); rejectEndpoint(new Error(`CLI exited early (${code}): ${stderr || stdout}`)); });
@@ -191,6 +191,27 @@ test('serve-profile --host 0.0.0.0 generates and prints a bearer token', async (
   } finally {
     child.kill('SIGTERM');
     await new Promise((resolveExit) => { const timer = setTimeout(() => { child.kill('SIGKILL'); resolveExit(); }, 2500); child.once('exit', () => { clearTimeout(timer); resolveExit(); }); });
+  }
+});
+
+test('serve-profile --host localhost and ::1 listen without requiring a token', async (context) => {
+  for (const host of ['localhost', '::1']) {
+    const server = await startCli(['--profile', example, '--host', host]);
+    context.after(() => server.close());
+    const printedHost = host.includes(':') ? '[' + host + ']' : host;
+    const escapedHost = printedHost.replaceAll('[', '\\[').replaceAll(']', '\\]');
+    assert.match(server.stdout(), new RegExp('Endpoint: ws://' + escapedHost + ':\\d+/ble'));
+    assert.doesNotMatch(server.stdout(), /Bearer token:/);
+    const client = await connectClient(server.endpoint);
+    try {
+      const scan = await client.request('scan.start', { scanId: 'loop-' + host });
+      assert.equal(scan.ok, true);
+      const result = await client.waitEvent((event) => event.event === 'scan.result');
+      assert.equal(result.name, 'Custom-Sensor');
+    } finally {
+      client.socket.close();
+      await server.close();
+    }
   }
 });
 

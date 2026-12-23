@@ -319,14 +319,18 @@ test('extended advertising fields are opt-in and normalized; defaults stay absen
   assert.equal(plainRuntime.matchesScan([]), true);
   assert.equal(plainRuntime.matchesScan(['FFF0']), true);
   assert.equal(plainRuntime.matchesScan(['1234']), false);
-  const adv = compileDevice(simpleProfile({ peripheral: { address: '02:00:00:00:00:91', name: 'Adv', manufacturerData: 'ff 01 ab', serviceData: [{ uuid: '180F', hex: '56' }], txPower: -4, appearance: 0x0340 } }));
+  const adv = compileDevice(simpleProfile({ peripheral: { address: '02:00:00:00:00:91', name: 'Adv', manufacturerData: 'ff 01 ab', serviceData: [{ uuid: '180F', hex: '56' }], txPower: -4, appearance: 0x0340, advertiseFlags: 0x1a, serviceSolicitationUuids: ['1812', '1813'] } }));
   const advRuntime = runtimeFor(adv).runtime;
   assert.equal(advRuntime.matchesScan(['180F']), true);
   assert.equal(advRuntime.matchesScan(['FFFF']), false);
   assert.deepEqual(adv.peripheral, { deviceId: adv.profile.peripheral.deviceId, address: '02:00:00:00:00:91', name: 'Adv', rssi: -46,
-    serviceUuids: [u16('FFF0'), u16('180F')], manufacturerData: 'FF01AB', serviceData: [{ uuid: u16('180F'), hex: '56' }], txPower: -4, appearance: 0x0340 });
+    serviceUuids: [u16('FFF0'), u16('180F')], manufacturerData: 'FF01AB', serviceData: [{ uuid: u16('180F'), hex: '56' }], txPower: -4, appearance: 0x0340,
+    advertiseFlags: 0x1a, serviceSolicitationUuids: [u16('1812'), u16('1813')] });
   assert.deepEqual(adv.profile.peripheral.serviceData, [{ uuid: u16('180F'), hex: '56' }]);
   assert.throws(() => compileProfile(simpleProfile({ peripheral: { address: '02:00:00:00:00:91', manufacturerData: 'FF0' } })), /manufacturerData/);
+  assert.throws(() => compileProfile(simpleProfile({ peripheral: { address: '02:00:00:00:00:91', advertiseFlags: 256 } })), /advertiseFlags/);
+  assert.throws(() => compileProfile(simpleProfile({ peripheral: { address: '02:00:00:00:00:91', advertiseFlags: 1.5 } })), /advertiseFlags/);
+  assert.throws(() => compileProfile(simpleProfile({ peripheral: { address: '02:00:00:00:00:91', serviceSolicitationUuids: ['nope'] } })), /serviceSolicitationUuids/);
 });
 
 test('JS hooks can extend a trusted pack runtime and errors stay attached to the link', () => {

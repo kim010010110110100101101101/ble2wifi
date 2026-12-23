@@ -723,9 +723,17 @@ export function createDeviceRuntime(compiledOrRaw, hostOptions = {}) {
         throw new GattError(ATT_INVALID_OFFSET, 'Invalid offset');
       }
       if (!final) {
+        const combined = pending ? Buffer.concat([pending.bytes, bytes]) : Buffer.from(bytes);
+        // Reject an over-limit incomplete write as soon as its cumulative bytes cross
+        // writeLimit (instead of accumulating an unbounded pending buffer until final):
+        // the limit applies to the complete write, so no valid final fragment can make
+        // this pending write succeed. Discard it and report the same 0x0D/error text.
+        if (combined.length > compiled.writeLimit) {
+          clearPendingWrite(link, meta.key);
+          throw new GattError(ATT_INVALID_ATTRIBUTE_VALUE_LENGTH, 'Value exceeds write limit (' + compiled.writeLimit + ' bytes)');
+        }
         // First fragment consumes the characteristic write fault; later fragments never do.
         if (offset === 0) consumeFault(link, meta, 'write');
-        const combined = pending ? Buffer.concat([pending.bytes, bytes]) : Buffer.from(bytes);
         link.pendingWrites.set(meta.key, { bytes: combined });
         return { kind: 'write', linkToken, requestId, meta, bytes: Buffer.from(bytes), offset, final: false };
       }

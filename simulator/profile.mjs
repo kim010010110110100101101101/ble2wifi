@@ -274,6 +274,15 @@ export function compileProfile(input) {
     if (!Number.isInteger(peripheralInput.appearance) || peripheralInput.appearance < 0 || peripheralInput.appearance > 65535) throw new Error('peripheral.appearance 必须为 0–65535 的整数');
     extras.appearance = peripheralInput.appearance; normalizedPeripheral.appearance = extras.appearance;
   }
+  if (peripheralInput.advertiseFlags !== undefined) {
+    if (!Number.isInteger(peripheralInput.advertiseFlags) || peripheralInput.advertiseFlags < 0 || peripheralInput.advertiseFlags > 255) throw new Error('peripheral.advertiseFlags 必须为 0–255 的整数');
+    extras.advertiseFlags = peripheralInput.advertiseFlags; normalizedPeripheral.advertiseFlags = extras.advertiseFlags;
+  }
+  if (peripheralInput.serviceSolicitationUuids !== undefined) {
+    if (!Array.isArray(peripheralInput.serviceSolicitationUuids) || peripheralInput.serviceSolicitationUuids.length > 16) throw new Error('peripheral.serviceSolicitationUuids 必须为最多 16 项的数组');
+    extras.serviceSolicitationUuids = peripheralInput.serviceSolicitationUuids.map((entry, index) => normalizeUuid(entry, 'peripheral.serviceSolicitationUuids[' + index + ']'));
+    normalizedPeripheral.serviceSolicitationUuids = extras.serviceSolicitationUuids;
+  }
   const { options, writeLimit } = normalizeOptions(draft.options);
   const gatt = compileGatt(draft.gatt);
   let state;

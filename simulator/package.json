@@ -1,6 +1,6 @@
 {
   "name": "ble2wifi-simulator",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "BLE2WiFi headless BLE peripheral simulator: JSON DeviceProfile v3 runtime, GATT/WebSocket server, legacy VCI diagnostic packs, and the serve-profile CLI.",
   "license": "Apache-2.0",
   "author": "BLE2WiFi contributors",
@@ -30,6 +30,9 @@
     "ble2wifi-capture": "capture-cli.mjs"
   },
   "files": [
+    "LICENSE",
+    "NOTICE",
+    "THIRD_PARTY_NOTICES.md",
     "*.mjs",
     "!*.test.mjs",
     "!eslint.config.mjs",

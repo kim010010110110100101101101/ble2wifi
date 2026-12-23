@@ -120,7 +120,7 @@ npm run test:tools                             # 自检工具测试（11 项）
 
 ```sh
 npm --prefix simulator ci
-npm --prefix simulator test                  # 191 项：协议/核心/DSL/分片/多设备/Schema/Pack/抓包/CLI/兼容
+npm --prefix simulator test                  # 192 项：协议/核心/DSL/分片/多设备/Schema/Pack/抓包/CLI/兼容
 
 npm --prefix electron ci
 npm --prefix electron test                   # 79 项：业务存储/设备库/多设备/校验/Pack/抓包/真实 WS/兼容
@@ -128,17 +128,21 @@ npm --prefix electron run test:ui             # 41 项：project 25 + devices 11
 
 npm --prefix simulator run test:ios          # macOS/Xcode：Swift SDK 13 项
 
-npm run check                                # node --check 80 + 两包 ESLint
-npm run check:tests                          # 上面 + 两包 node --test（191 + 79）
+npm run check                                # node --check（electron + simulator + root scripts）+ 两包 ESLint
+npm run check:tests                          # 上面 + 两包 node --test（192 + 79）
 npm run test:tools                           # SDK 自检等工具测试（11 项）
+npm run test:pack                            # 打包 tarball → 干净目录安装 → 两个 bin + JS API 冒烟（6 checks）
 npm run example:custom-device                # Path A 示例 WS 冒烟（14 checks）
 npm run example:hooks-pack                   # hooks Pack 示例冒烟（6 checks）
-npm run release:check                        # 发布就绪检查（25 项）
+npm run android:test                         # Android JUnit/Robolectric 28 项（需 JDK 17 + Android SDK 35）
+npm run android:api-diff                     # Hook 重映射类 vs android-35：308/308 public 成员、0 missing/0 conflicts
+npm run android:smoke -- --avd <新AVD名> --create-avd  # 临时 AVD 实跑 41+9+Echo checks（自动清理 AVD/emulator）
+npm run release:check                        # 发布就绪检查（含 tag/许可证/PII/路径/打包校验）
 ```
 
-Android Debug Demo 可在 API 24+ 模拟器/真机验证通用 fixture（41 checks + GattStatus 9 checks）与旧 Echo：见 [Android README](android/README.md#generic-gatt)。
+Android Debug Demo 可在 API 24+ 模拟器/真机验证通用 fixture（41 checks + GattStatus 9 checks）与旧 Echo：见 [Android README](android/README.md#generic-gatt)。2026-12-23 后续修复已在临时 API 35 AVD 上实跑 Generic 41、GattStatus 9、Echo 全 PASS；Android JVM 测试 28 项通过，JVM/Robolectric 与 API 审计已纳入 CI，模拟器 smoke 有独立 CI job（本地无远程，尚未在 GitHub 实跑）。
 
-结果记录于 2026-12-23（Round 4：hooks/Pack、抓包、SDK 自检、真机验收套件、开源发布工程）；之前 Round 3 与 Path A 记录保留在[验收记录](protocol/ACCEPTANCE.md)。真实目标 App/Android 真机仍未验收，见[实测记录](docs/real-device-acceptance-results.md)。修改 `simulator/` 后重新 `npm --prefix electron ci`（或等效同步 `electron/node_modules/ble2wifi-simulator`），再跑桌面与 UI 测试。测试使用随机本机端口与临时配置文件，不覆盖正常桌面数据。
+结果记录于 2026-12-23（Round 4：hooks/Pack、抓包、SDK 自检、真机验收套件、开源发布工程；Round 5：按 review 修复分片写/CLI/抓包 URL/双端超时、Android 测试与 API 补齐、发布脱敏与打包门禁）；之前 Round 3 与 Path A 记录保留在[验收记录](protocol/ACCEPTANCE.md)。真实目标 App/Android 真机仍未验收，见[实测记录](docs/real-device-acceptance-results.md)。修改 `simulator/` 后重新 `npm --prefix electron ci`（或等效同步 `electron/node_modules/ble2wifi-simulator`），再跑桌面与 UI 测试。测试使用随机本机端口与临时配置文件，不覆盖正常桌面数据。
 
 ## 真机与局域网
 
@@ -151,6 +155,7 @@ iPhone 真机通过局域网连接时，在 Electron 选择 Mac 的局域网网�
 - **许可证**：Apache-2.0（[LICENSE](LICENSE)），另有 [NOTICE](NOTICE)、[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 - **英文文档**：[README.en.md](README.en.md)；[CONTRIBUTING.md](CONTRIBUTING.md)、[SECURITY.md](SECURITY.md)、[CHANGELOG.md](CHANGELOG.md)。
 - **CI / 发布**：[.github/workflows/ci.yml](.github/workflows/ci.yml)（Node/UI/Swift/Android 构建）、[release.yml](.github/workflows/release.yml)（`v*` tag 触发 draft release 与产物）；本地检查 `npm run release:check`。
+- **维护与社区**：[RELEASING.md](RELEASING.md)（发布/脱敏/registry 手册）、[CONTRIBUTING.md](CONTRIBUTING.md)、[SUPPORT.md](SUPPORT.md)、[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)、[SECURITY.md](SECURITY.md)；Issue/PR 模板与 CODEOWNERS 位于 [.github](.github)。
 - **包**：`simulator` 可 `npm pack`（`ble2wifi-serve-profile` / `ble2wifi-capture` bins）；Electron `npm run package` 可打包；Podspec 与 Android Maven POM 已补全元数据；本地产物已实测。
 - **尚未实际发布**：无 git remote、无 registry 凭据，未 push/tag/npm publish/Maven 远端发布；仓库 URL 暂按 `https://github.com/ble2wifi/ble2wifi` 假设，若实际不同需统一替换。详见 [open-source-readiness-plan.md](docs/open-source-readiness-plan.md)。
 

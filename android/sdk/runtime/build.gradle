@@ -9,9 +9,27 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
     publishing { singleVariant('release') { withSourcesJar() } }
+    testOptions {
+        unitTests {
+            includeAndroidResources = true
+            all {
+                testLogging {
+                    events 'passed', 'skipped', 'failed'
+                    exceptionFormat 'full'
+                    showStandardStreams = false
+                }
+            }
+        }
+    }
 }
 
-dependencies { implementation 'com.squareup.okhttp3:okhttp:4.12.0' }
+dependencies {
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    // Local JVM tests (Robolectric + JUnit + MockWebServer) never ship in the runtime AAR.
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.14.1'
+    testImplementation 'com.squareup.okhttp3:mockwebserver:4.12.0'
+}
 
 // Maven coordinates assume the canonical repository https://github.com/ble2wifi/ble2wifi;
 // update the URLs below if the project moves. Nothing here publishes to a remote registry:
@@ -21,7 +39,7 @@ publishing {
         release(MavenPublication) {
             groupId = 'dev.ble2wifi'
             artifactId = 'runtime'
-            version = '0.1.0'
+            version = '0.1.1'
             afterEvaluate { from components.release }
             pom {
                 name = 'BLE2WiFi Android Runtime'

@@ -18,7 +18,7 @@ project is hosted elsewhere; this does not change any license terms.
 | [ws](https://github.com/websockets/ws) | 8.21.0 | MIT | Copyright (c) 2011 Einar Otto Stangvik; 2013 Arnout Kazemier and contributors; 2016 Luigi Pinca and contributors | Simulator WebSocket server (runtime dependency of `ble2wifi-simulator` and the desktop app) |
 | [lucide-static](https://lucide.dev) | 1.77.0 | ISC | Copyright (c) 2026 Lucide Icons and Contributors | Desktop UI icons (runtime dependency of `ble2wifi-desktop`) |
 | [Electron](https://github.com/electron/electron) | 45.4.1 | MIT | Copyright (c) Electron contributors; Copyright (c) 2013-2020 GitHub Inc. | Desktop runtime when packaged; a dev dependency in `electron/` |
-| BLE2WiFi Simulator (`ble2wifi-simulator`) | 0.1.0 | Apache-2.0 | BLE2WiFi contributors | Local workspace dependency of the desktop app |
+| BLE2WiFi Simulator (`ble2wifi-simulator`) | 0.1.1 | Apache-2.0 | BLE2WiFi contributors | Local workspace dependency of the desktop app |
 
 A packaged Electron app also redistributes Electron/Chromium and Node.js. Their own license and
 third-party notice files are produced by Electron and by `@electron/packager` inside the packaged

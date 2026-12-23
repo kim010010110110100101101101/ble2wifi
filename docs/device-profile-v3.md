@@ -122,6 +122,8 @@
 | `serviceData` | 不输出 | 可选扩展：`[{ uuid, hex }]`，启用后出现在 `scan.result.serviceData` |
 | `txPower` | 不输出 | 可选扩展整数，出现在 `scan.result.txPower` |
 | `appearance` | 不输出 | 可选扩展整数（如 `0x0340`），出现在 `scan.result.appearance` |
+| `advertiseFlags` | 不输出（Android 侧默认合成 `0x06`） | 可选扩展整数 0–255，出现在 `scan.result.advertiseFlags`；Android `ScanRecord.getBytes()/getAdvertiseFlags()` 使用 |
+| `serviceSolicitationUuids` | 不输出 | 可选扩展 UUID 数组（最多 16 项，16/32/128 位输入规范化为 128 位），出现在 `scan.result.serviceSolicitationUuids`；Android `getServiceSolicitationUuids()/getBytes()` 使用 |
 
 未配置广播扩展字段时，`scan.result` 仅包含 `scanId, deviceId, address, name, rssi, serviceUuids`（与现有 v1 一致）。`scan.start.serviceUuids` 过滤：空数组匹配；否则任一服务 UUID 命中即匹配。`scan.result` 始终只返回当前运行的一台设备。
 
@@ -386,7 +388,7 @@ Generic `connect` 成功结果附带 `{ maxWriteLength, mtu }`（旧字段/旧�
 ### 8.6 MTU、分片写与 SDK 自动分片
 
 - `requestMtu` 现在更新**该 link** 的 mtu；`writeLimit` 仍是单次完整值的总上限。`chunkLimit = link.mtu != null ? min(link.mtu - 3, writeLimit) : writeLimit`。connect 结果的 `mtu` 仍是 `options.mtu ?? null`；未请求/未配置 mtu 时保持旧单块路径。
-- `write` 新增可选 `offset`（默认 0）与 `final`（默认 true）：分片累计，仅 final 合并后触发 setCurrent/hooks/rules（规则/hook 看到完整 payload）；中间块只返回 ok。单块超 chunkLimit → 0x0D `Value exceeds MTU payload (N bytes)`；累计超 writeLimit → 0x0D `Value exceeds write limit (N bytes)`；乱序 offset → 0x07 `Invalid offset` 并清 pending；断链/close 清 pending。faults.write 只在 offset=0 消费；fail 规则对分片在 final 以合并 payload 判定。
+- `write` 新增可选 `offset`（默认 0）与 `final`（默认 true）：分片累计，仅 final 合并后触发 setCurrent/hooks/rules（规则/hook 看到完整 payload）；中间块只返回 ok，但每个非 final 片也会校验累计长度：一旦超过 writeLimit 立即返回 0x0D `Value exceeds write limit (N bytes)` 并清 pending，不再等到 final，也不会让 pending 缓冲无限增长。单块超 chunkLimit → 0x0D `Value exceeds MTU payload (N bytes)`；乱序 offset → 0x07 `Invalid offset` 并清 pending；断链/close 清 pending。faults.write 只在 offset=0 消费；fail 规则对分片在 final 以合并 payload 判定。
 - iOS/Android SDK 在 `mtu != null` 且值 > chunkLimit 时自动顺序分片（带 offset/final），仅最终成功/失败回调一次 App（withResponse/两种 writeType）；中间块不回调；每块保留 pairing 自动重试与 gattStatus 透传。mtu 未知时不分片。
 - SDK 写队列：Android 按 Gatt、iOS 按 peripheral 的 FIFO 串行化写（单块/分片统一排队）；上一写未完成时新 write 入队，不交错 offset；断链清空队列不回调。
 - 真实 ATT MTU 交换 / GATT prepare-execute 仍未实现；这是应用层分片语义，默认 Profile 旧行为保持。

@@ -27,7 +27,14 @@ ble2wifi-capture import --capture session.json --out profile-draft.json
 ble2wifi-capture replay --capture session.json --profile device-profile.json
 ```
 
-`--profile` is repeatable for multiple devices, `--host 0.0.0.0` is supported (a Bearer token is generated when omitted), and `--port 0` chooses a free port. See the [custom protocol guide](../docs/custom-protocol-guide.md), [hooks / Pack guide](../docs/hooks-and-packs.md) and [capture format](../docs/capture-format.md).
+`--profile` is repeatable for multiple devices, `--host 0.0.0.0` is supported (a Bearer token is generated when omitted), loopback hosts (`127.0.0.1`, `localhost`, `::1`) need no token, and `--port 0` chooses a free port. Capture replay accepts `--url host:port` without a `ws://` prefix, including hostnames such as `localhost:8765`.
+
+Detailed guides live in the repository:
+[custom protocol guide](https://github.com/ble2wifi/ble2wifi/blob/main/docs/custom-protocol-guide.md),
+[hooks / Pack guide](https://github.com/ble2wifi/ble2wifi/blob/main/docs/hooks-and-packs.md),
+[capture format](https://github.com/ble2wifi/ble2wifi/blob/main/docs/capture-format.md),
+[DeviceProfile v3 reference](https://github.com/ble2wifi/ble2wifi/blob/main/docs/device-profile-v3.md)
+and the [WS protocol](https://github.com/ble2wifi/ble2wifi/blob/main/protocol/README.md).
 
 ## Library entry points
 
@@ -47,4 +54,4 @@ npm run lint    # ESLint
 
 ## License
 
-Apache-2.0. Copyright 2026 BLE2WiFi contributors. See [LICENSE](../LICENSE), [NOTICE](../NOTICE) and [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
+Apache-2.0. Copyright 2026 BLE2WiFi contributors. The npm tarball bundles [LICENSE](LICENSE), [NOTICE](NOTICE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md); the same files live at the monorepo root.

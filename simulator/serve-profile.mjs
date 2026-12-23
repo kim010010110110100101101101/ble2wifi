@@ -7,7 +7,7 @@ import { realpathSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { startSimulator } from './server.mjs';
+import { isLoopbackHost, startSimulator } from './server.mjs';
 import { compileDevice } from './device.mjs';
 import { loadPackFile } from './pack-loader.mjs';
 
@@ -140,13 +140,17 @@ export async function main(argv = process.argv.slice(2)) {
     console.log(`Profile / Pack 校验通过（${loaded.length} 个）。`);
     return;
   }
-  const localHost = options.host === '127.0.0.1' || options.host === 'localhost' || options.host === '::1';
+  const localHost = isLoopbackHost(options.host);
   let token = options.token;
   let generatedToken = false;
   if (!localHost && !token) { token = randomBytes(18).toString('base64url'); generatedToken = true; }
   let server;
   try {
-    const common = { host: options.host, port: options.port, ...(token ? { bearerToken: token } : {}) };
+    // ws://[::1]:port is a valid URL while ws://::1:port is not; strip brackets for
+    // server.listen and add them back only when printing the endpoint.
+    const listenHost = options.host.startsWith('[') && options.host.endsWith(']')
+      ? options.host.slice(1, -1) : options.host;
+    const common = { host: listenHost, port: options.port, ...(token ? { bearerToken: token } : {}) };
     server = entries.length === 1
       ? startSimulator({ ...common, device: entries[0] })
       : startSimulator({ ...common, devices: entries });
@@ -169,8 +173,9 @@ export async function main(argv = process.argv.slice(2)) {
   if (process.exitCode) return;
   const address = server.address();
   const port = typeof address === 'object' && address ? address.port : options.port;
+  const urlHost = options.host.includes(':') && !options.host.startsWith('[') ? '[' + options.host + ']' : options.host;
   console.log('BLE2WiFi JSON DeviceProfile server');
-  console.log(`Endpoint: ws://${options.host}:${port}/ble`);
+  console.log(`Endpoint: ws://${urlHost}:${port}/ble`);
   for (const item of loaded) console.log(`Device: ${describe(item)}  deviceId=${item.compiled.peripheral.deviceId} address=${item.compiled.peripheral.address}${hookSuffix(item) ? ' ' + hookSuffix(item) : ''}`);
   if (token) console.log(`Bearer token: ${token}${generatedToken ? ' (自动生成，请复制给客户端)' : ''}`);
   console.log('按 Ctrl+C 停止。');

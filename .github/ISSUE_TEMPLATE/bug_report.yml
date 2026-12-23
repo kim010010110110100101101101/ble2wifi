@@ -1,0 +1,76 @@
+name: Bug report
+description: Report reproducible incorrect behavior in the simulator, desktop app, CLI or SDK.
+title: "[Bug]: "
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Remove tokens, personal data, device identifiers,
+        customer captures and private firmware before submitting. Security issues must go
+        through SECURITY.md, not this form.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - Simulator core / protocol
+        - CLI / Pack / capture
+        - Electron desktop / UI
+        - iOS SDK / Demo
+        - Android SDK / Hook / Demo
+        - Docs / release tooling
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Actual behavior and exact error text/status code.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal reproduction
+      description: Commands, Profile/Pack/capture snippets (redacted), and relevant setup.
+      render: shell
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: BLE2WiFi version / commit
+      placeholder: e.g. 0.1.1 or v0.1.1-<short commit>
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: macOS 15.7 / Node 22.12 / Xcode 26.3 / JDK 17 / Android 15 etc.
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues and read the capability boundaries in README / docs/sdk-coverage.md.
+          required: true
+        - label: I removed credentials, personal data and sensitive device/capture data.
+          required: true
+        - label: I can reproduce this with the current main branch or a documented release.
+          required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / evidence
+      description: Redacted logs or a screenshot if useful.
+      render: text

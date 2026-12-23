@@ -6,6 +6,7 @@ docs fixes, tests and focused pull requests are welcome.
 
 ## Ground rules
 
+- Follow the [Code of Conduct](CODE_OF_CONDUCT.md). Report concerns privately as described there.
 - By contributing, you agree that your contributions are licensed under the Apache License 2.0
   (Section 5 of [LICENSE](LICENSE)). No separate CLA is required.
 - Be respectful and constructive. Keep discussions technical and on topic.
@@ -83,7 +84,7 @@ Notes:
 Versions are kept in sync across `simulator/package.json`, `electron/package.json`,
 `ios/sdk/BLE2WiFi.podspec` and the Android Gradle modules (`android/sdk/runtime/build.gradle`,
 `android/sdk/hook/build.gradle`), with the root workspace version matching. Tag releases as
-`vX.Y.Z` (for example `v0.1.0`). The tag-triggered workflow in
+`vX.Y.Z` (for example `v0.1.1`). The tag-triggered workflow in
 [`.github/workflows/release.yml`](.github/workflows/release.yml) builds the simulator tarball,
 desktop package, Android AAR/APK and Swift verification results, then attaches them to a GitHub
 Release. Publishing to npm, Maven Central or CocoaPods trunk is intentionally not automated and

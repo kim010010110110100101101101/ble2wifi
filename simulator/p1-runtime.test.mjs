@@ -108,12 +108,22 @@ test('fragmented writes validate MTU/offset/total and apply merged payload once 
   assert.equal(runtime.stateSnapshot().writes, 2);
   assert.equal(runtime.stateSnapshot().last, 0x77);
 
+  // An intermediate block that pushes the cumulative bytes beyond writeLimit is rejected
+  // immediately (not only on final), and pending fragments are discarded.
+  write(a, Buffer.alloc(27, 0xaa), 0, false);
+  write(a, Buffer.alloc(27, 0xbb), 27, false);
+  expectGattError(() => write(a, Buffer.alloc(27, 0xcc), 54, false), 0x0d, 'Value exceeds write limit (60 bytes)');
+  expectGattError(() => write(a, [0xdd], 54, true), 0x07, 'Invalid offset');
+  runtime.commitWrite(write(a, [0xee], 0, true));
+  assert.equal(runtime.stateSnapshot().writes, 3);
+  assert.equal(runtime.stateSnapshot().last, 0xee);
+
   // Offset mismatch raises 0x07 'Invalid offset' and clears pending.
   write(a, Buffer.alloc(27, 0x88), 0, false);
   expectGattError(() => write(a, [0x99], 28, true), 0x07, 'Invalid offset');
   expectGattError(() => write(a, [0x99], 27, true), 0x07, 'Invalid offset');
   runtime.commitWrite(write(a, [0x9a], 0, true));
-  assert.equal(runtime.stateSnapshot().writes, 3);
+  assert.equal(runtime.stateSnapshot().writes, 4);
 
   // Invalid offset / final types are rejected without corrupting pending state.
   for (const bad of [-1, 1.5, '0', null]) {
