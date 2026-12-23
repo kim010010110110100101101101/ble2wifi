@@ -13,6 +13,9 @@ android {
 
 dependencies { implementation 'com.squareup.okhttp3:okhttp:4.12.0' }
 
+// Maven coordinates assume the canonical repository https://github.com/ble2wifi/ble2wifi;
+// update the URLs below if the project moves. Nothing here publishes to a remote registry:
+// `publish` only writes to the local demo repository configured in ../build.gradle.
 publishing {
     publications {
         release(MavenPublication) {
@@ -20,6 +23,29 @@ publishing {
             artifactId = 'runtime'
             version = '0.1.0'
             afterEvaluate { from components.release }
+            pom {
+                name = 'BLE2WiFi Android Runtime'
+                description = 'Core Bluetooth-compatible WebSocket mock runtime for Android; bridges Android BLE calls to the BLE2WiFi peripheral simulator.'
+                url = 'https://github.com/ble2wifi/ble2wifi'
+                licenses {
+                    license {
+                        name = 'The Apache License, Version 2.0'
+                        url = 'https://www.apache.org/licenses/LICENSE-2.0.txt'
+                    }
+                }
+                developers {
+                    developer {
+                        id = 'ble2wifi'
+                        name = 'BLE2WiFi contributors'
+                        url = 'https://github.com/ble2wifi/ble2wifi'
+                    }
+                }
+                scm {
+                    connection = 'scm:git:https://github.com/ble2wifi/ble2wifi.git'
+                    developerConnection = 'scm:git:ssh://git@github.com/ble2wifi/ble2wifi.git'
+                    url = 'https://github.com/ble2wifi/ble2wifi'
+                }
+            }
         }
     }
 }

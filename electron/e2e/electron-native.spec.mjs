@@ -80,7 +80,7 @@ test('native window loads the sandboxed preload bridge and isolated state', asyn
   }));
   expect(surface.bridge).toBe('object');
   expect(surface.types.every((type) => type === 'function')).toBe(true);
-  for (const key of ['snapshot', 'deviceLibrary', 'validateDevice', 'start', 'stop', 'notify', 'disconnect',
+  for (const key of ['snapshot', 'deviceLibrary', 'validateDevice', 'importPackSource', 'captureToProfile', 'start', 'stop', 'notify', 'disconnect',
     'saveDevice', 'deleteDevice', 'setDeviceState', 'subscribe', 'saveMockFile']) {
     expect(surface.keys).toContain(key);
   }

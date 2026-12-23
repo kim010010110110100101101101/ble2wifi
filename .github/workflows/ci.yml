@@ -1,0 +1,170 @@
+# BLE2WiFi continuous integration.
+# Mirrors the local test matrix in README.en.md / README.md; no emulator, physical device,
+# registry credential or real BLE hardware is required. Paths and commands are documented
+# in README.md and README.en.md.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  node:
+    name: Node 22 - simulator + electron
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            simulator/package-lock.json
+            electron/package-lock.json
+
+      # Order matters: electron's file:../simulator dependency is refreshed after simulator install.
+      - name: Install, lint and test simulator
+        working-directory: simulator
+        run: |
+          npm ci
+          npm run lint
+          npm test
+
+      - name: Install, lint and test electron
+        working-directory: electron
+        run: |
+          npm ci
+          npm run lint
+          npm test
+
+      - name: Workspace static check (root)
+        run: npm run check
+
+      - name: Release readiness check
+        run: node scripts/release-check.mjs
+
+  ui:
+    name: UI - Playwright Chromium + native Electron
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            simulator/package-lock.json
+            electron/package-lock.json
+
+      - name: Install simulator and electron dependencies
+        run: |
+          npm --prefix simulator ci
+          npm --prefix electron ci
+
+      - name: Install Playwright Chromium with system dependencies
+        working-directory: electron
+        run: npx playwright install --with-deps chromium
+
+      - name: Install xvfb for native Electron
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb
+
+      # Ubuntu 24.04 runners restrict unprivileged user namespaces; this keeps Electron's
+      # Chromium sandbox working under Xvfb. Safe to ignore if the sysctl is unavailable.
+      - name: Allow Electron Chromium sandbox user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+
+      - name: Run Playwright UI and native Electron specs
+        working-directory: electron
+        run: xvfb-run -a npm run test:ui
+
+      - name: Upload Playwright diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-diagnostics
+          path: |
+            electron/test-results/
+            electron/playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  swift:
+    name: Swift SDK - macOS
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: simulator/package-lock.json
+
+      - name: Install simulator dependencies
+        working-directory: simulator
+        run: npm ci
+
+      - name: Build Swift package
+        working-directory: ios/sdk
+        run: xcrun swift build
+
+      # verify-ios.mjs starts temporary simulators and runs `xcrun swift test` in ios/sdk.
+      - name: Run Swift SDK tests against temporary simulators
+        working-directory: simulator
+        run: npm run test:ios
+
+  android:
+    name: Android SDK + Demo build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android SDK platform 35 and build-tools
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      # First command fills android/sdk/build/demo-maven; the Demo resolves the published
+      # plugin and runtime from that local Maven repository (no emulator needed).
+      - name: Publish SDK locally and assemble Demo APK
+        working-directory: android
+        run: |
+          ./gradlew --no-daemon -p sdk publish
+          ./gradlew --no-daemon -p demo assembleDebug
+
+      - name: Upload Android build artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-ci-artifacts
+          path: |
+            android/sdk/build/demo-maven/
+            android/demo/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7

@@ -2,7 +2,7 @@
   "name": "ble2wifi-workspace",
   "version": "0.1.0",
   "private": true,
-  "description": "BLE2WiFi workspace: Electron desktop app, simulator and SDKs",
+  "description": "BLE2WiFi workspace: Electron desktop app, BLE GATT simulator/CLI, DeviceProfile v3 and iOS/Android SDKs",
   "engines": {
     "node": ">=22.12.0"
   },
@@ -10,6 +10,32 @@
     "check": "node scripts/check.mjs",
     "check:tests": "node scripts/check.mjs --with-tests",
     "serve": "node simulator/serve-profile.mjs",
-    "example:custom-device": "node examples/custom-device/smoke.mjs"
-  }
+    "example:custom-device": "node examples/custom-device/smoke.mjs",
+    "capture:import": "node simulator/capture-cli.mjs import",
+    "capture:replay": "node simulator/capture-cli.mjs replay",
+    "selfcheck:sdk": "node scripts/sdk-selfcheck.mjs",
+    "release:check": "node scripts/release-check.mjs",
+    "test:tools": "node --test scripts/*.test.mjs",
+    "example:hooks-pack": "node examples/hooks-pack/smoke.mjs"
+  },
+  "license": "Apache-2.0",
+  "author": "BLE2WiFi contributors",
+  "homepage": "https://github.com/ble2wifi/ble2wifi#readme",
+  "bugs": {
+    "url": "https://github.com/ble2wifi/ble2wifi/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ble2wifi/ble2wifi.git"
+  },
+  "keywords": [
+    "ble",
+    "bluetooth",
+    "gatt",
+    "simulator",
+    "websocket",
+    "mock",
+    "electron",
+    "device-profile"
+  ]
 }

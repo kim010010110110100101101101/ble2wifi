@@ -20,6 +20,8 @@ const optionalSimulatorModule = async (relative) => existsSync(simulatorFile(rel
 const deviceRuntime = await optionalSimulatorModule('device.mjs');
 const packsModule = await optionalSimulatorModule('packs.mjs');
 const legacyPack = await optionalSimulatorModule('packs/legacy-vci.mjs');
+const packLoader = await optionalSimulatorModule('pack-loader.mjs');
+const captureModule = await optionalSimulatorModule('capture.mjs');
 
 const legacyDecorator = typeof legacyPack.decorateLegacyActivity === 'function' ? legacyPack.decorateLegacyActivity : (activity) => {
   if (activity?.action !== 'mock.miss') return activity;
@@ -58,7 +60,7 @@ function propertyNames(properties) {
   return [];
 }
 
-function deviceSummary(profile, builtin) {
+function deviceSummary(profile, builtin, meta = {}) {
   const services = (Array.isArray(profile?.gatt?.services) ? profile.gatt.services : []).map((service) => ({
     uuid: service.uuid,
     characteristics: (Array.isArray(service.characteristics) ? service.characteristics : []).map((characteristic) => {
@@ -68,8 +70,12 @@ function deviceSummary(profile, builtin) {
         writable: properties.includes('write') || properties.includes('writeWithoutResponse') };
     }),
   }));
+  const hookNames = Array.isArray(meta.hookNames) ? [...meta.hookNames] : [];
+  const hookCount = Number.isInteger(meta.hookCount) ? meta.hookCount : hookNames.length;
   return { id: profile.id, name: profile.name, description: profile.description ?? '', category: profile.category ?? '',
-    builtin, source: builtin ? 'builtin' : 'custom',
+    builtin, source: meta.source ?? (builtin ? 'builtin' : 'custom'), external: Boolean(meta.external),
+    hookCount, hasHooks: hookCount > 0, hookNames,
+    ...(typeof meta.sourceFile === 'string' ? { sourceFile: meta.sourceFile } : {}),
     deviceId: profile.peripheral?.deviceId ?? '', address: profile.peripheral?.address ?? '',
     peripheralName: profile.peripheral?.name ?? profile.name, rssi: profile.peripheral?.rssi ?? -46,
     serviceCount: services.length,
@@ -77,9 +83,9 @@ function deviceSummary(profile, builtin) {
     services };
 }
 
-function compileDeviceProfile(profile) {
+function compileDeviceProfile(profile, hooks) {
   if (typeof deviceRuntime.compileDevice !== 'function') throw new Error('通用设备运行时不可用');
-  return deviceRuntime.compileDevice(profile);
+  return deviceRuntime.compileDevice(hooks ? { profile, hooks } : profile);
 }
 
 function normalizedProfile(compiled, fallback) {
@@ -168,6 +174,7 @@ export function createBridge(onChange = () => {}, getInterfaces = interfaces) {
   let multiDevice = false;
   let deviceStates = {};
   let customDevices = [];
+  let externalPacks = [];
   let deviceWarning = null;
   let mock = { enabled: false, source: emptyMockSource };
   let compiled = compileDesktopMock(mock.source);
@@ -177,8 +184,21 @@ export function createBridge(onChange = () => {}, getInterfaces = interfaces) {
   const traffic = [];
   const history = createHistory();
 
+  function externalCatalogItem(pack) {
+    return { profile: pack.profile, builtin: true, source: 'pack', external: true,
+      hookCount: pack.hookCount, hookNames: pack.hookNames, sourceFile: pack.sourceFile, hooks: pack.hooks };
+  }
+
   function catalogItems() {
-    return [...builtinCatalog(), ...customDevices.map((profile) => ({ profile, builtin: false }))];
+    return [
+      ...builtinCatalog().map((item) => ({ ...item, source: 'builtin' })),
+      ...externalPacks.map(externalCatalogItem),
+      ...customDevices.map((profile) => ({ profile, builtin: false, source: 'custom' })),
+    ];
+  }
+
+  function deviceLibraryItem(item) {
+    return { ...deviceSummary(item.profile, item.builtin, item), profile: structuredClone(item.profile) };
   }
 
   function findDevice(deviceId) {
@@ -188,9 +208,35 @@ export function createBridge(onChange = () => {}, getInterfaces = interfaces) {
   }
 
   function activeDeviceSummaries() {
-    return runningDevices.map(({ profile, builtin }) => ({
-      ...deviceSummary(profile, builtin), profile: structuredClone(profile),
-    }));
+    return runningDevices.map((entry) => ({ ...deviceSummary(entry.profile, entry.builtin, entry),
+      profile: structuredClone(entry.profile) }));
+  }
+
+  function registerExternalPack(pack, fallbackSourceFile) {
+    if (!pack || typeof pack !== 'object') throw new Error('外部 Pack 数据无效');
+    const hooks = pack.hooks ?? null;
+    const compiledDevice = compileDeviceProfile(pack.profile, hooks ?? undefined);
+    const profile = normalizedProfile(compiledDevice, pack.profile);
+    if (typeof profile?.id !== 'string' || !profile.id) throw new Error('外部 Pack 的 profile 缺少有效 id');
+    const items = catalogItems();
+    if (items.some((item) => item.profile.id === profile.id)) throw new Error(`设备 ID 已存在：${profile.id}`);
+    const address = profile.peripheral?.address;
+    if (address && items.some((item) => item.profile.peripheral?.address === address)) {
+      throw new Error(`设备地址已被占用：${address}`);
+    }
+    const deviceId = profile.peripheral?.deviceId;
+    if (deviceId && items.some((item) => item.profile.peripheral?.deviceId === deviceId)) {
+      throw new Error(`设备 deviceId 已被占用：${deviceId}`);
+    }
+    const hookNames = hooks && typeof hooks === 'object'
+      ? Object.keys(hooks).filter((name) => typeof hooks[name] === 'function') : [];
+    const entry = { id: profile.id, name: profile.name, description: profile.description ?? '', category: profile.category ?? '',
+      profile, hooks, hookCount: hookNames.length, hookNames,
+      sourceFile: typeof pack.sourceFile === 'string' && pack.sourceFile ? pack.sourceFile : (fallbackSourceFile ?? null),
+      external: true };
+    externalPacks.push(entry);
+    onChange();
+    return deviceLibraryItem(externalCatalogItem(entry));
   }
 
   function deviceStateKey(entry) {
@@ -321,7 +367,7 @@ export function createBridge(onChange = () => {}, getInterfaces = interfaces) {
           if (typeof id !== 'string' || !id) throw new Error('无效的设备 ID');
           const item = findDevice(id);
           if (!item) throw new Error(`所选设备不存在：${id}`);
-          return { ...item, compiled: compileDeviceProfile(item.profile) };
+          return { ...item, compiled: compileDeviceProfile(item.profile, item.hooks) };
         });
       } else {
         if (selection !== undefined && selection !== null && selection !== '' && typeof selection !== 'string') {
@@ -329,10 +375,12 @@ export function createBridge(onChange = () => {}, getInterfaces = interfaces) {
         }
         const item = findDevice(selection);
         if (!item) throw new Error(selection === undefined || selection === null || selection === '' ? '设备库中没有可用设备' : `所选设备不存在：${selection}`);
-        selectedDevices = [{ ...item, compiled: compileDeviceProfile(item.profile) }];
+        selectedDevices = [{ ...item, compiled: compileDeviceProfile(item.profile, item.hooks) }];
       }
     }
     const normalizedDevices = selectedDevices.map((item) => normalizedProfile(item.compiled, item.profile));
+    const launchDevices = selectedDevices.map((item, index) => item.hooks
+      ? { profile: normalizedDevices[index], hooks: item.hooks } : normalizedDevices[index]);
     const nextEndpoint = `ws://${host}:${port}/ble`;
     const previousToken = lastLanListener?.endpoint === nextEndpoint ? lastLanListener.token : undefined;
     const bearerToken = host === localHost ? null : previousToken ?? randomBytes(24).toString('base64url');
@@ -341,8 +389,8 @@ export function createBridge(onChange = () => {}, getInterfaces = interfaces) {
     try {
       const options = { host, port, bearerToken, onActivity: record, project };
       if (profile === 'device') {
-        if (useDeviceList) options.devices = normalizedDevices;
-        else options.device = normalizedDevices[0];
+        if (useDeviceList) options.devices = launchDevices;
+        else options.device = launchDevices[0];
       } else {
         options.matchWrite = matchRawMock;
       }
@@ -358,7 +406,9 @@ export function createBridge(onChange = () => {}, getInterfaces = interfaces) {
       lastLanListener = bearerToken ? { endpoint, token: bearerToken } : undefined;
       runningProject = project;
       if (profile === 'device') {
-        runningDevices = selectedDevices.map((item, index) => ({ profile: normalizedDevices[index], builtin: item.builtin }));
+        runningDevices = selectedDevices.map((item, index) => ({ profile: normalizedDevices[index], builtin: item.builtin,
+          source: item.source, external: item.external, hookCount: item.hookCount ?? 0, hookNames: item.hookNames ?? [],
+          sourceFile: item.sourceFile }));
         multiDevice = useDeviceList;
         deviceStates = {};
         currentDeviceStates();
@@ -420,7 +470,7 @@ export function createBridge(onChange = () => {}, getInterfaces = interfaces) {
       const token = endpoint ? lastLanListener?.token ?? null : null;
       const activeProject = runningProject ? projectInfo(runningProject) : null;
       const { project, protocolName, count, ecuFormat, thinkcarProfile } = activeProject ?? choices[0] ?? projectInfo(compiled);
-      const devices = catalogItems().map(({ profile, builtin }) => deviceSummary(profile, builtin));
+      const devices = catalogItems().map((item) => deviceSummary(item.profile, item.builtin, item));
       const activeDevices = activeDeviceSummaries();
       const deviceStatesSnapshot = currentDeviceStates();
       const activeDevice = activeDevices[0] ?? null;
@@ -433,9 +483,15 @@ export function createBridge(onChange = () => {}, getInterfaces = interfaces) {
         devices, deviceWarning: deviceWarning ?? null, activeDevice, deviceState,
         activeDevices, deviceStates: deviceStatesSnapshot, multiDevice: Boolean(runningProfile === 'device' && multiDevice) };
     },
-    deviceLibrary: () => ({
-      devices: catalogItems().map(({ profile, builtin }) => ({ ...deviceSummary(profile, builtin), profile: structuredClone(profile) })),
-    }),
+    deviceLibrary: () => ({ devices: catalogItems().map(deviceLibraryItem) }),
+    // Convert a ble2wifi-capture transcript into a draft profile only; never touch the device library or devices.json.
+    captureToProfile: (capture) => {
+      if (typeof captureModule.validateCapture !== 'function' || typeof captureModule.captureToProfile !== 'function') {
+        throw new Error('抓包导入不可用，请更新 ble2wifi-simulator 安装');
+      }
+      const profile = captureModule.captureToProfile(capture);
+      return { profile };
+    },
     validateDevice: (profile) => {
       if (!isPlainObject(profile)) throw new Error('设备 Profile 必须是 JSON 对象');
       const compiledDevice = compileDeviceProfile(profile);
@@ -451,7 +507,7 @@ export function createBridge(onChange = () => {}, getInterfaces = interfaces) {
       const normalized = normalizedProfile(compiledDevice, profile);
       const { id } = normalized;
       if (typeof id !== 'string' || !id) throw new Error('设备 Profile 缺少有效 id');
-      if (builtinCatalog().some((item) => item.profile.id === id)) throw new Error('内置设备不可修改，请复制为自定义设备');
+      if (catalogItems().some((item) => item.builtin && item.profile.id === id)) throw new Error('内置设备不可修改，请复制为自定义设备');
       if (startingDeviceIds.has(id) || (runningProfile === 'device' && runningDevices.some((entry) => entry.profile.id === id))) {
         throw new Error('运行中的设备不可修改，请先停止监听');
       }
@@ -465,7 +521,7 @@ export function createBridge(onChange = () => {}, getInterfaces = interfaces) {
     },
     deleteDevice: (id, persist = () => {}) => {
       if (typeof id !== 'string' || !id) throw new Error('设备 ID 无效');
-      if (builtinCatalog().some((item) => item.profile.id === id)) throw new Error('内置设备不可删除');
+      if (catalogItems().some((item) => item.builtin && item.profile.id === id)) throw new Error('内置设备不可删除');
       if (!customDevices.some((item) => item.id === id)) throw new Error('设备不存在或已被删除');
       if (startingDeviceIds.has(id) || (runningProfile === 'device' && runningDevices.some((entry) => entry.profile.id === id))) {
         throw new Error('运行中的设备不可删除，请先停止监听');
@@ -502,6 +558,18 @@ export function createBridge(onChange = () => {}, getInterfaces = interfaces) {
       onChange();
       return { state: structuredClone(deviceStates[key] ?? {}), deviceId: key, deviceStates: structuredClone(deviceStates) };
     },
+    loadExternalPackSource: async (source, filename) => {
+      if (typeof packLoader.loadPackSource !== 'function') throw new Error('外部 Pack 加载器不可用，请更新 ble2wifi-simulator 安装');
+      if (typeof source !== 'string' || !source.trim()) throw new Error('Pack 源码必须为非空字符串');
+      const pack = await packLoader.loadPackSource(source, filename);
+      return registerExternalPack(pack, filename);
+    },
+    loadExternalPackFile: async (file) => {
+      if (typeof packLoader.loadPackFile !== 'function') throw new Error('外部 Pack 加载器不可用，请更新 ble2wifi-simulator 安装');
+      if (typeof file !== 'string' || !file.trim()) throw new Error('Pack 文件路径必须为非空字符串');
+      const pack = await packLoader.loadPackFile(file);
+      return registerExternalPack(pack, file);
+    },
     restoreDevices: (profiles) => {
       if (!Array.isArray(profiles)) {
         customDevices = [];
@@ -511,7 +579,7 @@ export function createBridge(onChange = () => {}, getInterfaces = interfaces) {
       if ((server || pending) && runningProfile === 'device') throw new Error('请先停止设备监听，再重新加载设备库');
       const normalized = [];
       const ids = new Set();
-      const builtinIds = new Set(builtinCatalog().map((item) => item.profile.id));
+      const builtinIds = new Set(catalogItems().filter((item) => item.builtin).map((item) => item.profile.id));
       try {
         for (const entry of profiles) {
           if (!isPlainObject(entry)) throw new Error('设备 Profile 必须是 JSON 对象');

@@ -12,7 +12,7 @@
 | 相对计数（add/mod/min/max）、条件 `if`、`now`、`random`、`bits`、有符号/浮点类型 | ✅ |
 | 每个连接独立的计数器/状态（`linkState`）、descriptor 动态读值、特征故障注入、MTU 分片 | ✅ |
 | 扫描广播扩展、自定义扫描过滤、多设备 | ✅ |
-| CRC/校验和、加解密、任意二进制帧解析、循环/复杂脚本 | ❌ 需要 JS hooks / Pack（见 [DeviceProfile §3.5](device-profile-v3.md#35-js-hooks受信任-pack-扩展点)） |
+| CRC/校验和、加解密、任意二进制帧解析、循环/复杂脚本 | ❌ 需要 JS hooks / Pack（见 [hooks / Pack 加载入口](hooks-and-packs.md)） |
 | 真实 BLE 射频、SMP/链路加密、真实 ATT MTU/分段、后台 BLE、GATT Server | ❌ 不在 Mock 范围 |
 
 ## 5 分钟快速开始
@@ -160,11 +160,12 @@ node simulator/serve-profile.mjs --check --profile <file.json>
 
 ## 需要写代码的情况
 
-如果协议包含 CRC/校验和、加密、任意脚本状态机、复杂二进制帧解析，Path A 的 JSON DSL 不够用：
+如果协议包含 CRC/校验和、加密、任意脚本状态机、复杂二进制帧解析，Path A 的 JSON DSL 不够用，改用 **hooks / Pack（Path B）**：
 
-- 用 [JS hooks / Pack](device-profile-v3.md#35-js-hooks受信任-pack-扩展点)（`compileDevice({profile,hooks})` / `startSimulator({device:{profile,hooks}})`）；
-- 注意当前 Electron 设备库只编译 Profile JSON，不加载 hooks；需要自行用 Node 脚本/自定义 Pack 启动；
-- 或继续使用现有 Legacy Pack（Thinkcar/ECU/ELM327 项目配置，见 [protocol/PROJECTS.md](../protocol/PROJECTS.md)）。
+- 写一个受信任的 ESM Pack（`export default { profile, hooks }`），用 `npm run serve -- --pack my-pack.mjs` 启动；Electron 设备库 **导入 Pack** 可直接选择单文件 `.mjs`（会话级、只读、hooks 生效）。
+- 可运行示例：[examples/hooks-pack/checksum-pack.mjs](../examples/hooks-pack/checksum-pack.mjs)（校验和 hooks，6-check 冒烟）；完整契约见 [hooks / Pack 加载入口](hooks-and-packs.md)。
+- 也可代码级调用 `compileDevice({profile,hooks})` / `startSimulator({device:{profile,hooks}})`；或继续使用 Legacy Pack（Thinkcar/ECU/ELM327，见 [protocol/PROJECTS.md](../protocol/PROJECTS.md)）。
+- **安全**：Pack 会在 Node 主进程/CLI 中执行任意代码，没有沙箱；只加载你信任的文件。
 
 ## 相关文档
 

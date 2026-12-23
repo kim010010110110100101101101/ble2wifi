@@ -312,9 +312,13 @@
         <div><h2 id="device-heading">设备模板</h2><p class="muted" id="device-save-state">选择设备或新建模板后编辑 Profile JSON。</p></div>
         <div class="toolbar">
           <span id="device-kind" class="tag"></span>
+          <button id="device-import-pack" type="button" title="从 .mjs / .js 文件导入受信任外部 Pack（会在主进程执行任意代码，可含 hooks；仅本次会话有效）"><img class="icon" src="../node_modules/lucide-static/icons/package-plus.svg" alt="">导入 Pack</button>
+          <input id="device-import-pack-file" type="file" accept=".mjs,.js" hidden>
           <button id="device-import" type="button" title="从 JSON 文件导入设备草稿"><img class="icon" src="../node_modules/lucide-static/icons/upload.svg" alt="">导入 JSON</button>
           <button id="device-export" type="button" title="下载当前草稿为 JSON 文件"><img class="icon" src="../node_modules/lucide-static/icons/download.svg" alt="">导出 JSON</button>
           <input id="device-import-file" type="file" accept=".json,application/json" hidden>
+          <button id="device-import-capture" type="button" title="从 ble2wifi-capture 抓包 JSON 生成 GATT 骨架草稿（含当前值，需补充 behavior 后保存；不写入设备库）"><img class="icon" src="../node_modules/lucide-static/icons/file-scan.svg" alt="">导入抓包</button>
+          <input id="device-import-capture-file" type="file" accept=".json,application/json" hidden>
           <button id="device-copy" type="button">复制为自定义</button>
           <button id="device-delete" type="button" class="danger">删除</button>
           <button id="device-validate" type="button">校验 JSON</button>
@@ -349,7 +353,7 @@
           </section>
           <label class="field device-profile-field">DeviceProfile JSON<textarea id="device-profile-json" rows="24" spellcheck="false" wrap="off" aria-describedby="device-json-hint"></textarea></label>
           <p id="device-json-error" class="feedback error" role="alert" hidden></p>
-          <p class="muted" id="device-json-hint">Profile 按 DeviceProfile v3 校验；内置设备只读，复制为自定义后可保存。导入仅载入未保存草稿，导出下载当前草稿。保存失败不会写入设备库。</p>
+          <p class="muted" id="device-json-hint">Profile 按 DeviceProfile v3 校验；内置设备与外部 Pack 只读，复制为自定义后可保存。导入 JSON 仅载入未保存草稿，导出下载当前草稿；导入抓包读取 ble2wifi-capture JSON，生成含当前值的 GATT 骨架草稿（未保存，需补充 behavior 后保存）。导入 Pack 读取受信任 .mjs / .js（会在主进程执行任意代码，可含 hooks，仅本次会话有效）。保存失败不会写入设备库。</p>
         </div>
       </div>
     </section>

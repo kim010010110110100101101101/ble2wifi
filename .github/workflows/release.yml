@@ -1,0 +1,243 @@
+# BLE2WiFi tagged release build.
+#
+# Trigger: push a v* tag (for example v0.1.0). The tag must match the version in
+# simulator/package.json, electron/package.json, ios/sdk/BLE2WiFi.podspec and the
+# Android Gradle modules; scripts/release-check.mjs --tag enforces this.
+#
+# IMPORTANT: this workflow does NOT publish to npm, Maven Central or CocoaPods trunk. It
+# builds verified artifacts, uploads Actions artifacts and creates a DRAFT GitHub Release
+# using the workflow GITHUB_TOKEN. Real registry publishing requires separate maintainer
+# credentials / trusted publishing (npm publish, a Maven release repository, pod trunk push)
+# and is intentionally not automated here.
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate release metadata and tag
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Check release readiness and tag/version match
+        run: node scripts/release-check.mjs --tag "$GITHUB_REF_NAME"
+
+  simulator:
+    name: Simulator npm tarball
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: simulator/package-lock.json
+
+      - name: Install, lint and test simulator
+        working-directory: simulator
+        run: |
+          npm ci
+          npm run lint
+          npm test
+
+      - name: Build npm tarball (pack only; no npm publish)
+        working-directory: simulator
+        run: |
+          mkdir -p ../dist
+          npm pack --pack-destination ../dist
+
+      - name: Upload simulator package
+        uses: actions/upload-artifact@v7
+        with:
+          name: simulator-npm
+          path: dist/*.tgz
+          if-no-files-found: error
+
+  desktop:
+    name: Desktop package (Linux x64)
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            simulator/package-lock.json
+            electron/package-lock.json
+
+      - name: Install simulator and desktop dependencies
+        run: |
+          npm --prefix simulator ci
+          npm --prefix electron ci
+
+      - name: Lint and test desktop
+        working-directory: electron
+        run: |
+          npm run lint
+          npm test
+
+      - name: Package Electron app
+        working-directory: electron
+        run: npm run package
+
+      - name: Archive desktop package
+        run: |
+          mkdir -p dist
+          tar -czf "dist/BLE2WiFi-desktop-linux-x64.tar.gz" -C electron/out BLE2WiFi-linux-x64
+
+      - name: Upload desktop package
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-package
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  android:
+    name: Android AAR + Demo APK
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android SDK platform 35 and build-tools
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Publish SDK to the local demo Maven repo and assemble Demo APK
+        working-directory: android
+        run: |
+          ./gradlew --no-daemon -p sdk publish
+          ./gradlew --no-daemon -p demo assembleDebug
+
+      - name: Bundle Android artifacts
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p "require('./simulator/package.json').version")"
+          mkdir -p dist/android-bundle
+          cp -R android/sdk/build/demo-maven dist/android-bundle/maven
+          cp android/demo/build/outputs/apk/debug/ble2wifi-android-demo-debug.apk dist/android-bundle/
+          tar -czf "dist/BLE2WiFi-android-${VERSION}.tar.gz" -C dist/android-bundle .
+
+      - name: Upload Android artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-artifacts
+          path: dist/
+          if-no-files-found: error
+
+  ios:
+    name: iOS Swift build + tests
+    needs: validate
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: simulator/package-lock.json
+
+      - name: Install simulator dependencies
+        working-directory: simulator
+        run: npm ci
+
+      - name: Build Swift package
+        working-directory: ios/sdk
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          set -o pipefail
+          xcrun swift build 2>&1 | tee "$GITHUB_WORKSPACE/dist/ios-swift-build.log"
+
+      - name: Run Swift SDK tests against temporary simulators
+        working-directory: simulator
+        run: |
+          set -o pipefail
+          npm run test:ios 2>&1 | tee "$GITHUB_WORKSPACE/dist/ios-swift-test.log"
+
+      - name: Upload Swift build and test logs
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-logs
+          path: dist/ios-swift-*.log
+          if-no-files-found: error
+
+  release:
+    name: GitHub Release (draft)
+    needs: [validate, simulator, desktop, android, ios]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+
+      - name: Prepare release assets and checksums
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          find artifacts -type f \( -name '*.tgz' -o -name '*.tar.gz' -o -name '*.apk' -o -name '*.aar' \
+            -o -name '*.jar' -o -name '*.pom' -o -name '*.module' -o -name '*.log' \) \
+            -exec cp {} release-assets/ \;
+          (cd release-assets && sha256sum * > SHA256SUMS)
+          ls -lh release-assets
+
+      # Draft only: a maintainer reviews the notes/artifacts and publishes the GitHub Release.
+      # No npm/Maven/CocoaPods registry login or upload happens in this workflow.
+      - name: Create draft GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "A GitHub Release for $TAG already exists; refusing to overwrite." >&2
+            exit 1
+          fi
+          gh release create "$TAG" release-assets/* \
+            --title "BLE2WiFi $TAG" \
+            --generate-notes \
+            --draft \
+            --verify-tag

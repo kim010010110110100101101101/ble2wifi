@@ -2,6 +2,28 @@
   "name": "ble2wifi-desktop",
   "productName": "BLE2WiFi",
   "version": "0.1.0",
+  "description": "BLE2WiFi desktop workbench: an Electron console for BLE peripheral simulation, JSON DeviceProfile device library, mock rules, history and real-time traffic.",
+  "license": "Apache-2.0",
+  "author": "BLE2WiFi contributors",
+  "homepage": "https://github.com/ble2wifi/ble2wifi#readme",
+  "bugs": {
+    "url": "https://github.com/ble2wifi/ble2wifi/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ble2wifi/ble2wifi.git",
+    "directory": "electron"
+  },
+  "keywords": [
+    "ble",
+    "bluetooth",
+    "gatt",
+    "simulator",
+    "electron",
+    "websocket",
+    "mock",
+    "ble2wifi"
+  ],
   "private": true,
   "type": "module",
   "main": "main.mjs",
@@ -13,7 +35,7 @@
     "lint": "eslint . --max-warnings 0",
     "test": "node --test",
     "test:ui": "playwright test",
-    "package": "electron-packager . BLE2WiFi --out=out --overwrite"
+    "package": "electron-packager . BLE2WiFi --out=out --overwrite --extra-resource=../LICENSE --extra-resource=../NOTICE --extra-resource=../THIRD_PARTY_NOTICES.md"
   },
   "dependencies": {
     "ble2wifi-simulator": "file:../simulator",

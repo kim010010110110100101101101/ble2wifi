@@ -1,0 +1,6 @@
+platform :ios, '13.0'
+use_frameworks!
+
+target 'Host' do
+  pod 'BLE2WiFi', :path => '../sdk', :configurations => ['Debug']
+end

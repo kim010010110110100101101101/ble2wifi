@@ -1,7 +1,9 @@
 import { test, expect } from '@playwright/test';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { once } from 'node:events';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { WebSocket } from 'ws';
 
 const uuid128 = (value) => {
@@ -11,6 +13,33 @@ const uuid128 = (value) => {
   return text;
 };
 const shortUuid = (value) => uuid128(value).replace(/^0000([\da-f]{4})-0000-1000-8000-00805f9b34fb$/i, '$1').toUpperCase();
+
+async function loadExampleProfile(id, name, address, deviceId) {
+  const profile = JSON.parse(await readFile(new URL('../../examples/custom-device/device-profile.json', import.meta.url), 'utf8'));
+  profile.id = id;
+  profile.name = name;
+  profile.description = '外部 Pack 测试：onRead 覆盖 FFE0/FFE3 读取值';
+  profile.peripheral.deviceId = deviceId;
+  profile.peripheral.address = address;
+  profile.peripheral.name = name;
+  return profile;
+}
+
+function packSource(profile, { hooks = true } = {}) {
+  const lines = [
+    '// External Pack fixture for the device-library UI e2e.',
+    `const profile = ${JSON.stringify(profile, null, 2)};`,
+    'export default {',
+    `  id: ${JSON.stringify(profile.id)},`,
+    `  name: ${JSON.stringify(profile.name)},`,
+    `  description: ${JSON.stringify(profile.description ?? '')},`,
+    `  category: ${JSON.stringify(profile.category ?? '')},`,
+    '  profile,',
+  ];
+  if (hooks) lines.push("  hooks: { onRead(event) { if (event.characteristic === 'FFE0/FFE3') return [0xAA, 0xBB, 0xCC]; } },");
+  lines.push('};', '');
+  return lines.join('\n');
+}
 
 async function unusedPort() {
   const server = createServer().listen(0, '127.0.0.1');
@@ -580,4 +609,396 @@ test('validate uses backend compile and reports semantic errors without saving',
   await expect(page.locator('#device-feedback')).not.toHaveClass(/error/);
   await expect(page.locator('#device-json-error')).toBeHidden();
   expect((await library(page)).length).toBe(before);
+});
+
+test('imports an external Pack with hooks, lists it read-only and runs the hook over real WebSocket', async ({ page }) => {
+  test.setTimeout(60000);
+  const dir = await mkdtemp(join(tmpdir(), 'ble2wifi-pack-e2e-'));
+  try {
+    const profile = await loadExampleProfile('pack.hook-sensor', 'Pack 钩子传感器', '02:00:00:00:00:B1',
+      'f1e2d3c4-b5a6-4789-8abc-def012345678');
+    const packPath = join(dir, 'hook-sensor.mjs');
+    await writeFile(packPath, packSource(profile), 'utf8');
+
+    await openDevices(page);
+    const before = await library(page);
+    const builtinBefore = before.filter((device) => device.builtin).length;
+    const draftBefore = await page.locator('#device-profile-json').inputValue();
+
+    await page.locator('#device-import-pack-file').setInputFiles(packPath);
+
+    // Success feedback names the Pack and its hooks without marking an error.
+    const feedback = page.locator('#device-feedback');
+    await expect(feedback).toBeVisible();
+    await expect(feedback).toContainText('已加载 Pack');
+    await expect(feedback).toContainText('Pack 钩子传感器');
+    await expect(feedback).toContainText('onRead');
+    await expect(feedback).not.toHaveClass(/error/);
+
+    // The Pack joins the builtin group only; the custom group and the current draft stay untouched.
+    const packEntry = page.locator('#device-builtin-list [data-device-id="pack.hook-sensor"]');
+    await expect(packEntry).toBeVisible();
+    await expect(packEntry).toContainText('Pack 钩子传感器');
+    await expect(packEntry).toContainText('Pack');
+    await expect(packEntry).toContainText('hooks 1');
+    await expect(packEntry).toHaveAttribute('data-source', 'pack');
+    await expect(page.locator('#device-builtin-list .device-entry')).toHaveCount(builtinBefore + 1);
+    await expect(page.locator('#device-builtin-count')).toHaveText(String(builtinBefore + 1));
+    await expect(page.locator('#device-custom-list .device-entry')).toHaveCount(0);
+    await expect(page.locator('#device-profile-json')).toHaveValue(draftBefore);
+
+    // deviceLibrary exposes the Pack as a read-only builtin from source "pack" with hook metadata.
+    const after = await library(page);
+    expect(after.length).toBe(before.length + 1);
+    const pack = after.find((device) => device.id === 'pack.hook-sensor');
+    expect(pack).toBeTruthy();
+    expect(pack.builtin).toBe(true);
+    expect(pack.source).toBe('pack');
+    expect(pack.external).toBe(true);
+    expect(pack.name).toBe('Pack 钩子传感器');
+    expect(pack.address).toBe('02:00:00:00:00:B1');
+    expect(pack.hookCount).toBe(1);
+    expect(pack.hookNames).toEqual(['onRead']);
+    expect(pack.profile.id).toBe('pack.hook-sensor');
+    expect(pack.profile.gatt.services[0].characteristics).toHaveLength(3);
+    for (const previous of before) {
+      const current = after.find((device) => device.id === previous.id);
+      expect(current?.source).toBe(previous.source);
+      expect(current?.builtin).toBe(previous.builtin);
+    }
+
+    // Selecting the Pack opens a read-only editor with save/delete disabled.
+    await packEntry.click();
+    await expect(page.locator('#device-profile-json')).toHaveAttribute('readonly', '');
+    await expect(page.locator('#device-name')).toHaveAttribute('readonly', '');
+    await expect(page.locator('#device-name')).toHaveValue('Pack 钩子传感器');
+    await expect(page.locator('#device-kind')).toContainText('外部 Pack');
+    await expect(page.locator('#device-kind')).toContainText('只读');
+    await expect(page.locator('#device-save-state')).toContainText('外部 Pack 只读');
+    await expect(page.locator('#device-save')).toBeDisabled();
+    await expect(page.locator('#device-delete')).toBeDisabled();
+    await expect(page.locator('#device-insert-stream')).toBeDisabled();
+    await expect(page.locator('#device-insert-rule')).toBeDisabled();
+    await expect(page.locator('#device-gatt-count')).toContainText('1 个服务');
+    await expect(page.locator('#device-gatt-count')).toContainText('3 个特征');
+
+    // The backend rejects mutation and deletion too, and the Pack stays in the library.
+    const guards = await page.evaluate(async ({ id, profile: packProfile }) => {
+      const removal = await window.bleBridge.deleteDevice(id);
+      const save = await window.bleBridge.saveDevice(packProfile);
+      return { removal: removal?.error ?? null, save: save?.error ?? null };
+    }, { id: 'pack.hook-sensor', profile: pack.profile });
+    expect(guards.removal).toContain('不可删除');
+    expect(guards.save).toContain('不可修改');
+    await expect.poll(async () => (await library(page)).some((device) => device.id === 'pack.hook-sensor')).toBe(true);
+
+    // Start generic device mode with the imported Pack from the live workbench.
+    await page.getByRole('button', { name: '联调台', exact: true }).click();
+    await page.locator('#listener-profile').selectOption('device');
+    await expect(page.locator('#device-source-field')).toBeVisible();
+    await expect(page.locator('#device-source')).toContainText('Pack 钩子传感器');
+    await page.locator('#device-source').selectOption('pack.hook-sensor');
+    await expect(page.locator('#device-summary')).toContainText('Pack 钩子传感器');
+    await expect(page.locator('#device-summary')).toContainText('02:00:00:00:00:B1');
+    await expect(page.locator('#device-summary')).toContainText('1 个服务');
+    await expect(page.locator('#device-summary')).toContainText('3 个特征');
+    await expect(page.locator('#fixture-service')).toHaveText('FFE0');
+    await expect(page.locator('#fixture-write')).toHaveText('FFE2');
+    await expect(page.locator('#fixture-notify')).toHaveText('FFE1');
+
+    await page.locator('#port').fill(String(await unusedPort()));
+    await page.locator('#start').click();
+    await expect(page.locator('#status')).toHaveText('监听中');
+    await expect(page.locator('#device-state')).toBeEnabled();
+    await expect(page.locator('#device-state')).toHaveValue(/"temperature": 24/);
+
+    const peer = await client(await page.locator('#endpoint').textContent());
+    try {
+      await peer.rpc('scan.start', { scanId: 'pack-scan', serviceUuids: [uuid128('FFE0')] });
+      await expect.poll(() => peer.events.find((frame) => frame.event === 'scan.result')?.address).toBe('02:00:00:00:00:B1');
+      const scan = peer.events.find((frame) => frame.event === 'scan.result');
+      expect(scan.deviceId).toBe('f1e2d3c4-b5a6-4789-8abc-def012345678');
+      expect(scan.name).toBeTruthy();
+
+      const connectionId = 'pack-hook-link';
+      await peer.rpc('connect', { connectionId, deviceId: 'f1e2d3c4-b5a6-4789-8abc-def012345678' });
+      const discovery = await peer.rpc('discover', { connectionId });
+      expect(discovery.services).toHaveLength(1);
+      expect(discovery.services[0].characteristics).toHaveLength(3);
+
+      // The onRead hook overrides the declarative FFE3 value ([24, 55]) with [0xAA, 0xBB, 0xCC].
+      const hooked = await peer.rpc('read', { connectionId, serviceUuid: uuid128('FFE0'), characteristicUuid: uuid128('FFE3') });
+      expect([...Buffer.from(hooked.value, 'base64')]).toEqual([0xAA, 0xBB, 0xCC]);
+
+      // Other characteristics keep their declarative read value, so the hook is selective.
+      const telemetry = await peer.rpc('read', { connectionId, serviceUuid: uuid128('FFE0'), characteristicUuid: uuid128('FFE1') });
+      expect([...Buffer.from(telemetry.value, 'base64')]).toEqual([0x01, 0x18, 0x37, 0x00]);
+
+      // The running snapshot points at the Pack device and carries the Pack's initial state.
+      const running = await page.evaluate(async () => (await window.bleBridge.snapshot()).state);
+      expect(running.activeDevice?.id).toBe('pack.hook-sensor');
+      expect(running.activeDevice?.builtin).toBe(true);
+      const runningState = await peer.rpc('read', { connectionId, serviceUuid: uuid128('FFE0'), characteristicUuid: uuid128('FFE3') });
+      expect([...Buffer.from(runningState.value, 'base64')]).toEqual([0xAA, 0xBB, 0xCC]);
+    } finally {
+      peer.socket.terminate();
+    }
+
+    await page.locator('#stop').click();
+    await expect(page.locator('#status')).toHaveText('未监听');
+    await expect(page.locator('#device-state')).toBeDisabled();
+
+    // The Pack remains listed after the run and is still badged as a read-only Pack.
+    await page.getByRole('button', { name: '设备库', exact: true }).click();
+    const stillListed = page.locator('#device-builtin-list [data-device-id="pack.hook-sensor"]');
+    await expect(stillListed).toBeVisible();
+    await expect(stillListed).toContainText('Pack');
+    await expect(stillListed).toContainText('hooks 1');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('rejects invalid Pack files without changing the device library or current draft, and rejects duplicate imports', async ({ page }) => {
+  const dir = await mkdtemp(join(tmpdir(), 'ble2wifi-pack-invalid-'));
+  try {
+    await openDevices(page);
+    const before = await library(page);
+    const entryCountBefore = await page.locator('#device-builtin-list .device-entry').count();
+    const draftBefore = await page.locator('#device-profile-json').inputValue();
+    const feedback = page.locator('#device-feedback');
+    const entries = page.locator('#device-builtin-list .device-entry');
+
+    // A module without a default `pack` export fails to load.
+    const noExport = join(dir, 'no-export.mjs');
+    await writeFile(noExport, "export const notAPack = { id: 'nope' };\n", 'utf8');
+    await page.locator('#device-import-pack-file').setInputFiles(noExport);
+    await expect(feedback).toContainText('导入 Pack 失败');
+    await expect(feedback).toHaveClass(/error/);
+    await expect(entries).toHaveCount(entryCountBefore);
+    expect(await library(page)).toEqual(before);
+    await expect(page.locator('#device-profile-json')).toHaveValue(draftBefore);
+
+    // A syntactically valid module with an unsupported hook name is rejected by Pack validation.
+    const badHook = join(dir, 'bad-hook.mjs');
+    await writeFile(badHook, [
+      'export default {',
+      "  profile: { schemaVersion: 3, id: 'pack.bad-hook', name: '坏 Hook',",
+      "    peripheral: { address: '02:00:00:00:00:B2' },",
+      "    gatt: { services: [{ uuid: 'FFF0', characteristics: [{ uuid: 'FFF1', properties: ['read'] }] }] } },",
+      '  hooks: { onExplode() {} },',
+      '};', ''
+    ].join('\n'), 'utf8');
+    await page.locator('#device-import-pack-file').setInputFiles(badHook);
+    await expect(feedback).toContainText('导入 Pack 失败');
+    await expect(feedback).toContainText('onExplode');
+    await expect(feedback).toHaveClass(/error/);
+    await expect(entries).toHaveCount(entryCountBefore);
+    expect(await library(page)).toEqual(before);
+    await expect(page.locator('#device-profile-json')).toHaveValue(draftBefore);
+
+    // An invalid DeviceProfile inside a Pack is rejected with an error, not a partial import.
+    const badProfile = join(dir, 'bad-profile.mjs');
+    await writeFile(badProfile, [
+      'export default {',
+      "  profile: { schemaVersion: 2, id: 'pack.bad-profile', name: '坏 Profile', gatt: { services: [] } },",
+      '  hooks: { onRead: () => [1] },',
+      '};', ''
+    ].join('\n'), 'utf8');
+    await page.locator('#device-import-pack-file').setInputFiles(badProfile);
+    await expect(feedback).toContainText('导入 Pack 失败');
+    await expect(feedback).toHaveClass(/error/);
+    await expect(entries).toHaveCount(entryCountBefore);
+    expect(await library(page)).toEqual(before);
+    await expect(page.locator('#device-profile-json')).toHaveValue(draftBefore);
+
+    // Importing a valid Pack works once; importing the same id again is rejected and leaves one entry.
+    const profile = await loadExampleProfile('pack.dup-sensor', '重复 Pack 测试', '02:00:00:00:00:B3',
+      'f1e2d3c4-b5a6-4789-8abc-def012345679');
+    const duplicate = join(dir, 'dup-sensor.mjs');
+    await writeFile(duplicate, packSource(profile), 'utf8');
+    await page.locator('#device-import-pack-file').setInputFiles(duplicate);
+    await expect(feedback).toContainText('已加载 Pack');
+    await expect(feedback).toContainText('重复 Pack 测试');
+    await expect(feedback).not.toHaveClass(/error/);
+    await expect(entries).toHaveCount(entryCountBefore + 1);
+    const afterFirst = await library(page);
+    expect(afterFirst.length).toBe(before.length + 1);
+    expect(afterFirst.find((device) => device.id === 'pack.dup-sensor')?.source).toBe('pack');
+    await page.locator('#device-import-pack-file').setInputFiles(duplicate);
+    await expect(feedback).toContainText('导入 Pack 失败');
+    await expect(feedback).toContainText('已存在');
+    await expect(feedback).toHaveClass(/error/);
+    await expect(entries).toHaveCount(entryCountBefore + 1);
+    expect((await library(page)).length).toBe(before.length + 1);
+    await expect(page.locator('#device-custom-list .device-entry')).toHaveCount(0);
+    await expect(page.locator('#device-profile-json')).toHaveValue(draftBefore);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('imports a ble2wifi capture as an unsaved GATT skeleton draft and saves it', async ({ page, request }) => {
+  await openDevices(page);
+  const before = await library(page);
+  const captureText = await readFile(new URL('../../examples/custom-device/capture.json', import.meta.url), 'utf8');
+  const capture = JSON.parse(captureText);
+  const feedback = page.locator('#device-feedback');
+
+  await expect(page.locator('#device-import-capture')).toBeVisible();
+  await expect(page.locator('#device-import-capture')).toBeEnabled();
+  await expect(page.locator('#device-import-capture')).toHaveText('导入抓包');
+  await expect(page.locator('#device-import-capture-file')).toHaveAttribute('accept', /\.json/);
+
+  // The bridge action converts the capture into { profile } without touching the saved device library.
+  const direct = await page.evaluate(async (input) => {
+    const response = await window.bleBridge.captureToProfile(input);
+    return { value: response.value ?? null, error: response.error ?? null };
+  }, capture);
+  expect(direct.error).toBeNull();
+  expect(Object.keys(direct.value)).toEqual(['profile']);
+  expect(direct.value.profile.id).toBe('custom-sensor');
+  expect(direct.value.profile.gatt.services[0].characteristics).toHaveLength(3);
+  expect(await library(page)).toEqual(before);
+
+  await page.locator('#device-import-capture-file').setInputFiles({ name: 'capture.json', mimeType: 'application/json',
+    buffer: Buffer.from(captureText) });
+  await expect(feedback).toBeVisible();
+  await expect(feedback).toContainText('已从抓包');
+  await expect(feedback).toContainText('GATT 骨架');
+  await expect(feedback).toContainText('当前值');
+  await expect(feedback).toContainText('behavior');
+  await expect(feedback).toContainText('尚未保存');
+  await expect(feedback).not.toHaveClass(/error/);
+
+  const draftText = await page.locator('#device-profile-json').inputValue();
+  const draft = JSON.parse(draftText);
+  expect(draft.schemaVersion).toBe(3);
+  expect(draft.id).toBe('custom-sensor');
+  expect(draft.name).toBe('Custom-Sensor 基础读写回放');
+  expect(draft.description).toContain('抓包');
+  expect(draft.description).toContain('Custom-Sensor 基础读写回放');
+  expect(draft.peripheral).toMatchObject({ name: 'Custom-Sensor', address: '02:00:00:00:00:A0',
+    deviceId: '6d2c1a90-5e4b-4c1e-9a71-3f8d2b6c4a10' });
+  expect(draft.gatt.services).toHaveLength(1);
+  const [service] = draft.gatt.services;
+  expect(service.uuid).toBe('0000ffe0-0000-1000-8000-00805f9b34fb');
+  expect(service.characteristics.map((characteristic) => characteristic.uuid)).toEqual([
+    '0000ffe1-0000-1000-8000-00805f9b34fb',
+    '0000ffe2-0000-1000-8000-00805f9b34fb',
+    '0000ffe3-0000-1000-8000-00805f9b34fb',
+  ]);
+  expect(service.characteristics.map((characteristic) => characteristic.value)).toEqual(['01 18 37 00', '', '1A 37']);
+  expect(service.characteristics.map((characteristic) => characteristic.properties)).toEqual([
+    ['read', 'notify'], ['writeWithoutResponse', 'write'], ['read'],
+  ]);
+  expect(draft.behavior).toEqual({});
+
+  await expect(page.locator('#device-name')).toHaveValue('Custom-Sensor 基础读写回放');
+  await expect(page.locator('#device-description')).toHaveValue(draft.description);
+  await expect(page.locator('#device-address')).toHaveValue('02:00:00:00:00:A0');
+  await expect(page.locator('#device-heading')).toHaveText('Custom-Sensor 基础读写回放');
+  await expect(page.locator('#device-kind')).toContainText('未保存草稿');
+  await expect(page.locator('#device-save-state')).toContainText('未保存');
+  await expect(page.locator('#device-save')).toBeEnabled();
+  await expect(page.locator('#device-profile-json')).not.toHaveAttribute('readonly', '');
+  await expect(page.locator('#device-json-error')).toBeHidden();
+
+  await expect(page.locator('#device-gatt-count')).toHaveText('1 个服务 · 3 个特征');
+  const gattItems = page.locator('#device-gatt-summary .device-characteristics li');
+  await expect(gattItems).toHaveCount(3);
+  for (const [index, uuid] of ['FFE1', 'FFE2', 'FFE3'].entries()) {
+    await expect(gattItems.nth(index).locator('code')).toHaveText(uuid);
+  }
+  await expect(gattItems.nth(0)).toContainText('notify');
+  await expect(gattItems.nth(1)).toContainText('writeWithoutResponse');
+  await expect(gattItems.nth(2)).toContainText('read');
+  await expect(page.locator('#device-behavior-summary')).toContainText('行为：0 条流 · 0 条规则');
+
+  // Only the editor draft changed: the device library and its persisted file stay untouched until save.
+  await expect(page.locator('#device-custom-list .device-entry')).toHaveCount(0);
+  await expect(page.locator('#device-custom-count')).toHaveText('0');
+  expect(await library(page)).toEqual(before);
+
+  await page.locator('#device-save').click();
+  await expect(page.locator('#device-feedback')).toContainText('已保存');
+  await expect(page.locator('#device-custom-list .device-entry')).toHaveCount(1);
+  await expect(page.locator('#device-custom-list .device-entry')).toContainText('Custom-Sensor 基础读写回放');
+  await expect(page.locator('#device-kind')).toContainText('自定义');
+  await expect(page.locator('#device-save-state')).toContainText('已保存');
+  await expect(page.locator('#device-save')).toBeDisabled();
+  const after = await library(page);
+  expect(after.length).toBe(before.length + 1);
+  const saved = after.find((device) => device.id === 'custom-sensor');
+  expect(saved?.builtin).toBe(false);
+  expect(saved?.source).toBe('custom');
+  expect(saved?.name).toBe('Custom-Sensor 基础读写回放');
+  expect(saved?.address).toBe('02:00:00:00:00:A0');
+  expect(saved?.characteristicCount).toBe(3);
+  expect(saved?.profile.gatt.services[0].characteristics.map((characteristic) => characteristic.value))
+    .toEqual(['01 18 37 00', '', '1A 37']);
+
+  // The captured device survives a backend restart from devices.json.
+  await request.post('/__test/restart');
+  await page.reload();
+  await openDevices(page);
+  await expect(page.locator('#device-custom-list .device-entry')).toHaveCount(1);
+  await expect(page.locator('#device-custom-list .device-entry')).toContainText('Custom-Sensor 基础读写回放');
+  await page.locator('#device-custom-list .device-entry').click();
+  await expect(page.locator('#device-name')).toHaveValue('Custom-Sensor 基础读写回放');
+  await expect(page.locator('#device-gatt-count')).toHaveText('1 个服务 · 3 个特征');
+});
+
+test('rejects malformed or invalid capture files without changing the current draft or device library', async ({ page }) => {
+  await openDevices(page);
+  let dialogs = 0;
+  page.on('dialog', () => { dialogs += 1; });
+  const feedback = page.locator('#device-feedback');
+
+  // Start from a dirty unsaved draft so any accidental replacement or discard prompt is detectable.
+  await page.locator('#device-copy').click();
+  await expect(page.locator('#device-kind')).toContainText('草稿');
+  const before = await library(page);
+  const draftBefore = await page.locator('#device-profile-json').inputValue();
+  const nameBefore = await page.locator('#device-name').inputValue();
+  await expect(page.locator('#device-save-state')).toContainText('未保存');
+
+  // 1) Malformed JSON never reaches the bridge.
+  await page.locator('#device-import-capture-file').setInputFiles({ name: 'broken-capture.json', mimeType: 'application/json',
+    buffer: Buffer.from('{ "format": "ble2wifi-capture", "steps": [') });
+  await expect(feedback).toContainText('导入抓包失败');
+  await expect(feedback).toContainText('JSON');
+  await expect(feedback).toHaveClass(/error/);
+  await expect(page.locator('#device-profile-json')).toHaveValue(draftBefore);
+  await expect(page.locator('#device-name')).toHaveValue(nameBefore);
+  await expect(page.locator('#device-kind')).toContainText('草稿');
+  expect(await library(page)).toEqual(before);
+
+  // 2) A JSON object with the wrong capture format is rejected by validateCapture and its message passes through.
+  await page.locator('#device-import-capture-file').setInputFiles({ name: 'wrong-format.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ format: 'not-a-capture', version: 1, name: '错误格式',
+      steps: [{ op: 'scan.start', result: { ok: true } }] }, null, 2)) });
+  await expect(feedback).toContainText('导入抓包失败');
+  await expect(feedback).toContainText('capture.format');
+  await expect(feedback).toContainText('ble2wifi-capture');
+  await expect(feedback).toHaveClass(/error/);
+  await expect(page.locator('#device-profile-json')).toHaveValue(draftBefore);
+  await expect(page.locator('#device-name')).toHaveValue(nameBefore);
+  expect(await library(page)).toEqual(before);
+
+  // 3) A structurally valid capture with no discover result has no GATT to restore and is rejected.
+  await page.locator('#device-import-capture-file').setInputFiles({ name: 'no-discover.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ format: 'ble2wifi-capture', version: 1, name: '没有发现步骤',
+      steps: [{ op: 'scan.start', fields: { scanId: 'scan-1' }, result: { ok: true } }] }, null, 2)) });
+  await expect(feedback).toContainText('导入抓包失败');
+  await expect(feedback).toContainText('discover');
+  await expect(feedback).toHaveClass(/error/);
+  await expect(page.locator('#device-profile-json')).toHaveValue(draftBefore);
+  await expect(page.locator('#device-name')).toHaveValue(nameBefore);
+  await expect(page.locator('#device-save-state')).toContainText('未保存');
+  await expect(page.locator('#device-kind')).toContainText('草稿');
+  await expect(page.locator('#device-json-error')).toBeHidden();
+  expect(await library(page)).toEqual(before);
+  await expect(page.locator('#device-custom-list .device-entry')).toHaveCount(0);
+  expect(dialogs).toBe(0);
 });

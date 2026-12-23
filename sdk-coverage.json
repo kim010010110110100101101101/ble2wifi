@@ -1,0 +1,3185 @@
+{
+  "version": 1,
+  "schema": "ble2wifi-sdk-coverage/v1",
+  "title": "BLE2WiFi SDK 支持矩阵与兼容性自检清单",
+  "updated": "2026-12-23",
+  "description": "iOS（Swift/ObjC）与 Android（Java/Kotlin Hook）SDK 的真实 API 覆盖矩阵；sdk-selfcheck CLI 直接读取本文件的 selfcheck.rules / unknown 配置进行静态扫描。",
+  "statuses": {
+    "supported": "已映射到 WS 协议并能在 mock 下工作。",
+    "unsupported": "明确不支持或不会生效（默认 --fail-on 命中即 exit 2）。",
+    "localOnly": "只在 SDK 本地产生行为/回调，没有 WS 事件源（不会失败，但不要期待真实链路效果）。",
+    "unknown": "静态扫描无法确定（未收录的 BLE 类型 token 或标注为需人工确认的 API）；默认 exit 0，仅提示。"
+  },
+  "sourceOfTruth": {
+    "ios": [
+      "ios/sdk/Sources/BLE2WiFi/Central.swift",
+      "ios/sdk/Sources/BLE2WiFi/Peripheral.swift",
+      "ios/sdk/Sources/BLE2WiFi/Socket.swift",
+      "ios/sdk/Tests/GenericSdkTests.swift",
+      "ios/README.md"
+    ],
+    "android": [
+      "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java",
+      "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeSocket.java",
+      "android/sdk/hook/src/main/java/dev/ble2wifi/hook/BleVisitor.java",
+      "android/sdk/hook/src/main/java/dev/ble2wifi/hook/BleHookPlugin.java",
+      "android/README.md"
+    ],
+    "protocol": [
+      "protocol/README.md",
+      "docs/device-profile-v3.md",
+      "protocol/ACCEPTANCE.md"
+    ]
+  },
+  "platforms": {
+    "ios": {
+      "displayName": "iOS (Swift / Objective-C)",
+      "languages": [
+        "swift",
+        "objc"
+      ],
+      "fileExtensions": [
+        ".swift",
+        ".m",
+        ".mm",
+        ".h"
+      ],
+      "supported": {
+        "classes": [
+          {
+            "name": "CBCentralManager",
+            "aliases": [
+              "BLE2WiFiCentralManager"
+            ],
+            "detail": "中央管理器：扫描、连接/断开、缓存查询；init 后异步打开 WS 并由 socket 状态驱动 state。属性：delegate、state、isScanning。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:51"
+          },
+          {
+            "name": "CBCentralManagerDelegate",
+            "aliases": [
+              "BLE2WiFiCentralManagerDelegate"
+            ],
+            "detail": "5 个回调：state、发现、连接、连接失败、断开。仅 centralManagerDidUpdateState 为 required。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:37"
+          },
+          {
+            "name": "CBPeripheral",
+            "aliases": [
+              "BLE2WiFiPeripheral"
+            ],
+            "detail": "外设：identifier/name/state/services/delegate；BLE2WiFi 扩展 isPaired、bridgeAddress、maximumWriteLength、mtu、canSendWriteWithoutResponse。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:110"
+          },
+          {
+            "name": "CBPeripheralDelegate",
+            "aliases": [
+              "BLE2WiFiPeripheralDelegate"
+            ],
+            "detail": "服务/特征/描述符发现、读值、写值、订阅状态、RSSI、included services、didCompletePairing 扩展。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:3"
+          },
+          {
+            "name": "CBService",
+            "aliases": [
+              "BLE2WiFiService"
+            ],
+            "detail": "uuid、peripheral、isPrimary（恒 true）、characteristics、includedServices（discover 前 nil，之后恒 []）。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:59"
+          },
+          {
+            "name": "CBCharacteristic",
+            "aliases": [
+              "BLE2WiFiCharacteristic"
+            ],
+            "detail": "uuid、properties、service、value、isNotifying、descriptors（discoverDescriptors 前 nil）。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:76"
+          },
+          {
+            "name": "CBDescriptor",
+            "aliases": [
+              "BLE2WiFiDescriptor"
+            ],
+            "detail": "uuid、characteristic、value；通过 readValue(for:)/writeValue(_:for:) 读写。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:98"
+          },
+          {
+            "name": "CBUUID",
+            "aliases": [],
+            "detail": "typealias CoreBluetooth.CBUUID；SDK 内部把短 UUID 展开为 128-bit。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:4"
+          },
+          {
+            "name": "CBManagerState",
+            "aliases": [],
+            "detail": "typealias CoreBluetooth.CBManagerState；SDK 只会给出 .unknown/.poweredOn/.poweredOff。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:5"
+          },
+          {
+            "name": "CBPeripheralState",
+            "aliases": [],
+            "detail": "typealias CoreBluetooth.CBPeripheralState；disconnected/connecting/connected/disconnecting 均被使用。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:6"
+          },
+          {
+            "name": "CBCharacteristicProperties",
+            "aliases": [],
+            "detail": "typealias CoreBluetooth.CBCharacteristicProperties；profile 的 properties 位原样暴露。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:7"
+          },
+          {
+            "name": "CBCharacteristicWriteType",
+            "aliases": [],
+            "detail": "typealias CoreBluetooth.CBCharacteristicWriteType；.withResponse/.withoutResponse 均支持。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:8"
+          },
+          {
+            "name": "CBAdvertisementData",
+            "aliases": [],
+            "detail": "typealias [String: Any]；与重导出的 CBAdvertisementData* key 一起使用。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:9"
+          },
+          {
+            "name": "BLE2WiFiConfiguration",
+            "aliases": [],
+            "detail": "configure(url:bearerToken:allowInsecure:)、configure(endpoint:bearerToken:allowInsecure:)、endpoint、configurationRequiredNotification。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Socket.swift:6"
+          },
+          {
+            "name": "BLE2WiFiError",
+            "aliases": [],
+            "detail": "message、errorDescription、gattStatus（1...255，来自失败 result 的可选字段）。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Socket.swift:140"
+          },
+          {
+            "name": "ObjectiveCBridge",
+            "aliases": [
+              "BLE2WiFiBridge"
+            ],
+            "detail": "Objective-C 可调用的配置入口：configureWithURL:bearerToken:allowInsecure:error:、configureWithEndpoint:bearerToken:allowInsecure:error:。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Socket.swift:127"
+          }
+        ],
+        "methods": [
+          {
+            "name": "init(delegate:queue:)",
+            "owner": "CBCentralManager",
+            "detail": "创建 manager 并异步打开 WS；queue 为回调队列（默认 main）。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:76"
+          },
+          {
+            "name": "init(delegate:queue:options:)",
+            "owner": "CBCentralManager",
+            "detail": "options 只识别 BLE2WiFiReconnect(Bool) 自动重连；其它 key 忽略。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:81"
+          },
+          {
+            "name": "scanForPeripherals(withServices:options:)",
+            "owner": "CBCentralManager",
+            "detail": "映射 scan.start；serviceUUIDs 过滤；options 只识别 CBCentralManagerScanOptionAllowDuplicatesKey。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:132"
+          },
+          {
+            "name": "stopScan()",
+            "owner": "CBCentralManager",
+            "detail": "映射 scan.stop。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:147"
+          },
+          {
+            "name": "connect(_:options:)",
+            "owner": "CBCentralManager",
+            "detail": "映射 connect；options 未读取。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:190"
+          },
+          {
+            "name": "cancelPeripheralConnection(_:)",
+            "owner": "CBCentralManager",
+            "detail": "映射 disconnect。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:212"
+          },
+          {
+            "name": "retrievePeripherals(withIdentifiers:)",
+            "owner": "CBCentralManager",
+            "detail": "仅返回已缓存的 peripheral（扫描或连接过），未知 identifier 返回 []。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:151"
+          },
+          {
+            "name": "retrieveConnectedPeripherals(withServices:)",
+            "owner": "CBCentralManager",
+            "detail": "仅返回当前已连接 link；可按发现/广播 service UUID 过滤。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:167"
+          },
+          {
+            "name": "discoverServices(_:)",
+            "owner": "CBPeripheral",
+            "detail": "映射 discover；可选按 service UUID 过滤。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:157"
+          },
+          {
+            "name": "discoverCharacteristics(_:for:)",
+            "owner": "CBPeripheral",
+            "detail": "本地从已发现服务的 available 列表生成；按 UUID 过滤。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:224"
+          },
+          {
+            "name": "discoverDescriptors(for:)",
+            "owner": "CBPeripheral",
+            "detail": "本地生成 CBDescriptor；CCCD 0x2902 自动合成，自定义 descriptor 来自 discover。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:246"
+          },
+          {
+            "name": "readValue(for: CBCharacteristic)",
+            "owner": "CBPeripheral",
+            "detail": "映射 read；结果写入 characteristic.value 后回调 didUpdateValueFor。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:266"
+          },
+          {
+            "name": "readValue(for: CBDescriptor)",
+            "owner": "CBPeripheral",
+            "detail": "映射 descriptor.read；结果写入 descriptor.value。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:411"
+          },
+          {
+            "name": "writeValue(_:for:type:)",
+            "owner": "CBPeripheral",
+            "detail": "映射 write；.withResponse 在完成后回调 didWriteValueFor；已知 mtu 时自动 offset/final 分片。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:277"
+          },
+          {
+            "name": "writeValue(_:for: CBDescriptor)",
+            "owner": "CBPeripheral",
+            "detail": "映射 descriptor.write；回调 didWriteValueFor descriptor。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:424"
+          },
+          {
+            "name": "setNotifyValue(_:for:)",
+            "owner": "CBPeripheral",
+            "detail": "映射 subscribe；回调 didUpdateNotificationStateFor。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:432"
+          },
+          {
+            "name": "maximumWriteValueLength(for:)",
+            "owner": "CBPeripheral",
+            "detail": "返回 connect 结果里的 maxWriteLength（默认 512）；两种 write type 返回同一值。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:141"
+          },
+          {
+            "name": "pair()",
+            "owner": "CBPeripheral",
+            "detail": "BLE2WiFi 扩展：发送 pair，结果经 didCompletePairing 回调。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:470"
+          },
+          {
+            "name": "pair(completion:)",
+            "owner": "CBPeripheral",
+            "detail": "BLE2WiFi 扩展：显式配对并回调 completion；失败带 gattStatus 0x05。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:477"
+          },
+          {
+            "name": "configure(url:bearerToken:allowInsecure:)",
+            "owner": "BLE2WiFiConfiguration",
+            "detail": "配置 WS 端点；ws:// 需 allowInsecure: true；http/https 自动映射 ws/wss。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Socket.swift:20"
+          },
+          {
+            "name": "configure(endpoint:bearerToken:allowInsecure:)",
+            "owner": "BLE2WiFiConfiguration",
+            "detail": "从桌面端显示的地址文本配置（可省略 scheme/path）。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Socket.swift:46"
+          },
+          {
+            "name": "configureWithURL:bearerToken:allowInsecure:error:",
+            "owner": "BLE2WiFiBridge",
+            "detail": "Objective-C 配置入口。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Socket.swift:129"
+          },
+          {
+            "name": "configureWithEndpoint:bearerToken:allowInsecure:error:",
+            "owner": "BLE2WiFiBridge",
+            "detail": "Objective-C 配置入口（地址文本）。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Socket.swift:134"
+          }
+        ],
+        "callbacks": [
+          {
+            "name": "centralManagerDidUpdateState(_:)",
+            "owner": "CBCentralManagerDelegate",
+            "detail": "required；WS 打开 → poweredOn，未配置/socket 关闭 → poweredOff。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:39"
+          },
+          {
+            "name": "centralManager(_:didDiscoverPeripheral:advertisementData:rssi:)",
+            "owner": "CBCentralManagerDelegate",
+            "detail": "scan.result → 回调；advertisementData 含 LocalName/ServiceUUIDs/IsConnectable，可选 ManufacturerData/ServiceData/TxPower。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:40"
+          },
+          {
+            "name": "centralManager(_:didConnectPeripheral:)",
+            "owner": "CBCentralManagerDelegate",
+            "detail": "connect 成功 → 回调；之后可 discoverServices。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:43"
+          },
+          {
+            "name": "centralManager(_:didFailToConnectPeripheral:error:)",
+            "owner": "CBCentralManagerDelegate",
+            "detail": "connect 失败（连接中状态）→ 回调。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:45"
+          },
+          {
+            "name": "centralManager(_:didDisconnectPeripheral:error:)",
+            "owner": "CBCentralManagerDelegate",
+            "detail": "主动 cancel / 远端 disconnected 事件 / socket 关闭 → 回调。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:47"
+          },
+          {
+            "name": "peripheral(_:didDiscoverServices:error:)",
+            "owner": "CBPeripheralDelegate",
+            "detail": "discover 成功/失败回调。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:5"
+          },
+          {
+            "name": "peripheral(_:didDiscoverCharacteristicsFor:error:)",
+            "owner": "CBPeripheralDelegate",
+            "detail": "发现特征回调。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:7"
+          },
+          {
+            "name": "peripheral(_:didDiscoverDescriptorsFor:error:)",
+            "owner": "CBPeripheralDelegate",
+            "detail": "发现描述符回调。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:9"
+          },
+          {
+            "name": "peripheral(_:didUpdateValueFor characteristic:error:)",
+            "owner": "CBPeripheralDelegate",
+            "detail": "读特征成功 / 通知到达。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:11"
+          },
+          {
+            "name": "peripheral(_:didUpdateValueFor descriptor:error:)",
+            "owner": "CBPeripheralDelegate",
+            "detail": "读描述符回调。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:13"
+          },
+          {
+            "name": "peripheral(_:didWriteValueFor characteristic:error:)",
+            "owner": "CBPeripheralDelegate",
+            "detail": "withResponse 写完成（分片仅最终一次）；失败带 gattStatus。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:15"
+          },
+          {
+            "name": "peripheral(_:didWriteValueFor descriptor:error:)",
+            "owner": "CBPeripheralDelegate",
+            "detail": "写描述符回调。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:17"
+          },
+          {
+            "name": "peripheral(_:didUpdateNotificationStateFor:error:)",
+            "owner": "CBPeripheralDelegate",
+            "detail": "setNotifyValue 回调。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:19"
+          },
+          {
+            "name": "peripheral(_:didCompletePairing:error:)",
+            "owner": "CBPeripheralDelegate",
+            "detail": "BLE2WiFi 扩展：显式 pair 或自动 pair 重试完成后回调。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:30"
+          }
+        ],
+        "constants": [
+          {
+            "name": "CBAdvertisementDataLocalNameKey",
+            "detail": "scan.result.name",
+            "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:10"
+          },
+          {
+            "name": "CBAdvertisementDataServiceUUIDsKey",
+            "detail": "scan.result.serviceUuids",
+            "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:11"
+          },
+          {
+            "name": "CBAdvertisementDataIsConnectable",
+            "detail": "恒 true",
+            "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:12"
+          },
+          {
+            "name": "CBAdvertisementDataManufacturerDataKey",
+            "detail": "scan.result.manufacturerData（完整 raw Data）",
+            "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:13"
+          },
+          {
+            "name": "CBAdvertisementDataServiceDataKey",
+            "detail": "scan.result.serviceData → [CBUUID: Data]",
+            "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:14"
+          },
+          {
+            "name": "CBAdvertisementDataTxPowerLevelKey",
+            "detail": "scan.result.txPower → NSNumber",
+            "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:15"
+          },
+          {
+            "name": "CBCentralManagerScanOptionAllowDuplicatesKey",
+            "detail": "为 true 时不去重重复 scan.result",
+            "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:16"
+          },
+          {
+            "name": "CBManagerState values",
+            "detail": "Unknown / Resetting / Unsupported / Unauthorized / PoweredOff / PoweredOn；SDK 只会产生 Unknown、PoweredOn、PoweredOff。 ObjC: CBManagerStateUnknown / CBManagerStateResetting / CBManagerStateUnsupported / CBManagerStateUnauthorized / CBManagerStatePoweredOff / CBManagerStatePoweredOn。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:54"
+          },
+          {
+            "name": "CBPeripheralState values",
+            "detail": "Disconnected / Connecting / Connected / Disconnecting（与 ObjC 常量 CBPeripheralState* 等价）。 ObjC: CBPeripheralStateDisconnected / CBPeripheralStateConnecting / CBPeripheralStateConnected / CBPeripheralStateDisconnecting。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:115"
+          },
+          {
+            "name": "CBCharacteristicProperties values",
+            "detail": "Read/Write/WriteWithoutResponse/Notify/Indicate 等来自 profile properties 位，原样暴露。 ObjC: CBCharacteristicPropertyBroadcast / Read / WriteWithoutResponse / Write / Notify / Indicate / AuthenticatedSignedWrites / ExtendedProperties / NotifyEncryptionRequired / IndicateEncryptionRequired。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:79"
+          },
+          {
+            "name": "CBCharacteristicWriteType values",
+            "detail": ".withResponse / .withoutResponse（ObjC: CBCharacteristicWriteWithResponse / CBCharacteristicWriteWithoutResponse）。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:277"
+          },
+          {
+            "name": "BLE2WiFiReconnect",
+            "detail": "自定义 init option key：Boolean true 时 WS 关闭后指数退避重连（0.5s → 8s）。",
+            "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:83"
+          }
+        ]
+      },
+      "unsupported": [
+        {
+          "name": "CBPeripheralManager / CBPeripheralManagerDelegate / CBATTRequest / CBMutableService / CBMutableCharacteristic",
+          "kind": "class",
+          "reason": "SDK 只实现 Central 角色；这些类型未定义，宿主引用会落回系统 CoreBluetooth（若同时 import）或编译失败。",
+          "advice": "BLE2WiFi 不模拟外设/广播；外设角色请使用真实 CoreBluetooth 或其它方案。",
+          "source": "ios/README.md:127"
+        },
+        {
+          "name": "CBCentralManagerOptionRestoreIdentifierKey / willRestoreState",
+          "kind": "option",
+          "reason": "未实现状态恢复；该 init option 被忽略，不会回调 willRestoreState。",
+          "advice": "不要依赖后台状态恢复/重连；WS 断线后可重新创建 manager。",
+          "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:81"
+        },
+        {
+          "name": "CBCentralManagerOptionShowPowerAlertKey",
+          "kind": "option",
+          "reason": "init options 只读取 BLE2WiFiReconnect，其余 key 均忽略。",
+          "advice": "无需依赖系统电源提示；直接检查 central.state。",
+          "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:83"
+        },
+        {
+          "name": "CBCentralManagerScanOptionSolicitedServiceUUIDsKey",
+          "kind": "option",
+          "reason": "scan options 只读取 AllowDuplicates；solicited service 过滤未实现。",
+          "advice": "改用 serviceUUIDs 参数过滤。",
+          "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:140"
+        },
+        {
+          "name": "CBConnectPeripheralOptionEnableAutoReconnect",
+          "kind": "option",
+          "reason": "connect(options:) 未读取任何 option；自动重连只由 init 的 BLE2WiFiReconnect 控制。",
+          "advice": "用 CBCentralManager(delegate:queue:options: [\"BLE2WiFiReconnect\": true]) 或自行重连。",
+          "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:190"
+        },
+        {
+          "name": "CBConnectPeripheralOptionNotifyOnConnectionKey / NotifyOnDisconnectionKey / NotifyOnNotificationKey",
+          "kind": "option",
+          "reason": "connect(options:) 被忽略，未实现系统本地通知。",
+          "advice": "在 delegate 回调里自行处理。",
+          "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:190"
+        },
+        {
+          "name": "CBPeripheral.openL2CAPChannel / peripheral(_:didOpenL2CAPChannel:error:)",
+          "kind": "method",
+          "reason": "未实现 L2CAP 通道 API 与回调。",
+          "advice": "BLE2WiFi 只模拟 GATT；L2CAP 请用真实 CoreBluetooth。",
+          "source": "ios/README.md:127"
+        },
+        {
+          "name": "peripheralIsReady(toSendWriteWithoutResponse:)",
+          "kind": "callback",
+          "reason": "CBPeripheralDelegate 未声明该回调；canSendWriteWithoutResponse 仅等于 state == .connected，无流控事件。",
+          "advice": "不要依赖 peripheralIsReady；withoutResponse 写入直接发送（队列串行）。",
+          "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:123"
+        },
+        {
+          "name": "peripheral(_:didModifyServices:)",
+          "kind": "callback",
+          "reason": "协议里有声明（可选），但 SDK 从不调用；无对应 WS 事件源。",
+          "advice": "不要依赖服务变更通知；重新 discoverServices 以刷新。",
+          "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:25"
+        },
+        {
+          "name": "centralManager(_:didUpdateANCSAuthorizationFor:)",
+          "kind": "callback",
+          "reason": "协议未声明，SDK 不处理 ANCS 授权。",
+          "advice": "ANCS 属系统服务，不在 BLE2WiFi 范围。",
+          "source": "ios/README.md:127"
+        },
+        {
+          "name": "CoreBluetooth.<Type>（显式模块限定）",
+          "kind": "usage",
+          "reason": "Swift 中显式写 CoreBluetooth.CBCentralManager 等不会使用 BLE2WiFi 兼容类型，仍走系统 CoreBluetooth。",
+          "advice": "使用 #if BLE2WIFI 选择 import BLE2WiFi，并直接写 CBCentralManager（不带模块前缀）。",
+          "source": "ios/README.md:127"
+        },
+        {
+          "name": "后台扫描 / UIBackgroundModes=bluetooth-central",
+          "kind": "platform",
+          "reason": "SDK 不提供后台 BLE 或状态恢复能力；App 进入后台后 WS 连接可能被挂起。",
+          "advice": "仅用于前台 Debug 联调。",
+          "source": "ios/README.md:127"
+        }
+      ],
+      "localOnly": [
+        {
+          "name": "CBPeripheral.readRSSI()",
+          "kind": "method",
+          "reason": "返回最近一次 scan.result 的 RSSI（无扫描值时为 -60）；不发送 WS 请求，不读实时 RSSI。",
+          "advice": "只把 didReadRSSI 当缓存值；需要实时 RSSI 时该 mock 不支持。",
+          "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:145"
+        },
+        {
+          "name": "CBPeripheral.discoverIncludedServices(_:for:)",
+          "kind": "method",
+          "reason": "本地把 includedServices 设为 [] 并回调；WS 协议无 included services 数据源。",
+          "advice": "不要依赖 included services。",
+          "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:204"
+        },
+        {
+          "name": "peripheral(_:didDiscoverIncludedServicesFor:error:)",
+          "kind": "callback",
+          "reason": "由本地 discoverIncludedServices 触发，结果恒为空。",
+          "advice": "同上。",
+          "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:23"
+        },
+        {
+          "name": "peripheral(_:didReadRSSI:error:)",
+          "kind": "callback",
+          "reason": "由本地 readRSSI() 用最近扫描 RSSI 触发。",
+          "advice": "同上。",
+          "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:21"
+        },
+        {
+          "name": "CBCentralManager.synchronizeCallbacks(_:)",
+          "kind": "method",
+          "reason": "只在中央队列执行 block，无 WS 交互。",
+          "advice": "可用于把 App 操作排到回调队列。",
+          "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:284"
+        },
+        {
+          "name": "CBPeripheral.canSendWriteWithoutResponse",
+          "kind": "property",
+          "reason": "仅等于 state == .connected；无流控，也不会触发 peripheralIsReady。",
+          "advice": "withoutResponse 写入由 SDK 串行排队，无需等该值。",
+          "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:123"
+        },
+        {
+          "name": "CBService.isPrimary",
+          "kind": "property",
+          "reason": "恒为 true（所有发现的服务按 primary 暴露）。",
+          "advice": "不要依赖 secondary service 区分。",
+          "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:63"
+        },
+        {
+          "name": "CBService.includedServices",
+          "kind": "property",
+          "reason": "discoverIncludedServices 前为 nil，之后恒为 []。",
+          "advice": "同上。",
+          "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:66"
+        }
+      ],
+      "integration": {
+        "podfile": "pod 'BLE2WiFi', :path => '../ble2wifi/ios/sdk', :configurations => ['Debug']",
+        "swift": {
+          "compilationCondition": "SWIFT_ACTIVE_COMPILATION_CONDITIONS 增加 BLE2WIFI",
+          "importPattern": "#if BLE2WIFI\nimport BLE2WiFi\n#else\nimport CoreBluetooth\n#endif",
+          "configure": "try BLE2WiFiConfiguration.configure(url: url, bearerToken: token, allowInsecure: true)"
+        },
+        "objc": {
+          "preprocessorDefinition": "GCC_PREPROCESSOR_DEFINITIONS 增加 BLE2WIFI=1",
+          "header": "#import \"BLEMode.h\" // 映射 CBCentralManager/CBPeripheral/CBService/CBCharacteristic 与 delegate 协议到 BLE2WiFi* 类",
+          "configure": "[BLE2WiFiBridge configureWithEndpoint:endpoint bearerToken:token allowInsecure:YES error:&error]"
+        },
+        "infoPlist": "NSLocalNetworkUsageDescription（iOS 14+ 真机局域网必须；CocoaPods 不会自动添加）",
+        "required": [
+          "仅在 Debug 配置添加 Pod（:configurations => ['Debug']）；Release 使用系统 CoreBluetooth。",
+          "Swift：SWIFT_ACTIVE_COMPILATION_CONDITIONS=BLE2WIFI，并用 #if BLE2WIFI 选择 import BLE2WiFi 或 import CoreBluetooth。",
+          "Objective-C：GCC_PREPROCESSOR_DEFINITIONS=BLE2WIFI=1，并在使用 BLE 的源文件导入兼容头（Demo 的 BLEMode.h）。",
+          "在创建 CBCentralManager 之前调用 BLE2WiFiConfiguration.configure(...) 或 +[BLE2WiFiBridge configureWith...]。",
+          "真机局域网：Info.plist 增加 NSLocalNetworkUsageDescription；ws:// 需 allowInsecure: true。",
+          "只切换显式导入兼容模块/兼容头的源文件；CoreBluetooth.* 限定名、未导入兼容头的 ObjC 文件、预编译 SDK 不会被接管。"
+        ],
+        "optional": [
+          "BLE2WiFi/Thinkcar subspec + BLE2WiFiInstallThinkcarMock：Thinkcar 诊断 App 自动接入（见 ios/README.md）。",
+          "BLE2WiFiReconnect init option：WS 断线后自动重连（0.5s → 8s）。"
+        ],
+        "notes": [
+          "CocoaPods 的 :path 按宿主 Podfile 位置填写；Demo 使用 ../sdk。",
+          "Demo 的 BLEMode.h 未映射 CBDescriptor；ObjC 宿主用到 CBDescriptor 时需自行 #define CBDescriptor BLE2WiFiDescriptor。",
+          "Podfile 中声明 Pod 不会自动接管任意 CoreBluetooth 调用，必须配合编译条件与 import。"
+        ]
+      },
+      "notes": [
+        "仅 Central / GATT Client 角色；不模拟真实射频、SMP 配对/加密、系统配对弹窗、后台扫描、状态恢复、HID/ANCS 系统服务。",
+        "state 由 WS 连接驱动：未 configure 或 socket 关闭 → poweredOff，WS 打开 → poweredOn；不会出现 .unsupported/.unauthorized/.resetting。",
+        "init(options:) 只识别 BLE2WiFiReconnect；scan options 只识别 AllowDuplicates；connect options 忽略。",
+        "WS 断线后若未启用 BLE2WiFiReconnect，需要重新创建 CBCentralManager；configure 新地址后也建议重新创建。",
+        "所有 delegate 回调在传入 queue（默认 main）上执行；synchronizeCallbacks 只做队列同步。",
+        "写入分片：已知 mtu（来自 connect 结果的 mtu）且超过 min(mtu-3, maximumWriteLength) 时自动 offset/final 分片；mtu 为 nil 时保持单次 write。withResponse 仅最终块回调一次。",
+        "iOS 没有公开的 MTU 请求 API；mtu 只来自 connect 结果，不能主动协商。",
+        "readValue/writeValue 同时支持 CBCharacteristic 与 CBDescriptor；CCCD 0x2902 自动合成，自定义 descriptor 来自 discover。",
+        "写入/读取前需已 discover 到对应 characteristic/descriptor；对象归属校验不通过会本地报错。",
+        "Objective-C 兼容头（Demo 的 BLEMode.h）映射 CBCentralManager/CBPeripheral/CBService/CBCharacteristic 及两个 delegate 协议，但未映射 CBDescriptor；用到 CBDescriptor 的 ObjC 宿主需自行 #define CBDescriptor BLE2WiFiDescriptor。",
+        "CBUUID、CBManagerState、CBPeripheralState、CBCharacteristicProperties、CBCharacteristicWriteType、CBAdvertisementData 仍是 CoreBluetooth 的 typealias；ObjC 常量（如 CBManagerStatePoweredOn）来自 CoreBluetooth。",
+        "Swift 的 CoreBluetooth.* 显式限定名不会切换；未导入 BLE2WiFi 兼容模块的文件也不会切换。",
+        "didModifyServices 仅声明不调用；peripheralIsReady、didUpdateANCSAuthorizationFor、L2CAP、CBPeripheralManager 未实现。",
+        "CBPeripheralDelegate 的 didReadRSSI/didDiscoverIncludedServicesFor 属于 localOnly（无 WS 事件源）。"
+      ]
+    },
+    "android": {
+      "displayName": "Android (Java / Kotlin, Gradle Hook)",
+      "languages": [
+        "java",
+        "kotlin"
+      ],
+      "fileExtensions": [
+        ".java",
+        ".kt"
+      ],
+      "supported": {
+        "classes": [
+          {
+            "name": "dev.ble2wifi.BridgeBle",
+            "aliases": [
+              "BridgeBle"
+            ],
+            "detail": "Runtime 入口：configure(...)（含 Context 重载）、getSystemService(Context, Class)、registerReceiver/unregisterReceiver 代理；内嵌 Manager/Adapter/Device/Gatt/GattCallback/Scanner/ScanCallback/ScanResult/ScanRecord。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:51"
+          },
+          {
+            "name": "BluetoothManager → BridgeBle$Manager",
+            "aliases": [
+              "BridgeBle.Manager"
+            ],
+            "detail": "Hook 重映射；getAdapter、getConnectionState、getConnectedDevices、getDevicesMatchingConnectionStates（仅 GATT profile）。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:306"
+          },
+          {
+            "name": "BluetoothAdapter → BridgeBle$Adapter",
+            "aliases": [
+              "BridgeBle.Adapter"
+            ],
+            "detail": "Hook 重映射；getDefaultAdapter、isEnabled、getState、getBluetoothLeScanner、getRemoteDevice/getRemoteLeDevice、getBondedDevices 等。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:338"
+          },
+          {
+            "name": "BluetoothDevice → BridgeBle$Device",
+            "aliases": [
+              "BridgeBle.Device"
+            ],
+            "detail": "Hook 重映射；Parcelable、connectGatt 重载、createBond、getBondState、fetchUuidsWithSdp、getUuids、alias、setPin/setPairingConfirmation。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:426"
+          },
+          {
+            "name": "BluetoothGatt → BridgeBle$Gatt",
+            "aliases": [
+              "BridgeBle.Gatt"
+            ],
+            "detail": "Hook 重映射；discover、read/write、descriptor、subscribe、requestMtu 与本地 PHY/RSSI/connectionPriority 等。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:855"
+          },
+          {
+            "name": "BluetoothGattCallback → BridgeBle$GattCallback",
+            "aliases": [
+              "BridgeBle.GattCallback"
+            ],
+            "detail": "Hook 重映射；含 API 33 的 byte[] 重载与 status 重载。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:823"
+          },
+          {
+            "name": "BluetoothLeScanner → BridgeBle$Scanner",
+            "aliases": [
+              "BridgeBle.Scanner"
+            ],
+            "detail": "Hook 重映射；startScan/stopScan 回调式，不支持 PendingIntent 扫描。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:609"
+          },
+          {
+            "name": "ScanCallback → BridgeBle$ScanCallback",
+            "aliases": [
+              "BridgeBle.ScanCallback"
+            ],
+            "detail": "Hook 重映射；onScanResult/onScanFailed 有效，onBatchScanResults 不会被调用。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:680"
+          },
+          {
+            "name": "ScanResult → BridgeBle$ScanResult",
+            "aliases": [
+              "BridgeBle.ScanResult"
+            ],
+            "detail": "Hook 重映射；getDevice/getRssi/getScanRecord/PHY/时间戳等。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:689"
+          },
+          {
+            "name": "ScanRecord → BridgeBle$ScanRecord",
+            "aliases": [
+              "BridgeBle.ScanRecord"
+            ],
+            "detail": "Hook 重映射；deviceName/serviceUuids/manufacturerData/serviceData/txPowerLevel + 自有扩展 getAppearance()/getRawManufacturerData()。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:724"
+          },
+          {
+            "name": "BluetoothGattService / BluetoothGattCharacteristic / BluetoothGattDescriptor",
+            "aliases": [],
+            "detail": "仍是 android.jar 的值对象（Hook 不改写）；由 BridgeBle 在 discover 时构造并填充（properties、descriptor 权限、CCCD 自动合成）。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:1419"
+          },
+          {
+            "name": "BluetoothProfile / BluetoothStatusCodes / BluetoothClass / ParcelUuid",
+            "aliases": [],
+            "detail": "框架常量/值类型保持原样；BluetoothProfile 的 STATE_*/GATT 常量、BluetoothStatusCodes.SUCCESS/ERROR_UNKNOWN 在 BridgeBle 中返回。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:11"
+          }
+        ],
+        "methods": [
+          {
+            "name": "configure(Context, String, String, boolean)",
+            "owner": "BridgeBle",
+            "detail": "记住 applicationContext 并配置 WS；须在主线程调用。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:79"
+          },
+          {
+            "name": "configure(String, String, boolean)",
+            "owner": "BridgeBle",
+            "detail": "校验 wss://（或 ws:// + allowInsecure）并建立新 Session；会关闭旧 socket。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:90"
+          },
+          {
+            "name": "getSystemService(Context, Class)",
+            "owner": "BridgeBle",
+            "detail": "Hook 把 Context.getSystemService(Class) 改写到此处；只对 BluetoothManager.class 返回 Manager。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:114"
+          },
+          {
+            "name": "registerReceiver / unregisterReceiver (4+1 重载)",
+            "owner": "BridgeBle",
+            "detail": "Hook 改写 Context.registerReceiver/unregisterReceiver，为 BOND_STATE_CHANGED/UUID 广播注册代理接收器。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:126"
+          },
+          {
+            "name": "getAdapter()",
+            "owner": "BluetoothManager",
+            "detail": "返回 mock Adapter。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:308"
+          },
+          {
+            "name": "getConnectionState(BluetoothDevice, int)",
+            "owner": "BluetoothManager",
+            "detail": "仅 GATT profile；按已连接 link 返回 CONNECTED/DISCONNECTED。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:310"
+          },
+          {
+            "name": "getConnectedDevices(int)",
+            "owner": "BluetoothManager",
+            "detail": "仅 GATT profile；返回已连接 device。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:318"
+          },
+          {
+            "name": "getDevicesMatchingConnectionStates(int, int[])",
+            "owner": "BluetoothManager",
+            "detail": "仅 GATT profile 且匹配 STATE_CONNECTED。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:325"
+          },
+          {
+            "name": "getDefaultAdapter()",
+            "owner": "BluetoothAdapter",
+            "detail": "返回 mock Adapter（Hook 静态调用也重映射）。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:372"
+          },
+          {
+            "name": "isEnabled() / getState()",
+            "owner": "BluetoothAdapter",
+            "detail": "isEnabled = 已 configure 且 socket 未关闭；STATE_ON/OFF。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:373"
+          },
+          {
+            "name": "getBluetoothLeScanner()",
+            "owner": "BluetoothAdapter",
+            "detail": "enabled 时返回 Scanner，否则 null。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:378"
+          },
+          {
+            "name": "getRemoteDevice(String) / getRemoteDevice(byte[]) / getRemoteLeDevice(String, int)",
+            "owner": "BluetoothAdapter",
+            "detail": "按地址构造/缓存 Device；校验地址格式。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:379"
+          },
+          {
+            "name": "getBondedDevices()",
+            "owner": "BluetoothAdapter",
+            "detail": "返回 mock bond 状态为 BONDED 的设备。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:412"
+          },
+          {
+            "name": "checkBluetoothAddress(String)",
+            "owner": "BluetoothAdapter",
+            "detail": "标准 MAC 格式校验。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:423"
+          },
+          {
+            "name": "getUuids() / fetchUuidsWithSdp()",
+            "owner": "BluetoothDevice",
+            "detail": "getUuids 为上次 discover 缓存（discover 前 null）；fetchUuidsWithSdp 在连接时广播 ACTION_UUID。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:503"
+          },
+          {
+            "name": "createBond() / createBond(int)",
+            "owner": "BluetoothDevice",
+            "detail": "mock 配对：BOND_NONE→BONDING（广播）→ pair 成功后 BONDED；无系统配对弹窗。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:541"
+          },
+          {
+            "name": "getBondState()",
+            "owner": "BluetoothDevice",
+            "detail": "返回 mock bond 状态。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:553"
+          },
+          {
+            "name": "connectGatt(Context, boolean, GattCallback[, int transport[, int phy[, Handler]]])",
+            "owner": "BluetoothDevice",
+            "detail": "4 个重载均映射到 connect；仅 TRANSPORT_LE/AUTO 生效，其它 transport 失败。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:583"
+          },
+          {
+            "name": "startScan(ScanCallback)",
+            "owner": "BluetoothLeScanner",
+            "detail": "全量扫描；映射 scan.start（无过滤）。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:611"
+          },
+          {
+            "name": "startScan(List<ScanFilter>, ScanSettings, ScanCallback)",
+            "owner": "BluetoothLeScanner",
+            "detail": "支持 deviceAddress/deviceName/serviceUuid(+mask) 过滤；不支持的 settings/filter 触发 onScanFailed(FEATURE_UNSUPPORTED)。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:613"
+          },
+          {
+            "name": "stopScan(ScanCallback)",
+            "owner": "BluetoothLeScanner",
+            "detail": "映射 scan.stop（仅停止匹配的 callback）。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:647"
+          },
+          {
+            "name": "onScanResult(int, ScanResult)",
+            "owner": "ScanCallback",
+            "detail": "scan.result → 回调。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:684"
+          },
+          {
+            "name": "onScanFailed(int)",
+            "owner": "ScanCallback",
+            "detail": "扫描失败（已启动/内部错误/不支持）。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:686"
+          },
+          {
+            "name": "getDevice() / getRssi() / getScanRecord()",
+            "owner": "ScanResult",
+            "detail": "scan.result 字段；getTimestampNanos 用 elapsedRealtimeNanos。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:709"
+          },
+          {
+            "name": "isConnectable() / isLegacy() / getDataStatus() / getPrimaryPhy() / getSecondaryPhy() / getAdvertisingSid() / getTxPower() / getPeriodicAdvertisingInterval()",
+            "owner": "ScanResult",
+            "detail": "常量/扫描值；getTxPower 缺失时 TX_POWER_NOT_PRESENT。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:712"
+          },
+          {
+            "name": "getDeviceName() / getServiceUuids() / getManufacturerSpecificData(...) / getServiceData(...) / getTxPowerLevel()",
+            "owner": "ScanRecord",
+            "detail": "scan.result 广播字段；manufacturerData 前 2 字节按 little-endian company id 拆分。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:744"
+          },
+          {
+            "name": "getAppearance() / getRawManufacturerData()",
+            "owner": "ScanRecord",
+            "detail": "Mock 自有扩展（android.jar 无此方法，源码需按扩展调用/反射）；缺失 appearance 为 -1，raw 为 null 时无广播。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:763"
+          },
+          {
+            "name": "discoverServices()",
+            "owner": "BluetoothGatt",
+            "detail": "映射 discover；成功解析 services/characteristics/descriptors 并回调 onServicesDiscovered。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:941"
+          },
+          {
+            "name": "getServices() / getService(UUID)",
+            "owner": "BluetoothGatt",
+            "detail": "返回已发现服务（discover 前为空）。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:935"
+          },
+          {
+            "name": "readCharacteristic(BluetoothGattCharacteristic)",
+            "owner": "BluetoothGatt",
+            "detail": "映射 read；成功写入 characteristic.value 并回调 onCharacteristicRead(4 参)。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:957"
+          },
+          {
+            "name": "writeCharacteristic(BluetoothGattCharacteristic) / writeCharacteristic(BluetoothGattCharacteristic, byte[], int)",
+            "owner": "BluetoothGatt",
+            "detail": "映射 write；writeLimit 内可发，已知 mtu 时按 min(mtu-3, writeLimit) 自动 offset/final 分片；FIFO 串行。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:975"
+          },
+          {
+            "name": "setCharacteristicNotification(BluetoothGattCharacteristic, boolean)",
+            "owner": "BluetoothGatt",
+            "detail": "映射 subscribe（不写 CCCD）；可通知/指示特征才接受。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:1069"
+          },
+          {
+            "name": "writeDescriptor(BluetoothGattDescriptor[, byte[]])",
+            "owner": "BluetoothGatt",
+            "detail": "CCCD → subscribe；自定义 descriptor → descriptor.write；回调 onDescriptorWrite。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:1075"
+          },
+          {
+            "name": "readDescriptor(BluetoothGattDescriptor)",
+            "owner": "BluetoothGatt",
+            "detail": "CCCD 本地回 cccdValue；自定义 descriptor → descriptor.read；回调 onDescriptorRead(4 参)。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:1097"
+          },
+          {
+            "name": "requestMtu(int)",
+            "owner": "BluetoothGatt",
+            "detail": "映射 mtu.request（23..517）；更新该 link 的分片阈值并回调 onMtuChanged；不是真实 ATT MTU 交换。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:1133"
+          },
+          {
+            "name": "connect()",
+            "owner": "BluetoothGatt",
+            "detail": "同一 mock Gatt 重新连接（断开后可复用）。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:1208"
+          },
+          {
+            "name": "disconnect() / close()",
+            "owner": "BluetoothGatt",
+            "detail": "映射 disconnect；disconnect 会回调 onConnectionStateChange(DISCONNECTED)，close 不回调。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:1255"
+          },
+          {
+            "name": "getConnectionState(BluetoothDevice) / getConnectedDevices() / getDevicesMatchingConnectionStates(int[])",
+            "owner": "BluetoothGatt",
+            "detail": "按该 Gatt 连接状态返回。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:1217"
+          },
+          {
+            "name": "onConnectionStateChange(BluetoothGatt, int, int)",
+            "owner": "BluetoothGattCallback",
+            "detail": "连接/断开/失败回调；status 可为 gattStatus。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:824"
+          },
+          {
+            "name": "onServicesDiscovered(BluetoothGatt, int)",
+            "owner": "BluetoothGattCallback",
+            "detail": "discover 回调。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:825"
+          },
+          {
+            "name": "onCharacteristicRead(BluetoothGatt, BluetoothGattCharacteristic, int)",
+            "owner": "BluetoothGattCallback",
+            "detail": "旧 3 参重载；默认由 4 参重载委托调用。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:826"
+          },
+          {
+            "name": "onCharacteristicRead(BluetoothGatt, BluetoothGattCharacteristic, byte[], int)",
+            "owner": "BluetoothGattCallback",
+            "detail": "API 33 新重载（带 value）；SDK 主回调。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:827"
+          },
+          {
+            "name": "onCharacteristicWrite(BluetoothGatt, BluetoothGattCharacteristic, int)",
+            "owner": "BluetoothGattCallback",
+            "detail": "写完成（分片仅最终一次）或失败。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:830"
+          },
+          {
+            "name": "onCharacteristicChanged(BluetoothGatt, BluetoothGattCharacteristic)",
+            "owner": "BluetoothGattCallback",
+            "detail": "旧 2 参通知重载；默认由 3 参重载委托。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:831"
+          },
+          {
+            "name": "onCharacteristicChanged(BluetoothGatt, BluetoothGattCharacteristic, byte[])",
+            "owner": "BluetoothGattCallback",
+            "detail": "API 33 通知重载（SDK 主回调）。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:832"
+          },
+          {
+            "name": "onDescriptorRead(BluetoothGatt, BluetoothGattDescriptor, int)",
+            "owner": "BluetoothGattCallback",
+            "detail": "旧 3 参重载；默认由 4 参重载委托。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:839"
+          },
+          {
+            "name": "onDescriptorRead(BluetoothGatt, BluetoothGattDescriptor, int, byte[])",
+            "owner": "BluetoothGattCallback",
+            "detail": "API 33 新重载（带 value）；SDK 主回调。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:840"
+          },
+          {
+            "name": "onDescriptorWrite(BluetoothGatt, BluetoothGattDescriptor, int)",
+            "owner": "BluetoothGattCallback",
+            "detail": "写描述符回调。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:843"
+          },
+          {
+            "name": "onMtuChanged(BluetoothGatt, int, int)",
+            "owner": "BluetoothGattCallback",
+            "detail": "requestMtu 回调（granted mtu, status）。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:846"
+          }
+        ],
+        "callbacks": [
+          {
+            "name": "onConnectionStateChange",
+            "owner": "BluetoothGattCallback",
+            "detail": "连接/断开/失败。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:824"
+          },
+          {
+            "name": "onServicesDiscovered",
+            "owner": "BluetoothGattCallback",
+            "detail": "服务发现完成。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:825"
+          },
+          {
+            "name": "onCharacteristicRead (3 参 / 4 参)",
+            "owner": "BluetoothGattCallback",
+            "detail": "3 参默认委托到 4 参；SDK 调用 4 参（byte[] value, int status）。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:826"
+          },
+          {
+            "name": "onCharacteristicWrite",
+            "owner": "BluetoothGattCallback",
+            "detail": "写完成/失败（分片只回调一次）。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:830"
+          },
+          {
+            "name": "onCharacteristicChanged (2 参 / 3 参)",
+            "owner": "BluetoothGattCallback",
+            "detail": "2 参默认委托到 3 参；SDK 调用 3 参（byte[] value）。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:831"
+          },
+          {
+            "name": "onDescriptorRead (3 参 / 4 参)",
+            "owner": "BluetoothGattCallback",
+            "detail": "3 参默认委托到 4 参；SDK 调用 4 参。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:839"
+          },
+          {
+            "name": "onDescriptorWrite",
+            "owner": "BluetoothGattCallback",
+            "detail": "写描述符回调。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:843"
+          },
+          {
+            "name": "onMtuChanged",
+            "owner": "BluetoothGattCallback",
+            "detail": "requestMtu 回调。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:846"
+          },
+          {
+            "name": "onScanResult",
+            "owner": "ScanCallback",
+            "detail": "scan.result 回调。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:684"
+          },
+          {
+            "name": "onScanFailed",
+            "owner": "ScanCallback",
+            "detail": "扫描失败回调。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:686"
+          }
+        ],
+        "constants": [
+          {
+            "name": "BluetoothGatt.GATT_SUCCESS / GATT_FAILURE 及常见 ATT 状态",
+            "detail": "0、257 及 2/3/5/6/7/8/13/15/143/147；失败回调的 status 直接来自 gattStatus。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:856"
+          },
+          {
+            "name": "BluetoothGatt.CONNECTION_PRIORITY_BALANCED / HIGH / LOW_POWER / DCK",
+            "detail": "requestConnectionPriority 本地接受这些常量（0/1/2/3）。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:868"
+          },
+          {
+            "name": "BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT / WRITE_TYPE_NO_RESPONSE",
+            "detail": "writeCharacteristic(characteristic, value, type) 接受；其它 write type 返回 ERROR_UNKNOWN。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:981"
+          },
+          {
+            "name": "BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE / ENABLE_INDICATION_VALUE / DISABLE_NOTIFICATION_VALUE",
+            "detail": "写 CCCD 时按值映射 subscribe（indication 自动 ack）。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:1081"
+          },
+          {
+            "name": "BluetoothDevice.BOND_NONE / BOND_BONDING / BOND_BONDED",
+            "detail": "mock bond 状态。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:430"
+          },
+          {
+            "name": "BluetoothDevice.TRANSPORT_AUTO / TRANSPORT_LE / TRANSPORT_BREDR",
+            "detail": "connectGatt 只接受 AUTO/LE；BREDR 会失败。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:903"
+          },
+          {
+            "name": "BluetoothDevice.PHY_LE_1M / PHY_LE_2M / PHY_LE_CODED 等 PHY 常量",
+            "detail": "connectGatt 的 phy 参数预置本地 txPhy/rxPhy（仅本地）。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:915"
+          },
+          {
+            "name": "BluetoothAdapter.STATE_ON / STATE_OFF / STATE_TURNING_ON / STATE_TURNING_OFF",
+            "detail": "getState：enabled → STATE_ON，否则 STATE_OFF；不会出现 turning 状态。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:339"
+          },
+          {
+            "name": "BluetoothProfile.STATE_CONNECTED / STATE_DISCONNECTED / GATT",
+            "detail": "Manager 仅支持 GATT profile 的连接状态查询。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:310"
+          },
+          {
+            "name": "ScanCallback.SCAN_FAILED_ALREADY_STARTED / INTERNAL_ERROR / FEATURE_UNSUPPORTED",
+            "detail": "扫描失败错误码（1/3/4）。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:681"
+          },
+          {
+            "name": "ScanSettings.CALLBACK_TYPE_ALL_MATCHES",
+            "detail": "仅此 callback type 且 reportDelay == 0 支持；其它设置会 FEATURE_UNSUPPORTED。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:626"
+          },
+          {
+            "name": "ScanResult.DATA_COMPLETE / TX_POWER_NOT_PRESENT / PHY_UNUSED / SID_NOT_PRESENT",
+            "detail": "ScanResult 常量（0/127/0/255）。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:690"
+          },
+          {
+            "name": "BluetoothStatusCodes.SUCCESS / ERROR_UNKNOWN",
+            "detail": "writeCharacteristic 失败返回 ERROR_UNKNOWN；PendingIntent 扫描返回 ERROR_UNKNOWN。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:55"
+          },
+          {
+            "name": "ScanFilter.Builder.setDeviceName / setDeviceAddress / setServiceUuid(+mask)",
+            "detail": "受支持的扫描过滤条件。",
+            "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:665"
+          }
+        ]
+      },
+      "unsupported": [
+        {
+          "name": "BluetoothLeAdvertiser / startAdvertising / stopAdvertising",
+          "kind": "class",
+          "reason": "未实现 BLE 外设广播；getBluetoothLeAdvertiser() 恒返回 null，Hook 未映射 BluetoothLeAdvertiser。",
+          "advice": "BLE2WiFi 只模拟 Central；广播/外设请用真实蓝牙或其它方案。",
+          "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:410"
+        },
+        {
+          "name": "BluetoothGattServer / openGattServer",
+          "kind": "class",
+          "reason": "未实现 GATT Server 角色；Hook 未映射 BluetoothGattServer，Manager 无 openGattServer。",
+          "advice": "仅 Central/GATT Client 可用。",
+          "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:306"
+        },
+        {
+          "name": "BluetoothAdapter.startLeScan / stopLeScan / LeScanCallback",
+          "kind": "method",
+          "reason": "旧版 LE 扫描 API 未映射（Hook TYPES 无 LeScanCallback，Adapter 无 startLeScan 方法）。",
+          "advice": "改用 BluetoothLeScanner.startScan(...)。",
+          "source": "android/sdk/hook/src/main/java/dev/ble2wifi/hook/BleVisitor.java:31"
+        },
+        {
+          "name": "BluetoothAdapter.startDiscovery()",
+          "kind": "method",
+          "reason": "经典蓝牙 discovery 未模拟：startDiscovery 恒 false。",
+          "advice": "使用 BluetoothLeScanner.startScan。",
+          "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:396"
+        },
+        {
+          "name": "PendingIntent 版 BluetoothLeScanner.startScan / stopScan",
+          "kind": "method",
+          "reason": "PendingIntent 扫描返回 BluetoothStatusCodes.ERROR_UNKNOWN；stopScan(PendingIntent) 为空实现。",
+          "advice": "改用 ScanCallback 版 startScan。",
+          "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:658"
+        },
+        {
+          "name": "ScanSettings.Builder.setReportDelay(long)",
+          "kind": "method",
+          "reason": "reportDelay != 0 会 onScanFailed(SCAN_FAILED_FEATURE_UNSUPPORTED)。",
+          "advice": "不要设置 report delay；结果逐条 onScanResult 回调。",
+          "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:626"
+        },
+        {
+          "name": "ScanFilter.Builder.setManufacturerData / setServiceData / setServiceSolicitationUuid",
+          "kind": "method",
+          "reason": "这些过滤字段会触发 onScanFailed(SCAN_FAILED_FEATURE_UNSUPPORTED)。",
+          "advice": "仅支持 deviceAddress/deviceName/serviceUuid(+mask)；可在回调里自行过滤。",
+          "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:627"
+        },
+        {
+          "name": "Context.getSystemService(Context.BLUETOOTH_SERVICE) / getSystemService(\"bluetooth\")",
+          "kind": "hook",
+          "reason": "Hook 只改写 getSystemService(Class) 重载；字符串/常量重载返回系统真实 BluetoothManager，不会走 mock。",
+          "advice": "改用 getSystemService(BluetoothManager.class)。",
+          "source": "android/sdk/hook/src/main/java/dev/ble2wifi/hook/BleVisitor.java:86"
+        },
+        {
+          "name": "ContextCompat.getSystemService / ContextCompat.registerReceiver / unregisterReceiver",
+          "kind": "hook",
+          "reason": "androidx.core 的静态辅助方法在预编译依赖内，Hook 不改写（registerReceiver 代理失效）。",
+          "advice": "直接调用 Context.getSystemService(BluetoothManager.class) / Context.registerReceiver(...)。",
+          "source": "android/sdk/hook/src/main/java/dev/ble2wifi/hook/BleVisitor.java:43"
+        },
+        {
+          "name": "反射访问 android.bluetooth.*（Class.forName / getDeclaredMethod 等）",
+          "kind": "hook",
+          "reason": "Hook 是字节码静态改写，反射/预编译依赖/未列入 ble2wifi.packages 的类不会重映射。",
+          "advice": "把 BLE 调用放在 ble2wifi.packages 覆盖的项目源码中，并使用直接类型引用。",
+          "source": "android/README.md:101"
+        },
+        {
+          "name": "onBatchScanResults(List<ScanResult>)",
+          "kind": "callback",
+          "reason": "批处理扫描未实现：不会调用 onBatchScanResults，结果总是逐条 onScanResult。",
+          "advice": "使用 onScanResult；不要设置 reportDelay。",
+          "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:685"
+        },
+        {
+          "name": "onCharacteristicChanged 4 参状态重载（…, byte[] value, int status）",
+          "kind": "callback",
+          "reason": "该重载只声明不调用；SDK 只调用 3 参 onCharacteristicChanged(gatt, characteristic, byte[] value)。",
+          "advice": "覆盖 3 参 onCharacteristicChanged(…, byte[])（旧 2 参也可，默认会委托）。",
+          "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:836"
+        }
+      ],
+      "localOnly": [
+        {
+          "name": "BluetoothGatt.requestConnectionPriority(int)",
+          "kind": "method",
+          "reason": "只本地记录 connectionPriority 并异步回调 onConnectionPriorityChanged；无 WS 请求，对链路无影响。",
+          "advice": "仅用于触发本地回调的 smoke；不要期待真实连接参数变化。",
+          "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:1149"
+        },
+        {
+          "name": "BluetoothGatt.readRemoteRssi()",
+          "kind": "method",
+          "reason": "立即用设备最近一次 scan.result 的 RSSI 回调 onReadRemoteRssi；无 WS 请求。",
+          "advice": "RSSI 为扫描缓存值（未知时 -127）。",
+          "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:1161"
+        },
+        {
+          "name": "BluetoothGatt.beginReliableWrite()",
+          "kind": "method",
+          "reason": "只置本地 reliableWrite 标志；无 WS 请求，无真实可靠写语义。",
+          "advice": "不要依赖可靠写；普通 write 已按 offset/final 分片。",
+          "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:1170"
+        },
+        {
+          "name": "BluetoothGatt.executeReliableWrite()",
+          "kind": "method",
+          "reason": "清标志并本地回调 onReliableWriteCompleted(SUCCESS)；无 WS 请求。",
+          "advice": "同上。",
+          "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:1176"
+        },
+        {
+          "name": "BluetoothGatt.abortReliableWrite()",
+          "kind": "method",
+          "reason": "只清本地标志；无 WS 请求。",
+          "advice": "同上。",
+          "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:1185"
+        },
+        {
+          "name": "BluetoothGatt.readPhy()",
+          "kind": "method",
+          "reason": "回调本地 txPhy/rxPhy（默认 PHY_LE_1M；connectGatt 的 phy 参数预置）；无 WS 请求。",
+          "advice": "仅本地 PHY 状态。",
+          "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:1189"
+        },
+        {
+          "name": "BluetoothGatt.setPreferredPhy(int, int, int)",
+          "kind": "method",
+          "reason": "本地记录并异步回调 onPhyUpdate；无 WS 请求。",
+          "advice": "仅本地 PHY 状态。",
+          "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:1198"
+        },
+        {
+          "name": "onConnectionPriorityChanged",
+          "kind": "callback",
+          "reason": "只由本地 requestConnectionPriority 触发，无 WS 事件源。",
+          "advice": "同上。",
+          "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:851"
+        },
+        {
+          "name": "onReadRemoteRssi",
+          "kind": "callback",
+          "reason": "只由本地 readRemoteRssi 触发（扫描缓存值）。",
+          "advice": "同上。",
+          "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:845"
+        },
+        {
+          "name": "onReliableWriteCompleted",
+          "kind": "callback",
+          "reason": "只由本地 executeReliableWrite 触发。",
+          "advice": "同上。",
+          "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:844"
+        },
+        {
+          "name": "onPhyUpdate / onPhyRead",
+          "kind": "callback",
+          "reason": "只由本地 setPreferredPhy/readPhy 触发，无 WS 事件源。",
+          "advice": "同上。",
+          "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:847"
+        },
+        {
+          "name": "onServiceChanged",
+          "kind": "callback",
+          "reason": "声明但 mock 没有自然事件源，SDK 不会主动调用（只能被直接手动调用）。",
+          "advice": "不要依赖服务变更回调；重新 discoverServices。",
+          "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:849"
+        },
+        {
+          "name": "BluetoothLeScanner.flushPendingScanResults(ScanCallback)",
+          "kind": "method",
+          "reason": "空实现；扫描结果总是立即逐条 onScanResult，不批处理。",
+          "advice": "无实际作用。",
+          "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:655"
+        },
+        {
+          "name": "BluetoothAdapter.enable() / disable()",
+          "kind": "method",
+          "reason": "no-op：enable 返回 isEnabled()，disable 返回 false；开关由 configure/socket 状态决定。",
+          "advice": "用 BridgeBle.configure 控制可用状态。",
+          "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:399"
+        },
+        {
+          "name": "BluetoothAdapter.isLe2MPhySupported() 等能力查询",
+          "kind": "method",
+          "reason": "本地常量：Le2M=true，其余 LeCoded/LeExtendedAdvertising/LePeriodicAdvertising/offloaded 均 false；不反映真实硬件。",
+          "advice": "不要据此做真实 PHY 决策。",
+          "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:401"
+        },
+        {
+          "name": "BluetoothAdapter.getLeMaximumAdvertisingDataLength() / getMaxConnectedAudioDevices() / getScanMode() / getProfileConnectionState(int)",
+          "kind": "method",
+          "reason": "本地常量/固定值：31、1、SCAN_MODE_CONNECTABLE、STATE_DISCONNECTED。",
+          "advice": "仅用于兼容 API 面。",
+          "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:395"
+        },
+        {
+          "name": "BluetoothDevice.setPin(byte[]) / setPairingConfirmation(boolean)",
+          "kind": "method",
+          "reason": "mock 配对输入：任意非空 PIN 接受、确认恒 true；无系统配对弹窗/真实 SMP。",
+          "advice": "仅用于兼容 API 面。",
+          "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:549"
+        },
+        {
+          "name": "BluetoothDevice.getAlias() / setAlias(String)",
+          "kind": "method",
+          "reason": "本地 alias 表（按地址）；getAlias 无 alias 时回落 name。",
+          "advice": "仅本地状态。",
+          "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:488"
+        },
+        {
+          "name": "BluetoothDevice.getBluetoothClass()",
+          "kind": "method",
+          "reason": "恒返回 null（无经典蓝牙元数据）。",
+          "advice": "不要依赖。",
+          "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:500"
+        },
+        {
+          "name": "BluetoothDevice.getType() / getAddressType()",
+          "kind": "method",
+          "reason": "恒 DEVICE_TYPE_LE / ADDRESS_TYPE_PUBLIC。",
+          "advice": "不要依赖。",
+          "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:485"
+        },
+        {
+          "name": "BluetoothAdapter.getAddress() / getName()",
+          "kind": "method",
+          "reason": "固定 mock 值 02:00:00:00:00:00 / BLE2WiFi Mock。",
+          "advice": "不要依赖真实地址。",
+          "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:393"
+        },
+        {
+          "name": "BluetoothAdapter.isEnabled() / getState()",
+          "kind": "method",
+          "reason": "本地 socket 状态驱动：已 configure 且 socket 未关闭 → enabled/STATE_ON。",
+          "advice": "与真实蓝牙开关无关。",
+          "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:373"
+        },
+        {
+          "name": "BluetoothAdapter.cancelDiscovery() / isDiscovering()",
+          "kind": "method",
+          "reason": "cancelDiscovery 恒 true（no-op）；isDiscovering 恒 false；经典 discovery 不模拟。",
+          "advice": "仅用于兼容 API 面；BLE 扫描用 BluetoothLeScanner。",
+          "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:397"
+        }
+      ],
+      "integration": {
+        "gradlePlugin": "id 'dev.ble2wifi.hook' version '0.1.0'",
+        "dependency": "debugImplementation 'dev.ble2wifi:runtime:0.1.0'",
+        "gradleProperty": "ble2wifi.packages=com.example.app.ble",
+        "configure": "BridgeBle.configure(url, bearerToken, allowInsecure)  // 主线程，扫描前",
+        "cleartext": "Debug manifest: android:usesCleartextTraffic=\"true\"（或 debug network security config）",
+        "permission": "targetSdk >= 37 时需要 ACCESS_LOCAL_NETWORK 运行时权限（Runtime 合并清单已声明，宿主需请求）",
+        "required": [
+          "settings.gradle 的 pluginManagement / dependencyResolutionManagement 加入 SDK Maven 仓库。",
+          "App 模块应用 id 'dev.ble2wifi.hook'，并 debugImplementation 'dev.ble2wifi:runtime:0.1.0'。",
+          "gradle.properties 设置 ble2wifi.packages=<包前缀，逗号分隔>，覆盖使用 BLE 类型与回调的源码包。",
+          "Debug 启动代码在主线程调用 BridgeBle.configure(url, bearerToken, allowInsecure)，再开始扫描。",
+          "ws:// 明文需 Debug manifest 的 usesCleartextTraffic=\"true\" 或 network security config；wss:// 不需要。",
+          "targetSdk >= 37 访问局域网前请求 ACCESS_LOCAL_NETWORK 运行时权限。"
+        ],
+        "optional": [
+          "ble2wifi.packages 多个前缀用逗号分隔；空值不插桩。",
+          "Android 14+ bond/UUID 广播走 dev.ble2wifi.action.* 代理 action（仅 Hook 的 registerReceiver 会翻译回标准 action）。"
+        ],
+        "notes": [
+          "Hook 只对 debug buildType 生效，且只改写 PROJECT scope 源码类。",
+          "Release 不链接 runtime、不插桩。",
+          "Hook 只改写 9 个 Bluetooth* 类型和 Context.getSystemService(Class) / registerReceiver / unregisterReceiver；其余 android.bluetooth.* 类型仍为系统类。"
+        ]
+      },
+      "notes": [
+        "Hook 只在 debug buildType 生效，且只改写 ble2wifi.packages 列出包前缀（前缀 + '.'）的 PROJECT 源码类；Release 不链接 runtime、不插桩。",
+        "Hook 映射 9 个 android.bluetooth 类型（BluetoothManager/Adapter/Device/Gatt/GattCallback/BluetoothLeScanner/ScanCallback/ScanResult/ScanRecord）到 BridgeBle 内嵌类，并改写 Context.getSystemService(Class)、Context.registerReceiver/unregisterReceiver。",
+        "字符串 getSystemService(\"bluetooth\") / getSystemService(Context.BLUETOOTH_SERVICE)、ContextCompat 辅助方法、反射、预编译依赖、未列入 ble2wifi.packages 的类不会被 Hook 改写。",
+        "Hook 的 Context 判定：owner 为 android/content/Context 或父类链含 android.content.Context（ClassContext 可解析）才改写；非 Context 调用不改。",
+        "registerReceiver 只改写 4 个带 BroadcastReceiver 的重载与 unregisterReceiver(BroadcastReceiver)；ContextCompat.registerReceiver、manifest receiver 不在代理范围。",
+        "BridgeBle.configure 必须在主线程、在扫描前调用；支持 wss://，ws:// 需 allowInsecure=true 且宿主允许明文（usesCleartextTraffic 或 debug network security config）。",
+        "一个 session 同时只允许一个 scan；再次 startScan 会 onScanFailed(SCAN_FAILED_ALREADY_STARTED)。",
+        "ScanFilter 只支持 deviceAddress/deviceName/serviceUuid(+mask)；ScanSettings 只支持 CALLBACK_TYPE_ALL_MATCHES 且 reportDelay=0。",
+        "connectGatt 仅支持 TRANSPORT_LE / TRANSPORT_AUTO；其它 transport 会失败。",
+        "分片写：已知 mtu 时 chunkLimit=min(mtu-3, writeLimit)；总写上限来自 connect 的 maxWriteLength（缺省 512，最高 8192）。requestMtu(23..517) 更新该 link 阈值；不是真实 ATT MTU 交换。",
+        "mock bond：createBond → BONDING 广播 → pair 成功 BONDED；Android 14+ 标准 protected broadcast 被拒时改发 dev.ble2wifi.action.BOND_STATE_CHANGED 代理 action，只有被 Hook 的 registerReceiver 会翻译回标准 action/extras。",
+        "首次 GATT 操作遇 Link is not paired（或 gattStatus 0x05）会自动 pair 后重试一次；setPin/setPairingConfirmation 仅兼容 API 面。",
+        "onServiceChanged 无自然事件源；onCharacteristicChanged 4 参状态重载不会被调用；requestConnectionPriority/readRemoteRssi/reliable write/PHY 均为 localOnly（见 localOnly）。",
+        "onBatchScanResults 不会被调用；PendingIntent 扫描返回 ERROR_UNKNOWN。",
+        "BluetoothGattService/Characteristic/Descriptor、ScanFilter/ScanSettings、ParcelUuid 仍是系统类；BridgeBle 构造并填充它们，getUuid/getProperties/getValue/setValue/getDescriptor 等正常可用。",
+        "BluetoothAdapter.startDiscovery 恒 false（经典发现不模拟）；getBluetoothLeAdvertiser 恒 null；getProfileConnectionState 恒 STATE_DISCONNECTED；enable/disable 无实际作用。",
+        "Android 17（API 37）targetSdk ≥ 37 访问局域网需要 ACCESS_LOCAL_NETWORK 运行时权限（Runtime 已在合并清单声明，宿主需请求）。",
+        "WS 断线后需重新 configure 再扫描/连接；configure 会关闭旧 socket 并新建 Session。"
+      ]
+    }
+  },
+  "selfcheck": {
+    "schema": "ble2wifi-sdk-selfcheck/v1",
+    "defaultFailOn": [
+      "unsupported"
+    ],
+    "exitCodes": {
+      "0": "扫描完成，未命中 --fail-on 指定的状态（默认仅 unsupported）",
+      "1": "命令行用法 / IO 错误（未知参数、路径不存在、没有可扫描文件等）",
+      "2": "命中 --fail-on 指定的状态（默认：unsupported）"
+    },
+    "ignoreDirectories": [
+      ".git",
+      "node_modules",
+      "build",
+      ".build",
+      ".gradle",
+      "DerivedData",
+      "Pods",
+      "out",
+      "dist",
+      "test-results",
+      "playwright-report",
+      ".swiftpm",
+      ".idea",
+      "coverage"
+    ],
+    "configFileNames": [
+      "Podfile",
+      "gradle.properties",
+      "AndroidManifest.xml",
+      "Info.plist"
+    ],
+    "configFileSuffixes": [
+      ".gradle",
+      ".gradle.kts",
+      ".xcconfig",
+      ".pbxproj"
+    ],
+    "rules": [
+      {
+        "id": "ios-central-init",
+        "platform": "ios",
+        "status": "supported",
+        "kind": "method",
+        "label": "CBCentralManager.init(delegate:queue:options:)",
+        "patterns": [
+          "\\bCBCentralManager\\s*\\(",
+          "\\binitWithDelegate\\s*:"
+        ],
+        "advice": "已映射：创建 manager 后异步打开 WS；options 仅识别 BLE2WiFiReconnect。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:76"
+      },
+      {
+        "id": "ios-central-scan",
+        "platform": "ios",
+        "status": "supported",
+        "kind": "method",
+        "label": "CBCentralManager.scanForPeripherals(withServices:options:)",
+        "patterns": [
+          "\\bscanForPeripherals\\s*\\(",
+          "\\bscanForPeripheralsWithServices\\s*:"
+        ],
+        "advice": "已映射 scan.start；options 只识别 CBCentralManagerScanOptionAllowDuplicatesKey。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:132"
+      },
+      {
+        "id": "ios-central-stop-scan",
+        "platform": "ios",
+        "status": "supported",
+        "kind": "method",
+        "label": "CBCentralManager.stopScan()",
+        "patterns": [
+          "\\bstopScan\\s*\\("
+        ],
+        "advice": "已映射 scan.stop。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:147"
+      },
+      {
+        "id": "ios-central-connect",
+        "platform": "ios",
+        "status": "supported",
+        "kind": "method",
+        "label": "CBCentralManager.connect(_:options:)",
+        "patterns": [
+          "\\.connect\\s*\\(",
+          "\\bconnectPeripheral\\s*:"
+        ],
+        "advice": "已映射 connect；connect options 未读取。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:190"
+      },
+      {
+        "id": "ios-central-cancel",
+        "platform": "ios",
+        "status": "supported",
+        "kind": "method",
+        "label": "CBCentralManager.cancelPeripheralConnection(_:)",
+        "patterns": [
+          "\\bcancelPeripheralConnection\\s*\\("
+        ],
+        "advice": "已映射 disconnect。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:212"
+      },
+      {
+        "id": "ios-central-retrieve",
+        "platform": "ios",
+        "status": "supported",
+        "kind": "method",
+        "label": "CBCentralManager.retrievePeripherals(withIdentifiers:)",
+        "patterns": [
+          "\\bretrievePeripherals\\s*\\(",
+          "\\bretrievePeripheralsWithIdentifiers\\s*:"
+        ],
+        "advice": "只返回已缓存的 peripheral（扫描/连接过）；未知 identifier 返回 []。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:151"
+      },
+      {
+        "id": "ios-central-retrieve-connected",
+        "platform": "ios",
+        "status": "supported",
+        "kind": "method",
+        "label": "CBCentralManager.retrieveConnectedPeripherals(withServices:)",
+        "patterns": [
+          "\\bretrieveConnectedPeripherals\\s*\\(",
+          "\\bretrieveConnectedPeripheralsWithServices\\s*:"
+        ],
+        "advice": "只返回当前已连接 link。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:167"
+      },
+      {
+        "id": "ios-peripheral-discover-services",
+        "platform": "ios",
+        "status": "supported",
+        "kind": "method",
+        "label": "CBPeripheral.discoverServices(_:)",
+        "patterns": [
+          "\\bdiscoverServices\\s*[\\(:]"
+        ],
+        "advice": "已映射 discover；可按 service UUID 过滤。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:157"
+      },
+      {
+        "id": "ios-peripheral-discover-characteristics",
+        "platform": "ios",
+        "status": "supported",
+        "kind": "method",
+        "label": "CBPeripheral.discoverCharacteristics(_:for:)",
+        "patterns": [
+          "\\bdiscoverCharacteristics\\s*[\\(:]"
+        ],
+        "advice": "从 discover 结果本地生成；按 UUID 过滤。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:224"
+      },
+      {
+        "id": "ios-peripheral-discover-descriptors",
+        "platform": "ios",
+        "status": "supported",
+        "kind": "method",
+        "label": "CBPeripheral.discoverDescriptors(for:)",
+        "patterns": [
+          "\\bdiscoverDescriptors\\s*\\(",
+          "\\bdiscoverDescriptorsForCharacteristic\\s*:"
+        ],
+        "advice": "本地生成 CBDescriptor；CCCD 0x2902 自动合成。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:246"
+      },
+      {
+        "id": "ios-peripheral-read-value",
+        "platform": "ios",
+        "status": "supported",
+        "kind": "method",
+        "label": "CBPeripheral.readValue(for:)（特征 / 描述符）",
+        "patterns": [
+          "\\breadValue\\s*\\(",
+          "\\breadValueForCharacteristic\\s*:",
+          "\\breadValueForDescriptor\\s*:"
+        ],
+        "advice": "已映射 read / descriptor.read；结果写入 value 并回调 didUpdateValueFor。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:266"
+      },
+      {
+        "id": "ios-peripheral-write-value",
+        "platform": "ios",
+        "status": "supported",
+        "kind": "method",
+        "label": "CBPeripheral.writeValue(_:for:type:) / writeValue(_:for descriptor:)",
+        "patterns": [
+          "\\bwriteValue\\s*[\\(:]"
+        ],
+        "advice": "已映射 write / descriptor.write；已知 mtu 时自动 offset/final 分片。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:277"
+      },
+      {
+        "id": "ios-peripheral-set-notify",
+        "platform": "ios",
+        "status": "supported",
+        "kind": "method",
+        "label": "CBPeripheral.setNotifyValue(_:for:)",
+        "patterns": [
+          "\\bsetNotifyValue\\s*[\\(:]"
+        ],
+        "advice": "已映射 subscribe；回调 didUpdateNotificationStateFor。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:432"
+      },
+      {
+        "id": "ios-peripheral-max-write-length",
+        "platform": "ios",
+        "status": "supported",
+        "kind": "method",
+        "label": "CBPeripheral.maximumWriteValueLength(for:)",
+        "patterns": [
+          "\\bmaximumWriteValueLength\\s*\\(",
+          "\\bmaximumWriteValueLengthForType\\s*:"
+        ],
+        "advice": "返回 connect 的 maxWriteLength（默认 512）。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:141"
+      },
+      {
+        "id": "ios-peripheral-pair",
+        "platform": "ios",
+        "status": "supported",
+        "kind": "method",
+        "label": "CBPeripheral.pair() / pair(completion:)（BLE2WiFi 扩展）",
+        "patterns": [
+          "\\bpair\\s*\\(",
+          "\\bpairWithCompletion\\s*:"
+        ],
+        "advice": "已映射 pair；完成后回调 didCompletePairing。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:470"
+      },
+      {
+        "id": "ios-config-configure",
+        "platform": "ios",
+        "status": "supported",
+        "kind": "method",
+        "label": "BLE2WiFiConfiguration.configure(...) / BLE2WiFiBridge configureWith...",
+        "patterns": [
+          "\\bBLE2WiFiConfiguration\\s*\\.\\s*configure\\s*\\(",
+          "\\bObjectiveCBridge\\s*\\.\\s*configure",
+          "\\bconfigureWithURL\\s*:",
+          "\\bconfigureWithEndpoint\\s*:"
+        ],
+        "advice": "创建 CBCentralManager 之前调用；ws:// 需要 allowInsecure: true。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Socket.swift:20"
+      },
+      {
+        "id": "ios-config-endpoint",
+        "platform": "ios",
+        "status": "supported",
+        "kind": "method",
+        "label": "BLE2WiFiConfiguration.endpoint",
+        "patterns": [
+          "\\bBLE2WiFiConfiguration\\s*\\.\\s*endpoint\\b"
+        ],
+        "advice": "返回当前配置的 WS endpoint。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Socket.swift:8"
+      },
+      {
+        "id": "ios-error-gatt-status",
+        "platform": "ios",
+        "status": "supported",
+        "kind": "property",
+        "label": "BLE2WiFiError.gattStatus",
+        "patterns": [
+          "\\bgattStatus\\b"
+        ],
+        "advice": "失败 result 的可选 1..255 ATT 状态会映射到 error.gattStatus。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Socket.swift:144"
+      },
+      {
+        "id": "ios-advert-keys",
+        "platform": "ios",
+        "status": "supported",
+        "kind": "constant",
+        "label": "CBAdvertisementData* 已重导出的 key",
+        "patterns": [
+          "\\bCBAdvertisementData(?:LocalName|ServiceUUIDs|IsConnectable|ManufacturerData|ServiceData|TxPowerLevel)Key\\b"
+        ],
+        "advice": "这些 key 由 SDK 重导出并填充；其它 CBAdvertisementData* key 未重导出。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:10"
+      },
+      {
+        "id": "ios-scan-option-allow-duplicates",
+        "platform": "ios",
+        "status": "supported",
+        "kind": "constant",
+        "label": "CBCentralManagerScanOptionAllowDuplicatesKey",
+        "patterns": [
+          "\\bCBCentralManagerScanOptionAllowDuplicatesKey\\b"
+        ],
+        "advice": "唯一被 scan options 识别的 key。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:16"
+      },
+      {
+        "id": "ios-reconnect-option",
+        "platform": "ios",
+        "status": "supported",
+        "kind": "constant",
+        "label": "BLE2WiFiReconnect（自定义 init option）",
+        "patterns": [
+          "\\bBLE2WiFiReconnect\\b"
+        ],
+        "advice": "init options 中 Boolean true 启用 WS 自动重连。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:83"
+      },
+      {
+        "id": "ios-cb-central-state",
+        "platform": "ios",
+        "status": "supported",
+        "kind": "callback",
+        "label": "centralManagerDidUpdateState(_:)",
+        "patterns": [
+          "\\bcentralManagerDidUpdateState\\b"
+        ],
+        "advice": "required 回调；poweredOn = WS 已连接。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:39"
+      },
+      {
+        "id": "ios-cb-did-discover",
+        "platform": "ios",
+        "status": "supported",
+        "kind": "callback",
+        "label": "centralManager(_:didDiscoverPeripheral:advertisementData:rssi:)",
+        "patterns": [
+          "\\bdidDiscoverPeripheral\\b",
+          "\\bdidDiscover\\s+peripheral\\b"
+        ],
+        "advice": "scan.result → 回调。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:40"
+      },
+      {
+        "id": "ios-cb-did-connect",
+        "platform": "ios",
+        "status": "supported",
+        "kind": "callback",
+        "label": "centralManager(_:didConnectPeripheral:)",
+        "patterns": [
+          "\\bdidConnectPeripheral\\b",
+          "\\bdidConnect\\s+peripheral\\b"
+        ],
+        "advice": "connect 成功回调。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:43"
+      },
+      {
+        "id": "ios-cb-did-fail-to-connect",
+        "platform": "ios",
+        "status": "supported",
+        "kind": "callback",
+        "label": "centralManager(_:didFailToConnectPeripheral:error:)",
+        "patterns": [
+          "\\bdidFailToConnectPeripheral\\b",
+          "\\bdidFailToConnect\\s+peripheral\\b"
+        ],
+        "advice": "connect 失败回调。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:45"
+      },
+      {
+        "id": "ios-cb-did-disconnect",
+        "platform": "ios",
+        "status": "supported",
+        "kind": "callback",
+        "label": "centralManager(_:didDisconnectPeripheral:error:)",
+        "patterns": [
+          "\\bdidDisconnectPeripheral\\b"
+        ],
+        "advice": "断开/远端 disconnected/socket 关闭回调。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:47"
+      },
+      {
+        "id": "ios-cb-did-discover-services",
+        "platform": "ios",
+        "status": "supported",
+        "kind": "callback",
+        "label": "peripheral(_:didDiscoverServices:error:)",
+        "patterns": [
+          "\\bdidDiscoverServices\\b"
+        ],
+        "advice": "服务发现回调。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:5"
+      },
+      {
+        "id": "ios-cb-did-discover-characteristics",
+        "platform": "ios",
+        "status": "supported",
+        "kind": "callback",
+        "label": "peripheral(_:didDiscoverCharacteristicsFor:error:)",
+        "patterns": [
+          "\\bdidDiscoverCharacteristicsFor\\b"
+        ],
+        "advice": "特征发现回调。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:7"
+      },
+      {
+        "id": "ios-cb-did-discover-descriptors",
+        "platform": "ios",
+        "status": "supported",
+        "kind": "callback",
+        "label": "peripheral(_:didDiscoverDescriptorsFor:error:)",
+        "patterns": [
+          "\\bdidDiscoverDescriptorsFor\\b"
+        ],
+        "advice": "描述符发现回调。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:9"
+      },
+      {
+        "id": "ios-cb-did-update-value",
+        "platform": "ios",
+        "status": "supported",
+        "kind": "callback",
+        "label": "peripheral(_:didUpdateValueFor:error:)（特征 / 描述符）",
+        "patterns": [
+          "\\bdidUpdateValueFor\\b"
+        ],
+        "advice": "读值成功 / 通知到达回调。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:11"
+      },
+      {
+        "id": "ios-cb-did-write-value",
+        "platform": "ios",
+        "status": "supported",
+        "kind": "callback",
+        "label": "peripheral(_:didWriteValueFor:error:)（特征 / 描述符）",
+        "patterns": [
+          "\\bdidWriteValueFor\\b"
+        ],
+        "advice": "withResponse 写完成回调（分片仅最终一次）。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:15"
+      },
+      {
+        "id": "ios-cb-did-update-notification-state",
+        "platform": "ios",
+        "status": "supported",
+        "kind": "callback",
+        "label": "peripheral(_:didUpdateNotificationStateFor:error:)",
+        "patterns": [
+          "\\bdidUpdateNotificationStateFor\\b"
+        ],
+        "advice": "setNotifyValue 回调。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:19"
+      },
+      {
+        "id": "ios-cb-did-complete-pairing",
+        "platform": "ios",
+        "status": "supported",
+        "kind": "callback",
+        "label": "peripheral(_:didCompletePairing:error:)（BLE2WiFi 扩展）",
+        "patterns": [
+          "\\bdidCompletePairing\\b"
+        ],
+        "advice": "显式 pair 或自动 pair 重试完成后回调。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:30"
+      },
+      {
+        "id": "ios-local-read-rssi",
+        "platform": "ios",
+        "status": "localOnly",
+        "kind": "method",
+        "label": "CBPeripheral.readRSSI()",
+        "patterns": [
+          "\\breadRSSI\\s*\\("
+        ],
+        "advice": "localOnly：用最近 scan.result 的 RSSI（无则 -60）本地回调 didReadRSSI，不发 WS 请求。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:145"
+      },
+      {
+        "id": "ios-local-did-read-rssi",
+        "platform": "ios",
+        "status": "localOnly",
+        "kind": "callback",
+        "label": "peripheral(_:didReadRSSI:error:)",
+        "patterns": [
+          "\\bdidReadRSSI\\b"
+        ],
+        "advice": "localOnly：只由本地 readRSSI() 触发。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:21"
+      },
+      {
+        "id": "ios-local-discover-included",
+        "platform": "ios",
+        "status": "localOnly",
+        "kind": "method",
+        "label": "CBPeripheral.discoverIncludedServices(_:for:)",
+        "patterns": [
+          "\\bdiscoverIncludedServices\\s*[\\(:]"
+        ],
+        "advice": "localOnly：固定返回空 includedServices，无 WS 数据源。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:204"
+      },
+      {
+        "id": "ios-local-did-discover-included",
+        "platform": "ios",
+        "status": "localOnly",
+        "kind": "callback",
+        "label": "peripheral(_:didDiscoverIncludedServicesFor:error:)",
+        "patterns": [
+          "\\bdidDiscoverIncludedServicesFor\\b"
+        ],
+        "advice": "localOnly：只由本地 discoverIncludedServices 触发，结果恒空。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:23"
+      },
+      {
+        "id": "ios-local-sync-callbacks",
+        "platform": "ios",
+        "status": "localOnly",
+        "kind": "method",
+        "label": "CBCentralManager.synchronizeCallbacks(_:)",
+        "patterns": [
+          "\\bsynchronizeCallbacks\\s*\\("
+        ],
+        "advice": "localOnly：只在中央队列执行 block，无 WS 交互。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:284"
+      },
+      {
+        "id": "ios-local-can-send-write",
+        "platform": "ios",
+        "status": "localOnly",
+        "kind": "property",
+        "label": "CBPeripheral.canSendWriteWithoutResponse",
+        "patterns": [
+          "\\bcanSendWriteWithoutResponse\\b"
+        ],
+        "advice": "localOnly：仅等于 state == .connected；无流控，也无 peripheralIsReady 回调。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:123"
+      },
+      {
+        "id": "ios-unsupported-peripheral-role",
+        "platform": "ios",
+        "status": "unsupported",
+        "kind": "class",
+        "label": "CBPeripheralManager / CBATTRequest / CBMutable*（外设角色）",
+        "patterns": [
+          "\\bCBPeripheralManager\\b",
+          "\\bCBPeripheralManagerDelegate\\b",
+          "\\bCBATTRequest\\b",
+          "\\bCBMutableService\\b",
+          "\\bCBMutableCharacteristic\\b",
+          "\\bCBPeripheralManagerAuthorizationStatus\\b"
+        ],
+        "advice": "不支持：SDK 只实现 Central 角色，未定义这些类型；引用会落回系统 CoreBluetooth 或编译失败。",
+        "source": "ios/README.md:127"
+      },
+      {
+        "id": "ios-unsupported-restore",
+        "platform": "ios",
+        "status": "unsupported",
+        "kind": "option",
+        "label": "CBCentralManagerOptionRestoreIdentifierKey / willRestoreState",
+        "patterns": [
+          "\\bCBCentralManagerOptionRestoreIdentifierKey\\b",
+          "\\bwillRestoreState\\b"
+        ],
+        "advice": "不支持：状态恢复未实现，该 init option 被忽略。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:81"
+      },
+      {
+        "id": "ios-unsupported-power-alert",
+        "platform": "ios",
+        "status": "unsupported",
+        "kind": "option",
+        "label": "CBCentralManagerOptionShowPowerAlertKey",
+        "patterns": [
+          "\\bCBCentralManagerOptionShowPowerAlertKey\\b"
+        ],
+        "advice": "不支持：init options 只识别 BLE2WiFiReconnect，其余忽略。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:83"
+      },
+      {
+        "id": "ios-unsupported-solicited",
+        "platform": "ios",
+        "status": "unsupported",
+        "kind": "option",
+        "label": "CBCentralManagerScanOptionSolicitedServiceUUIDsKey",
+        "patterns": [
+          "\\bCBCentralManagerScanOptionSolicitedServiceUUIDsKey\\b"
+        ],
+        "advice": "不支持：scan options 只识别 AllowDuplicates。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:140"
+      },
+      {
+        "id": "ios-unsupported-connect-options",
+        "platform": "ios",
+        "status": "unsupported",
+        "kind": "option",
+        "label": "CBConnectPeripheralOption*（自动重连/本地通知）",
+        "patterns": [
+          "\\bCBConnectPeripheralOption\\w+\\b"
+        ],
+        "advice": "不支持：connect(options:) 未读取 options；自动重连用 init 的 BLE2WiFiReconnect。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Central.swift:190"
+      },
+      {
+        "id": "ios-unsupported-l2cap",
+        "platform": "ios",
+        "status": "unsupported",
+        "kind": "method",
+        "label": "CBPeripheral.openL2CAPChannel / didOpenL2CAPChannel",
+        "patterns": [
+          "\\bopenL2CAPChannel\\b",
+          "\\bdidOpenL2CAPChannel\\b"
+        ],
+        "advice": "不支持：未实现 L2CAP 通道 API 与回调。",
+        "source": "ios/README.md:127"
+      },
+      {
+        "id": "ios-unsupported-peripheral-is-ready",
+        "platform": "ios",
+        "status": "unsupported",
+        "kind": "callback",
+        "label": "peripheralIsReady(toSendWriteWithoutResponse:)",
+        "patterns": [
+          "\\bperipheralIsReady\\b"
+        ],
+        "advice": "不支持：CBPeripheralDelegate 未声明该回调；canSendWriteWithoutResponse 恒等于 connected。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:123"
+      },
+      {
+        "id": "ios-unsupported-did-modify-services",
+        "platform": "ios",
+        "status": "unsupported",
+        "kind": "callback",
+        "label": "peripheral(_:didModifyServices:)",
+        "patterns": [
+          "\\bdidModifyServices\\b"
+        ],
+        "advice": "不支持：协议有声明但 SDK 从不调用（无 WS 事件源）。",
+        "source": "ios/sdk/Sources/BLE2WiFi/Peripheral.swift:25"
+      },
+      {
+        "id": "ios-unsupported-ancs",
+        "platform": "ios",
+        "status": "unsupported",
+        "kind": "callback",
+        "label": "centralManager(_:didUpdateANCSAuthorizationFor:)",
+        "patterns": [
+          "\\bdidUpdateANCSAuthorizationFor\\b"
+        ],
+        "advice": "不支持：协议未声明，SDK 不处理 ANCS 授权。",
+        "source": "ios/README.md:127"
+      },
+      {
+        "id": "ios-unsupported-corebluetooth-qualified",
+        "platform": "ios",
+        "status": "unsupported",
+        "kind": "usage",
+        "label": "CoreBluetooth.<Type> 显式模块限定调用",
+        "patterns": [
+          "\\bCoreBluetooth\\s*\\.\\s*[A-Z]\\w*"
+        ],
+        "advice": "不会切换：显式 CoreBluetooth.<Type> 仍走系统 CoreBluetooth；请用 #if BLE2WIFI import BLE2WiFi 并直接写类型名。",
+        "source": "ios/README.md:127"
+      },
+      {
+        "id": "android-bridge-configure",
+        "platform": "android",
+        "status": "supported",
+        "kind": "method",
+        "label": "BridgeBle.configure(...)",
+        "patterns": [
+          "\\bBridgeBle\\s*\\.\\s*configure\\s*\\("
+        ],
+        "advice": "已映射：在主线程、扫描前调用；ws:// 需 allowInsecure=true 且宿主允许明文。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:79"
+      },
+      {
+        "id": "android-bridge-get-system-service",
+        "platform": "android",
+        "status": "supported",
+        "kind": "method",
+        "label": "BridgeBle.getSystemService(Context, Class)",
+        "patterns": [
+          "\\bBridgeBle\\s*\\.\\s*getSystemService\\s*\\("
+        ],
+        "advice": "Hook 把 Context.getSystemService(Class) 改写到这里。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:114"
+      },
+      {
+        "id": "android-bridge-register-receiver",
+        "platform": "android",
+        "status": "supported",
+        "kind": "method",
+        "label": "BridgeBle.registerReceiver / unregisterReceiver",
+        "patterns": [
+          "\\bBridgeBle\\s*\\.\\s*(?:registerReceiver|unregisterReceiver)\\s*\\("
+        ],
+        "advice": "Hook 把 Context.registerReceiver/unregisterReceiver 改写到这里，用于 bond/UUID 广播代理。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:126"
+      },
+      {
+        "id": "android-manager-get-adapter",
+        "platform": "android",
+        "status": "supported",
+        "kind": "method",
+        "label": "BluetoothManager.getAdapter()",
+        "patterns": [
+          "\\.getAdapter\\s*\\("
+        ],
+        "advice": "返回 mock Adapter。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:308"
+      },
+      {
+        "id": "android-manager-connection-state",
+        "platform": "android",
+        "status": "supported",
+        "kind": "method",
+        "label": "getConnectionState(...)（Manager / Gatt）",
+        "patterns": [
+          "\\bgetConnectionState\\s*\\("
+        ],
+        "advice": "按 mock link 状态返回 CONNECTED/DISCONNECTED（仅 GATT profile）。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:310"
+      },
+      {
+        "id": "android-manager-connected-devices",
+        "platform": "android",
+        "status": "supported",
+        "kind": "method",
+        "label": "getConnectedDevices(...)（Manager / Gatt）",
+        "patterns": [
+          "\\bgetConnectedDevices\\s*\\("
+        ],
+        "advice": "返回已连接 mock 设备。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:318"
+      },
+      {
+        "id": "android-manager-matching-states",
+        "platform": "android",
+        "status": "supported",
+        "kind": "method",
+        "label": "getDevicesMatchingConnectionStates(...)（Manager / Gatt）",
+        "patterns": [
+          "\\bgetDevicesMatchingConnectionStates\\s*\\("
+        ],
+        "advice": "仅匹配 STATE_CONNECTED。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:325"
+      },
+      {
+        "id": "android-adapter-default",
+        "platform": "android",
+        "status": "supported",
+        "kind": "method",
+        "label": "BluetoothAdapter.getDefaultAdapter()",
+        "patterns": [
+          "\\bgetDefaultAdapter\\s*\\("
+        ],
+        "advice": "返回 mock Adapter。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:372"
+      },
+      {
+        "id": "android-adapter-le-scanner",
+        "platform": "android",
+        "status": "supported",
+        "kind": "method",
+        "label": "BluetoothAdapter.getBluetoothLeScanner()",
+        "patterns": [
+          "\\bgetBluetoothLeScanner\\s*\\("
+        ],
+        "advice": "enabled 时返回 Scanner。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:378"
+      },
+      {
+        "id": "android-adapter-remote-device",
+        "platform": "android",
+        "status": "supported",
+        "kind": "method",
+        "label": "BluetoothAdapter.getRemoteDevice / getRemoteLeDevice",
+        "patterns": [
+          "\\bgetRemoteDevice\\s*\\(",
+          "\\bgetRemoteLeDevice\\s*\\("
+        ],
+        "advice": "按地址构造/缓存 Device。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:379"
+      },
+      {
+        "id": "android-adapter-bonded",
+        "platform": "android",
+        "status": "supported",
+        "kind": "method",
+        "label": "BluetoothAdapter.getBondedDevices()",
+        "patterns": [
+          "\\bgetBondedDevices\\s*\\("
+        ],
+        "advice": "返回 mock BONDED 设备。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:412"
+      },
+      {
+        "id": "android-device-connect-gatt",
+        "platform": "android",
+        "status": "supported",
+        "kind": "method",
+        "label": "BluetoothDevice.connectGatt(...)",
+        "patterns": [
+          "\\bconnectGatt\\s*\\("
+        ],
+        "advice": "4 个重载均映射 connect；只接受 TRANSPORT_LE/AUTO。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:583"
+      },
+      {
+        "id": "android-device-create-bond",
+        "platform": "android",
+        "status": "supported",
+        "kind": "method",
+        "label": "BluetoothDevice.createBond() / createBond(int)",
+        "patterns": [
+          "\\bcreateBond\\s*\\("
+        ],
+        "advice": "mock bond：BONDING → BONDED/NONE 广播。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:541"
+      },
+      {
+        "id": "android-device-bond-state",
+        "platform": "android",
+        "status": "supported",
+        "kind": "method",
+        "label": "BluetoothDevice.getBondState()",
+        "patterns": [
+          "\\bgetBondState\\s*\\("
+        ],
+        "advice": "返回 mock bond 状态。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:553"
+      },
+      {
+        "id": "android-device-fetch-uuids",
+        "platform": "android",
+        "status": "supported",
+        "kind": "method",
+        "label": "BluetoothDevice.fetchUuidsWithSdp()",
+        "patterns": [
+          "\\bfetchUuidsWithSdp\\s*\\("
+        ],
+        "advice": "mock SDP：连接时广播 ACTION_UUID。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:518"
+      },
+      {
+        "id": "android-device-get-uuids",
+        "platform": "android",
+        "status": "supported",
+        "kind": "method",
+        "label": "BluetoothDevice.getUuids()",
+        "patterns": [
+          "\\bgetUuids\\s*\\("
+        ],
+        "advice": "返回上次 discover 缓存（discover 前 null）。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:503"
+      },
+      {
+        "id": "android-scanner-start-scan",
+        "platform": "android",
+        "status": "supported",
+        "kind": "method",
+        "label": "BluetoothLeScanner.startScan(...)",
+        "patterns": [
+          "\\bstartScan\\s*\\("
+        ],
+        "advice": "已映射 scan.start；过滤仅支持 deviceAddress/deviceName/serviceUuid(+mask)；PendingIntent 重载不支持。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:613"
+      },
+      {
+        "id": "android-scanner-stop-scan",
+        "platform": "android",
+        "status": "supported",
+        "kind": "method",
+        "label": "BluetoothLeScanner.stopScan(...)",
+        "patterns": [
+          "\\bstopScan\\s*\\("
+        ],
+        "advice": "已映射 scan.stop。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:647"
+      },
+      {
+        "id": "android-scan-callback-result",
+        "platform": "android",
+        "status": "supported",
+        "kind": "callback",
+        "label": "ScanCallback.onScanResult(int, ScanResult)",
+        "patterns": [
+          "\\bonScanResult\\s*\\("
+        ],
+        "advice": "scan.result → 回调。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:684"
+      },
+      {
+        "id": "android-scan-callback-failed",
+        "platform": "android",
+        "status": "supported",
+        "kind": "callback",
+        "label": "ScanCallback.onScanFailed(int)",
+        "patterns": [
+          "\\bonScanFailed\\s*\\("
+        ],
+        "advice": "扫描失败回调（1/3/4）。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:686"
+      },
+      {
+        "id": "android-scanrecord-manufacturer",
+        "platform": "android",
+        "status": "supported",
+        "kind": "method",
+        "label": "ScanRecord.getManufacturerSpecificData(...)",
+        "patterns": [
+          "\\bgetManufacturerSpecificData\\s*\\("
+        ],
+        "advice": "manufacturerData 前 2 字节按 little-endian company id 拆分。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:752"
+      },
+      {
+        "id": "android-scanrecord-service-data",
+        "platform": "android",
+        "status": "supported",
+        "kind": "method",
+        "label": "ScanRecord.getServiceData(...)",
+        "patterns": [
+          "\\bgetServiceData\\s*\\("
+        ],
+        "advice": "scan.result.serviceData。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:755"
+      },
+      {
+        "id": "android-scanrecord-txpower",
+        "platform": "android",
+        "status": "supported",
+        "kind": "method",
+        "label": "ScanRecord.getTxPowerLevel()",
+        "patterns": [
+          "\\bgetTxPowerLevel\\s*\\("
+        ],
+        "advice": "缺失时 Integer.MIN_VALUE。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:761"
+      },
+      {
+        "id": "android-scanrecord-appearance",
+        "platform": "android",
+        "status": "supported",
+        "kind": "method",
+        "label": "ScanRecord.getAppearance()（Mock 扩展）",
+        "patterns": [
+          "\\bgetAppearance\\s*\\("
+        ],
+        "advice": "android.jar 无此方法；缺失 -1。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:764"
+      },
+      {
+        "id": "android-scanrecord-raw-manufacturer",
+        "platform": "android",
+        "status": "supported",
+        "kind": "method",
+        "label": "ScanRecord.getRawManufacturerData()（Mock 扩展）",
+        "patterns": [
+          "\\bgetRawManufacturerData\\s*\\("
+        ],
+        "advice": "android.jar 无此方法；返回含 company id 的完整 bytes。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:767"
+      },
+      {
+        "id": "android-gatt-discover",
+        "platform": "android",
+        "status": "supported",
+        "kind": "method",
+        "label": "BluetoothGatt.discoverServices()",
+        "patterns": [
+          "\\bdiscoverServices\\s*\\("
+        ],
+        "advice": "已映射 discover。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:941"
+      },
+      {
+        "id": "android-gatt-get-services",
+        "platform": "android",
+        "status": "supported",
+        "kind": "method",
+        "label": "BluetoothGatt.getServices() / getService(UUID)",
+        "patterns": [
+          "\\bgetServices\\s*\\(",
+          "\\bgetService\\s*\\("
+        ],
+        "advice": "返回已发现服务（discover 前为空）。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:935"
+      },
+      {
+        "id": "android-gatt-read-characteristic",
+        "platform": "android",
+        "status": "supported",
+        "kind": "method",
+        "label": "BluetoothGatt.readCharacteristic(...)",
+        "patterns": [
+          "\\breadCharacteristic\\s*\\("
+        ],
+        "advice": "已映射 read。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:957"
+      },
+      {
+        "id": "android-gatt-write-characteristic",
+        "platform": "android",
+        "status": "supported",
+        "kind": "method",
+        "label": "BluetoothGatt.writeCharacteristic(...)",
+        "patterns": [
+          "\\bwriteCharacteristic\\s*\\("
+        ],
+        "advice": "已映射 write；已知 mtu 时自动 offset/final 分片并 FIFO 串行。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:979"
+      },
+      {
+        "id": "android-gatt-set-notification",
+        "platform": "android",
+        "status": "supported",
+        "kind": "method",
+        "label": "BluetoothGatt.setCharacteristicNotification(...)",
+        "patterns": [
+          "\\bsetCharacteristicNotification\\s*\\("
+        ],
+        "advice": "已映射 subscribe（不写 CCCD）。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:1069"
+      },
+      {
+        "id": "android-gatt-write-descriptor",
+        "platform": "android",
+        "status": "supported",
+        "kind": "method",
+        "label": "BluetoothGatt.writeDescriptor(...)",
+        "patterns": [
+          "\\bwriteDescriptor\\s*\\("
+        ],
+        "advice": "CCCD → subscribe；自定义 descriptor → descriptor.write。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:1079"
+      },
+      {
+        "id": "android-gatt-read-descriptor",
+        "platform": "android",
+        "status": "supported",
+        "kind": "method",
+        "label": "BluetoothGatt.readDescriptor(...)",
+        "patterns": [
+          "\\breadDescriptor\\s*\\("
+        ],
+        "advice": "CCCD 本地回值；自定义 descriptor → descriptor.read。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:1097"
+      },
+      {
+        "id": "android-gatt-request-mtu",
+        "platform": "android",
+        "status": "supported",
+        "kind": "method",
+        "label": "BluetoothGatt.requestMtu(int)",
+        "patterns": [
+          "\\brequestMtu\\s*\\("
+        ],
+        "advice": "已映射 mtu.request（23..517）；不是真实 ATT MTU 交换。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:1133"
+      },
+      {
+        "id": "android-cb-connection-state",
+        "platform": "android",
+        "status": "supported",
+        "kind": "callback",
+        "label": "onConnectionStateChange",
+        "patterns": [
+          "\\bonConnectionStateChange\\s*\\("
+        ],
+        "advice": "连接/断开/失败回调。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:824"
+      },
+      {
+        "id": "android-cb-services-discovered",
+        "platform": "android",
+        "status": "supported",
+        "kind": "callback",
+        "label": "onServicesDiscovered",
+        "patterns": [
+          "\\bonServicesDiscovered\\s*\\("
+        ],
+        "advice": "服务发现回调。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:825"
+      },
+      {
+        "id": "android-cb-characteristic-read",
+        "platform": "android",
+        "status": "supported",
+        "kind": "callback",
+        "label": "onCharacteristicRead（3 参 / 4 参）",
+        "patterns": [
+          "\\bonCharacteristicRead\\s*\\("
+        ],
+        "advice": "SDK 调用 4 参（byte[] value, int status）；3 参默认委托。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:826"
+      },
+      {
+        "id": "android-cb-characteristic-write",
+        "platform": "android",
+        "status": "supported",
+        "kind": "callback",
+        "label": "onCharacteristicWrite",
+        "patterns": [
+          "\\bonCharacteristicWrite\\s*\\("
+        ],
+        "advice": "写完成/失败（分片只回调一次）。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:830"
+      },
+      {
+        "id": "android-cb-characteristic-changed",
+        "platform": "android",
+        "status": "supported",
+        "kind": "callback",
+        "label": "onCharacteristicChanged（2 参 / 3 参）",
+        "patterns": [
+          "\\bonCharacteristicChanged\\s*\\("
+        ],
+        "advice": "SDK 调用 3 参（byte[] value）；2 参默认委托。4 参状态重载不会被调用。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:831"
+      },
+      {
+        "id": "android-cb-descriptor-read",
+        "platform": "android",
+        "status": "supported",
+        "kind": "callback",
+        "label": "onDescriptorRead（3 参 / 4 参）",
+        "patterns": [
+          "\\bonDescriptorRead\\s*\\("
+        ],
+        "advice": "SDK 调用 4 参；3 参默认委托。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:839"
+      },
+      {
+        "id": "android-cb-descriptor-write",
+        "platform": "android",
+        "status": "supported",
+        "kind": "callback",
+        "label": "onDescriptorWrite",
+        "patterns": [
+          "\\bonDescriptorWrite\\s*\\("
+        ],
+        "advice": "写描述符回调。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:843"
+      },
+      {
+        "id": "android-cb-mtu-changed",
+        "platform": "android",
+        "status": "supported",
+        "kind": "callback",
+        "label": "onMtuChanged",
+        "patterns": [
+          "\\bonMtuChanged\\s*\\("
+        ],
+        "advice": "requestMtu 回调。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:846"
+      },
+      {
+        "id": "android-local-connection-priority",
+        "platform": "android",
+        "status": "localOnly",
+        "kind": "method",
+        "label": "BluetoothGatt.requestConnectionPriority(int)",
+        "patterns": [
+          "\\brequestConnectionPriority\\s*\\("
+        ],
+        "advice": "localOnly：只本地回调 onConnectionPriorityChanged；无 WS 请求，对链路无影响。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:1149"
+      },
+      {
+        "id": "android-local-read-rssi",
+        "platform": "android",
+        "status": "localOnly",
+        "kind": "method",
+        "label": "BluetoothGatt.readRemoteRssi()",
+        "patterns": [
+          "\\breadRemoteRssi\\s*\\("
+        ],
+        "advice": "localOnly：用最近 scan.result 的 RSSI 本地回调 onReadRemoteRssi；无 WS 请求。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:1161"
+      },
+      {
+        "id": "android-local-begin-reliable",
+        "platform": "android",
+        "status": "localOnly",
+        "kind": "method",
+        "label": "BluetoothGatt.beginReliableWrite()",
+        "patterns": [
+          "\\bbeginReliableWrite\\s*\\("
+        ],
+        "advice": "localOnly：只置本地标志；无 WS，无真实可靠写。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:1170"
+      },
+      {
+        "id": "android-local-execute-reliable",
+        "platform": "android",
+        "status": "localOnly",
+        "kind": "method",
+        "label": "BluetoothGatt.executeReliableWrite()",
+        "patterns": [
+          "\\bexecuteReliableWrite\\s*\\("
+        ],
+        "advice": "localOnly：本地回调 onReliableWriteCompleted(SUCCESS)；无 WS。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:1176"
+      },
+      {
+        "id": "android-local-abort-reliable",
+        "platform": "android",
+        "status": "localOnly",
+        "kind": "method",
+        "label": "BluetoothGatt.abortReliableWrite(...)",
+        "patterns": [
+          "\\babortReliableWrite\\s*\\("
+        ],
+        "advice": "localOnly：只清本地标志。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:1185"
+      },
+      {
+        "id": "android-local-read-phy",
+        "platform": "android",
+        "status": "localOnly",
+        "kind": "method",
+        "label": "BluetoothGatt.readPhy()",
+        "patterns": [
+          "\\breadPhy\\s*\\("
+        ],
+        "advice": "localOnly：回调本地 txPhy/rxPhy。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:1189"
+      },
+      {
+        "id": "android-local-set-phy",
+        "platform": "android",
+        "status": "localOnly",
+        "kind": "method",
+        "label": "BluetoothGatt.setPreferredPhy(int, int, int)",
+        "patterns": [
+          "\\bsetPreferredPhy\\s*\\("
+        ],
+        "advice": "localOnly：本地记录并回调 onPhyUpdate；无 WS。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:1198"
+      },
+      {
+        "id": "android-local-cb-connection-priority",
+        "platform": "android",
+        "status": "localOnly",
+        "kind": "callback",
+        "label": "onConnectionPriorityChanged",
+        "patterns": [
+          "\\bonConnectionPriorityChanged\\s*\\("
+        ],
+        "advice": "localOnly：仅本地 requestConnectionPriority 触发。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:851"
+      },
+      {
+        "id": "android-local-cb-read-rssi",
+        "platform": "android",
+        "status": "localOnly",
+        "kind": "callback",
+        "label": "onReadRemoteRssi",
+        "patterns": [
+          "\\bonReadRemoteRssi\\s*\\("
+        ],
+        "advice": "localOnly：仅本地 readRemoteRssi 触发。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:845"
+      },
+      {
+        "id": "android-local-cb-reliable-write",
+        "platform": "android",
+        "status": "localOnly",
+        "kind": "callback",
+        "label": "onReliableWriteCompleted",
+        "patterns": [
+          "\\bonReliableWriteCompleted\\s*\\("
+        ],
+        "advice": "localOnly：仅本地 executeReliableWrite 触发。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:844"
+      },
+      {
+        "id": "android-local-cb-phy",
+        "platform": "android",
+        "status": "localOnly",
+        "kind": "callback",
+        "label": "onPhyUpdate / onPhyRead",
+        "patterns": [
+          "\\bonPhyUpdate\\s*\\(",
+          "\\bonPhyRead\\s*\\("
+        ],
+        "advice": "localOnly：仅本地 setPreferredPhy/readPhy 触发。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:847"
+      },
+      {
+        "id": "android-local-cb-service-changed",
+        "platform": "android",
+        "status": "localOnly",
+        "kind": "callback",
+        "label": "onServiceChanged",
+        "patterns": [
+          "\\bonServiceChanged\\s*\\("
+        ],
+        "advice": "localOnly：声明但无自然事件源，SDK 不会主动调用。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:849"
+      },
+      {
+        "id": "android-local-flush-pending",
+        "platform": "android",
+        "status": "localOnly",
+        "kind": "method",
+        "label": "BluetoothLeScanner.flushPendingScanResults(ScanCallback)",
+        "patterns": [
+          "\\bflushPendingScanResults\\s*\\("
+        ],
+        "advice": "localOnly：空实现；结果总是立即逐条回调。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:655"
+      },
+      {
+        "id": "android-local-adapter-toggle",
+        "platform": "android",
+        "status": "localOnly",
+        "kind": "method",
+        "label": "BluetoothAdapter.enable() / disable()",
+        "patterns": [
+          "\\.enable\\s*\\(",
+          "\\.disable\\s*\\("
+        ],
+        "advice": "localOnly：no-op；可用状态由 configure/socket 决定。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:399"
+      },
+      {
+        "id": "android-local-adapter-capabilities",
+        "platform": "android",
+        "status": "localOnly",
+        "kind": "method",
+        "label": "BluetoothAdapter.isLe*Supported / isMultipleAdvertisementSupported 等能力查询",
+        "patterns": [
+          "\\bis(?:Le2MPhy|LeCodedPhy|LeExtendedAdvertising|LePeriodicAdvertising|MultipleAdvertisement|OffloadedFiltering|OffloadedScanBatching)Supported\\s*\\("
+        ],
+        "advice": "localOnly：本地常量（仅 Le2MPhy=true，其余 false）；不反映真实硬件。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:401"
+      },
+      {
+        "id": "android-local-adapter-constants",
+        "platform": "android",
+        "status": "localOnly",
+        "kind": "method",
+        "label": "getLeMaximumAdvertisingDataLength / getMaxConnectedAudioDevices / getScanMode / getProfileConnectionState",
+        "patterns": [
+          "\\bgetLeMaximumAdvertisingDataLength\\s*\\(",
+          "\\bgetMaxConnectedAudioDevices\\s*\\(",
+          "\\bgetScanMode\\s*\\(",
+          "\\bgetProfileConnectionState\\s*\\("
+        ],
+        "advice": "localOnly：固定值 31 / 1 / SCAN_MODE_CONNECTABLE / STATE_DISCONNECTED。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:395"
+      },
+      {
+        "id": "android-local-set-pin",
+        "platform": "android",
+        "status": "localOnly",
+        "kind": "method",
+        "label": "BluetoothDevice.setPin(byte[]) / setPairingConfirmation(boolean)",
+        "patterns": [
+          "\\bsetPin\\s*\\(",
+          "\\bsetPairingConfirmation\\s*\\("
+        ],
+        "advice": "localOnly：mock 配对输入（任意非空 PIN 接受、确认恒 true）；无系统弹窗。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:549"
+      },
+      {
+        "id": "android-local-alias",
+        "platform": "android",
+        "status": "localOnly",
+        "kind": "method",
+        "label": "BluetoothDevice.getAlias() / setAlias(String)",
+        "patterns": [
+          "\\bgetAlias\\s*\\(",
+          "\\bsetAlias\\s*\\("
+        ],
+        "advice": "localOnly：本地 alias 表；getAlias 无 alias 时回落 name。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:488"
+      },
+      {
+        "id": "android-local-bluetooth-class",
+        "platform": "android",
+        "status": "localOnly",
+        "kind": "method",
+        "label": "BluetoothDevice.getBluetoothClass()",
+        "patterns": [
+          "\\bgetBluetoothClass\\s*\\("
+        ],
+        "advice": "localOnly：恒 null。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:500"
+      },
+      {
+        "id": "android-local-device-type",
+        "platform": "android",
+        "status": "localOnly",
+        "kind": "method",
+        "label": "BluetoothDevice.getType() / getAddressType()",
+        "patterns": [
+          "\\bgetAddressType\\s*\\("
+        ],
+        "advice": "localOnly：恒 DEVICE_TYPE_LE / ADDRESS_TYPE_PUBLIC。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:485"
+      },
+      {
+        "id": "android-local-adapter-identity",
+        "platform": "android",
+        "status": "localOnly",
+        "kind": "method",
+        "label": "BluetoothAdapter.getAddress() / getName()",
+        "patterns": [
+          "\\badapter\\w*\\s*\\.\\s*(?:getAddress|getName)\\s*\\("
+        ],
+        "advice": "localOnly：固定 mock 值 02:00:00:00:00:00 / BLE2WiFi Mock（BluetoothDevice 的 address/name 来自 scan.result，属于 supported）。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:393"
+      },
+      {
+        "id": "android-local-scan-settings-ignored",
+        "platform": "android",
+        "status": "localOnly",
+        "kind": "method",
+        "label": "ScanSettings.Builder.setScanMode / setNumOfMatches / setMatchMode / setLegacy / setPhy",
+        "patterns": [
+          "\\bsetScanMode\\s*\\(",
+          "\\bsetNumOfMatches\\s*\\(",
+          "\\bsetMatchMode\\s*\\(",
+          "\\bsetLegacy\\s*\\(",
+          "\\bsetPhy\\s*\\("
+        ],
+        "advice": "localOnly：这些 ScanSettings 字段被忽略（只检查 callbackType 与 reportDelay）。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:626"
+      },
+      {
+        "id": "android-unsupported-advertiser",
+        "platform": "android",
+        "status": "unsupported",
+        "kind": "class",
+        "label": "BluetoothLeAdvertiser / startAdvertising / stopAdvertising",
+        "patterns": [
+          "\\bBluetoothLeAdvertiser\\b",
+          "\\bstartAdvertising\\s*\\(",
+          "\\bstopAdvertising\\s*\\(",
+          "\\bgetBluetoothLeAdvertiser\\s*\\("
+        ],
+        "advice": "不支持：未实现 BLE 广播；getBluetoothLeAdvertiser() 恒 null。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:410"
+      },
+      {
+        "id": "android-unsupported-gatt-server",
+        "platform": "android",
+        "status": "unsupported",
+        "kind": "class",
+        "label": "BluetoothGattServer / openGattServer",
+        "patterns": [
+          "\\bBluetoothGattServer\\b",
+          "\\bopenGattServer\\s*\\("
+        ],
+        "advice": "不支持：只实现 Central/GATT Client 角色。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:306"
+      },
+      {
+        "id": "android-unsupported-le-scan",
+        "platform": "android",
+        "status": "unsupported",
+        "kind": "method",
+        "label": "BluetoothAdapter.startLeScan / stopLeScan / LeScanCallback",
+        "patterns": [
+          "\\bLeScanCallback\\b",
+          "\\bstartLeScan\\s*\\(",
+          "\\bstopLeScan\\s*\\("
+        ],
+        "advice": "不支持：旧版 LE 扫描 API 未映射；改用 BluetoothLeScanner.startScan(...)。",
+        "source": "android/sdk/hook/src/main/java/dev/ble2wifi/hook/BleVisitor.java:31"
+      },
+      {
+        "id": "android-local-cancel-discovery",
+        "platform": "android",
+        "status": "localOnly",
+        "kind": "method",
+        "label": "BluetoothAdapter.cancelDiscovery() / isDiscovering()",
+        "patterns": [
+          "\\bcancelDiscovery\\s*\\(",
+          "\\bisDiscovering\\s*\\("
+        ],
+        "advice": "localOnly：cancelDiscovery 恒 true（no-op）、isDiscovering 恒 false；经典 discovery 不模拟。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:397"
+      },
+      {
+        "id": "android-unsupported-classic-discovery",
+        "platform": "android",
+        "status": "unsupported",
+        "kind": "method",
+        "label": "BluetoothAdapter.startDiscovery()",
+        "patterns": [
+          "\\bstartDiscovery\\s*\\("
+        ],
+        "advice": "不支持：经典蓝牙 discovery 未模拟（startDiscovery 恒 false）。改用 BluetoothLeScanner.startScan。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:396"
+      },
+      {
+        "id": "android-unsupported-report-delay",
+        "platform": "android",
+        "status": "unsupported",
+        "kind": "method",
+        "label": "ScanSettings.Builder.setReportDelay(long)",
+        "patterns": [
+          "\\bsetReportDelay\\s*\\("
+        ],
+        "advice": "不支持：reportDelay != 0 会 onScanFailed(SCAN_FAILED_FEATURE_UNSUPPORTED)。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:626"
+      },
+      {
+        "id": "android-unsupported-scanfilter",
+        "platform": "android",
+        "status": "unsupported",
+        "kind": "method",
+        "label": "ScanFilter.Builder.setManufacturerData / setServiceData / setServiceSolicitationUuid",
+        "patterns": [
+          "\\bsetManufacturerData\\s*\\(",
+          "\\bsetServiceData\\s*\\(",
+          "\\bsetServiceSolicitationUuid\\s*\\("
+        ],
+        "advice": "不支持：这些过滤字段会 onScanFailed(SCAN_FAILED_FEATURE_UNSUPPORTED)；仅 deviceAddress/deviceName/serviceUuid(+mask)。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:627"
+      },
+      {
+        "id": "android-unsupported-string-system-service",
+        "platform": "android",
+        "status": "unsupported",
+        "kind": "hook",
+        "label": "getSystemService(Context.BLUETOOTH_SERVICE) / getSystemService(\"bluetooth\")",
+        "patterns": [
+          "getSystemService\\s*\\(\\s*(?:Context\\.)?BLUETOOTH_SERVICE\\b",
+          "getSystemService\\s*\\(\\s*\"bluetooth\"\\s*\\)"
+        ],
+        "advice": "不会生效：Hook 只改写 getSystemService(Class) 重载；字符串/常量重载返回系统真实 BluetoothManager。改用 getSystemService(BluetoothManager.class)。",
+        "source": "android/sdk/hook/src/main/java/dev/ble2wifi/hook/BleVisitor.java:86",
+        "matchInStrings": true
+      },
+      {
+        "id": "android-unsupported-contextcompat",
+        "platform": "android",
+        "status": "unsupported",
+        "kind": "hook",
+        "label": "ContextCompat.getSystemService / registerReceiver / unregisterReceiver",
+        "patterns": [
+          "\\bContextCompat\\s*\\.\\s*(?:getSystemService|registerReceiver|unregisterReceiver)\\s*\\("
+        ],
+        "advice": "不会生效：androidx.core 辅助方法在预编译依赖内，Hook 不改写；改用 Context 的直接调用。",
+        "source": "android/sdk/hook/src/main/java/dev/ble2wifi/hook/BleVisitor.java:43"
+      },
+      {
+        "id": "android-unsupported-reflection",
+        "platform": "android",
+        "status": "unsupported",
+        "kind": "hook",
+        "label": "反射访问 android.bluetooth.*（Class.forName 等）",
+        "patterns": [
+          "Class\\s*\\.\\s*forName\\s*\\(\\s*\"android\\.bluetooth"
+        ],
+        "advice": "不会生效：Hook 是字节码静态改写，反射/预编译依赖不会重映射；改用直接类型引用。",
+        "source": "android/README.md:101",
+        "matchInStrings": true
+      },
+      {
+        "id": "android-unsupported-batch-scan",
+        "platform": "android",
+        "status": "unsupported",
+        "kind": "callback",
+        "label": "onBatchScanResults(List<ScanResult>)",
+        "patterns": [
+          "\\bonBatchScanResults\\s*\\("
+        ],
+        "advice": "不支持：批处理扫描未实现，不会调用；结果总是逐条 onScanResult。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:685"
+      },
+      {
+        "id": "android-unsupported-changed-4arg",
+        "platform": "android",
+        "status": "unsupported",
+        "kind": "callback",
+        "label": "onCharacteristicChanged 4 参状态重载（…, byte[] value, int status）",
+        "patterns": [
+          "onCharacteristicChanged\\s*\\([^()]*\\bbyte\\s*\\[\\s*\\]\\s*\\w+\\s*,\\s*(?:final\\s+)?int\\s+\\w+\\s*\\)",
+          "onCharacteristicChanged\\s*\\([^()]*\\bByteArray\\s*,\\s*\\w+\\s*:\\s*Int\\s*\\)"
+        ],
+        "advice": "不会生效：该重载只声明不调用；请覆盖 3 参 onCharacteristicChanged(…, byte[] value)（旧 2 参也可）。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:836"
+      },
+      {
+        "id": "android-unknown-callback-type",
+        "platform": "android",
+        "status": "unknown",
+        "kind": "method",
+        "label": "ScanSettings.Builder.setCallbackType(...)",
+        "patterns": [
+          "\\bsetCallbackType\\s*\\("
+        ],
+        "advice": "需人工确认：只有 CALLBACK_TYPE_ALL_MATCHES 受支持；其它值会 onScanFailed(SCAN_FAILED_FEATURE_UNSUPPORTED)。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:626"
+      },
+      {
+        "id": "android-unknown-advertising-data-type",
+        "platform": "android",
+        "status": "unknown",
+        "kind": "method",
+        "label": "ScanFilter.Builder.setAdvertisingDataType / setAdvertisingDataTypeWithData",
+        "patterns": [
+          "\\bsetAdvertisingDataType(?:WithData)?\\s*\\("
+        ],
+        "advice": "需人工确认：BridgeBle 的 ScanFilter 支持性检查未覆盖 advertising data type 字段，过滤可能不生效。",
+        "source": "android/sdk/runtime/src/main/java/dev/ble2wifi/BridgeBle.java:627"
+      }
+    ],
+    "unknown": {
+      "ios": {
+        "pattern": "\\b(?:CB[A-Z][A-Za-z0-9_]*|BLE2WiFi[A-Z][A-Za-z0-9_]*)\\b",
+        "knownSymbols": [
+          "BLE2WiFiBridge",
+          "BLE2WiFiCentralManager",
+          "BLE2WiFiCentralManagerDelegate",
+          "BLE2WiFiCharacteristic",
+          "BLE2WiFiConfiguration",
+          "BLE2WiFiDescriptor",
+          "BLE2WiFiError",
+          "BLE2WiFiPeripheral",
+          "BLE2WiFiPeripheralDelegate",
+          "BLE2WiFiReconnect",
+          "BLE2WiFiService",
+          "CBATTRequest",
+          "CBAdvertisementData",
+          "CBAdvertisementDataIsConnectable",
+          "CBAdvertisementDataLocalNameKey",
+          "CBAdvertisementDataManufacturerDataKey",
+          "CBAdvertisementDataServiceDataKey",
+          "CBAdvertisementDataServiceUUIDsKey",
+          "CBAdvertisementDataTxPowerLevelKey",
+          "CBCentralManager",
+          "CBCentralManagerDelegate",
+          "CBCentralManagerOptionRestoreIdentifierKey",
+          "CBCentralManagerOptionShowPowerAlertKey",
+          "CBCentralManagerScanOptionAllowDuplicatesKey",
+          "CBCentralManagerScanOptionSolicitedServiceUUIDsKey",
+          "CBCharacteristic",
+          "CBCharacteristicProperties",
+          "CBCharacteristicPropertyAuthenticatedSignedWrites",
+          "CBCharacteristicPropertyBroadcast",
+          "CBCharacteristicPropertyExtendedProperties",
+          "CBCharacteristicPropertyIndicate",
+          "CBCharacteristicPropertyIndicateEncryptionRequired",
+          "CBCharacteristicPropertyNotify",
+          "CBCharacteristicPropertyNotifyEncryptionRequired",
+          "CBCharacteristicPropertyRead",
+          "CBCharacteristicPropertyWrite",
+          "CBCharacteristicPropertyWriteWithoutResponse",
+          "CBCharacteristicWriteType",
+          "CBCharacteristicWriteWithResponse",
+          "CBCharacteristicWriteWithoutResponse",
+          "CBConnectPeripheralOption",
+          "CBConnectPeripheralOptionEnableAutoReconnect",
+          "CBConnectPeripheralOptionNotifyOnConnectionKey",
+          "CBDescriptor",
+          "CBManagerState",
+          "CBManagerStatePoweredOff",
+          "CBManagerStatePoweredOn",
+          "CBManagerStateResetting",
+          "CBManagerStateUnauthorized",
+          "CBManagerStateUnknown",
+          "CBManagerStateUnsupported",
+          "CBMutable",
+          "CBMutableCharacteristic",
+          "CBMutableService",
+          "CBPeripheral",
+          "CBPeripheralDelegate",
+          "CBPeripheralManager",
+          "CBPeripheralManagerAuthorizationStatus",
+          "CBPeripheralManagerDelegate",
+          "CBPeripheralState",
+          "CBPeripheralStateConnected",
+          "CBPeripheralStateConnecting",
+          "CBPeripheralStateDisconnected",
+          "CBPeripheralStateDisconnecting",
+          "CBService",
+          "CBUUID"
+        ],
+        "advice": "该 CoreBluetooth / BLE2WiFi 符号未收录在 sdk-coverage.json：不能确定是否被 mock 覆盖，请人工确认，或改用清单中已支持的 API。"
+      },
+      "android": {
+        "pattern": "\\b(?:Bluetooth[A-Z][A-Za-z0-9_]*|Scan(?:Callback|Filter|Settings|Result|Record)|LeScanCallback)\\b",
+        "knownSymbols": [
+          "BluetoothAdapter",
+          "BluetoothClass",
+          "BluetoothDevice",
+          "BluetoothGatt",
+          "BluetoothGattCallback",
+          "BluetoothGattCharacteristic",
+          "BluetoothGattDescriptor",
+          "BluetoothGattServer",
+          "BluetoothGattService",
+          "BluetoothLeAdvertiser",
+          "BluetoothLeScanner",
+          "BluetoothManager",
+          "BluetoothProfile",
+          "BluetoothStatusCodes",
+          "LeScanCallback",
+          "ScanCallback",
+          "ScanFilter",
+          "ScanRecord",
+          "ScanResult",
+          "ScanSettings"
+        ],
+        "advice": "该 Android Bluetooth 类型未收录在 sdk-coverage.json：Hook 只改写已映射类型，此符号很可能不会走 WS 模拟，请人工确认。"
+      }
+    }
+  },
+  "staticAnalysisLimitations": [
+    "只做文本/正则静态扫描，不做类型推断、数据流分析或编译；重载、泛型、Kotlin 扩展函数可能漏判或误判。",
+    "不会执行宿主代码；不检查运行时配置（gradle 变量拼接、动态类加载、反射、注解处理器生成代码）。",
+    "未知类型 token 检测基于 CB*/BLE2WiFi*/Bluetooth*/Scan* 命名启发式；已知类上的未列方法、动态分派调用无法逐一识别。",
+    "集成提示（integration）只做存在性提示，不参与 exit code；缺失提示可能因 --path 未覆盖构建文件而出现，不应视为错误。",
+    "跨文件条件编译（#if BLE2WIFI、BuildConfig、flavor）不参与判定：扫描按源码文本统计，不会判断该分支是否真的编译。",
+    "扫描忽略常见生成/依赖目录（.git、node_modules、build、.build、.gradle、DerivedData、Pods 等），见 selfcheck.ignoreDirectories。"
+  ]
+}

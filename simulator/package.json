@@ -1,8 +1,46 @@
 {
   "name": "ble2wifi-simulator",
   "version": "0.1.0",
-  "private": true,
+  "description": "BLE2WiFi headless BLE peripheral simulator: JSON DeviceProfile v3 runtime, GATT/WebSocket server, legacy VCI diagnostic packs, and the serve-profile CLI.",
+  "license": "Apache-2.0",
+  "author": "BLE2WiFi contributors",
+  "homepage": "https://github.com/ble2wifi/ble2wifi#readme",
+  "bugs": {
+    "url": "https://github.com/ble2wifi/ble2wifi/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ble2wifi/ble2wifi.git",
+    "directory": "simulator"
+  },
+  "keywords": [
+    "ble",
+    "bluetooth",
+    "gatt",
+    "simulator",
+    "websocket",
+    "mock",
+    "device-profile",
+    "ble2wifi"
+  ],
   "type": "module",
+  "main": "server.mjs",
+  "bin": {
+    "ble2wifi-serve-profile": "serve-profile.mjs",
+    "ble2wifi-capture": "capture-cli.mjs"
+  },
+  "files": [
+    "*.mjs",
+    "!*.test.mjs",
+    "!eslint.config.mjs",
+    "!verify-ios.mjs",
+    "packs/",
+    "fixtures/",
+    "device-profile-v3.schema.json"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
     "start": "node server.mjs",
     "lint": "eslint . --max-warnings 0",

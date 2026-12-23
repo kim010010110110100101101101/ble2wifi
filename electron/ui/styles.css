@@ -303,6 +303,8 @@ button.danger { color: #a62132; }
 .device-entry .entry-title { flex: 1 1 auto; }
 .device-entry .tag { flex: 0 0 auto; }
 .device-entry .device-running { background: #e8f5ef; color: var(--green); }
+.device-entry .device-pack { background: #e8ecff; color: #2f45b5; }
+.device-entry .device-hooks { background: #eef2f8; color: #3f5a7d; font-variant-numeric: tabular-nums; }
 .device-editor-body { align-content: start; }
 #device-editor { display: grid; gap: 14px; }
 #device-editor .panel-header code { font-size: 11px; overflow-wrap: anywhere; }

@@ -1,0 +1,147 @@
+{
+  "format": "ble2wifi-capture",
+  "version": 1,
+  "name": "Custom-Sensor 基础读写回放",
+  "peripheral": {
+    "name": "Custom-Sensor",
+    "address": "02:00:00:00:00:A0",
+    "deviceId": "6d2c1a90-5e4b-4c1e-9a71-3f8d2b6c4a10"
+  },
+  "steps": [
+    {
+      "op": "scan.start",
+      "fields": {
+        "scanId": "scan-1",
+        "serviceUuids": [
+          "FFE0"
+        ]
+      },
+      "result": {
+        "ok": true
+      },
+      "events": [
+        {
+          "event": "scan.result",
+          "scanId": "scan-1",
+          "deviceId": "6d2c1a90-5e4b-4c1e-9a71-3f8d2b6c4a10",
+          "address": "02:00:00:00:00:A0",
+          "name": "Custom-Sensor",
+          "rssi": -52,
+          "manufacturerData": "3412A0B0",
+          "serviceData": [
+            {
+              "uuid": "0000ffe0-0000-1000-8000-00805f9b34fb",
+              "hex": "01"
+            }
+          ],
+          "txPower": -4
+        }
+      ]
+    },
+    {
+      "op": "connect",
+      "fields": {
+        "connectionId": "c1",
+        "deviceId": "6d2c1a90-5e4b-4c1e-9a71-3f8d2b6c4a10"
+      },
+      "result": {
+        "ok": true,
+        "mtu": 64,
+        "maxWriteLength": 64
+      }
+    },
+    {
+      "op": "discover",
+      "fields": {
+        "connectionId": "c1"
+      },
+      "result": {
+        "ok": true,
+        "services": [
+          {
+            "uuid": "0000ffe0-0000-1000-8000-00805f9b34fb",
+            "characteristics": [
+              {
+                "uuid": "0000ffe1-0000-1000-8000-00805f9b34fb",
+                "properties": 18,
+                "descriptors": [
+                  {
+                    "uuid": "00002901-0000-1000-8000-00805f9b34fb",
+                    "readable": true,
+                    "writable": false
+                  }
+                ]
+              },
+              {
+                "uuid": "0000ffe2-0000-1000-8000-00805f9b34fb",
+                "properties": 12
+              },
+              {
+                "uuid": "0000ffe3-0000-1000-8000-00805f9b34fb",
+                "properties": 2
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "op": "read",
+      "fields": {
+        "connectionId": "c1",
+        "serviceUuid": "FFE0",
+        "characteristicUuid": "FFE3"
+      },
+      "result": {
+        "ok": true,
+        "value": "GDc="
+      }
+    },
+    {
+      "op": "read",
+      "fields": {
+        "connectionId": "c1",
+        "serviceUuid": "FFE0",
+        "characteristicUuid": "FFE1"
+      },
+      "result": {
+        "ok": true,
+        "value": "ARg3AA=="
+      }
+    },
+    {
+      "op": "write",
+      "fields": {
+        "connectionId": "c1",
+        "serviceUuid": "FFE0",
+        "characteristicUuid": "FFE2",
+        "value": "ARo=",
+        "withResponse": true
+      },
+      "result": {
+        "ok": true
+      }
+    },
+    {
+      "op": "read",
+      "fields": {
+        "connectionId": "c1",
+        "serviceUuid": "FFE0",
+        "characteristicUuid": "FFE3"
+      },
+      "result": {
+        "ok": true,
+        "value": "Gjc="
+      }
+    },
+    {
+      "op": "disconnect",
+      "fields": {
+        "connectionId": "c1"
+      },
+      "result": {
+        "ok": true
+      }
+    }
+  ]
+}

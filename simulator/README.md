@@ -1,0 +1,50 @@
+# ble2wifi-simulator
+
+Headless BLE GATT peripheral simulator used by the BLE2WiFi Electron workbench, iOS/Android SDK tests and custom WebSocket clients. It exposes the `ble2wifi-serve-profile` and `ble2wifi-capture` CLIs.
+
+## Install
+
+```sh
+npm install ble2wifi-simulator
+# or from this monorepo:
+cd simulator && npm ci
+```
+
+Node.js **22.12+** is required.
+
+## CLI
+
+```sh
+# Validate / serve a JSON DeviceProfile v3
+ble2wifi-serve-profile --check --profile device-profile.json
+ble2wifi-serve-profile --profile device-profile.json --port 8765
+
+# Serve one or more trusted Pack modules (with JS hooks)
+ble2wifi-serve-profile --pack my-pack.mjs [--pack another-pack.mjs]
+
+# Capture import / replay (ble2wifi-capture/v1)
+ble2wifi-capture import --capture session.json --out profile-draft.json
+ble2wifi-capture replay --capture session.json --profile device-profile.json
+```
+
+`--profile` is repeatable for multiple devices, `--host 0.0.0.0` is supported (a Bearer token is generated when omitted), and `--port 0` chooses a free port. See the [custom protocol guide](../docs/custom-protocol-guide.md), [hooks / Pack guide](../docs/hooks-and-packs.md) and [capture format](../docs/capture-format.md).
+
+## Library entry points
+
+- `server.mjs` — `startSimulator({ host, port, device | devices, bearerToken, ... })`
+- `device.mjs` — `compileDevice({ profile, hooks })` and `createDeviceRuntime`
+- `pack-loader.mjs` — `loadPackFile`, `loadPackSource`, `normalizePack`
+- `capture.mjs` — `validateCapture`, `captureToProfile`, `replayCapture`
+- `device-profile-v3.schema.json` — JSON Schema for DeviceProfile v3
+- `packs/` — built-in heart-rate and UART Echo packs; `fixtures/` — SDK test fixtures
+
+## Tests
+
+```sh
+npm test        # node --test (includes legacy + generic + CLI tests)
+npm run lint    # ESLint
+```
+
+## License
+
+Apache-2.0. Copyright 2026 BLE2WiFi contributors. See [LICENSE](../LICENSE), [NOTICE](../NOTICE) and [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).

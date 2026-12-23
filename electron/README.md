@@ -26,6 +26,7 @@ npm start
 - **校验 JSON** 调用后端 `bridge.validateDevice(profile)`（`compileDeviceProfile`），返回服务/特征数；语义错误（未知特征引用等）在保存前直接显示；校验不保存、不改草稿。
 - 内置设备只读；运行中的当前设备禁止保存或删除，其他设备可继续编辑；停止监听后可保存/删除。
 - 自定义设备保存在与 `mock-rules.json` 同目录的 `devices.json`（独立 Mock 库同样隔离）。载入失败时全部自定义设备不启用、内置模板仍可用，并在设备库/联调台显示 warning。
+- **外部 Pack 与抓包导入（Round 4）**：设备库工具栏 **导入 Pack** 可加载受信任的 `.mjs`（单文件源码，主进程执行 hooks；只读、`Pack`/`hooks N` 徽标、仅本次会话有效，不写 `devices.json`）；**导入抓包** 把 `ble2wifi-capture/v1` JSON 还原为未保存的 GATT 骨架草稿（含当前值；需补 behavior 再保存）。详见 [hooks / Pack](../docs/hooks-and-packs.md)、[抓包格式](../docs/capture-format.md)。
 - **设备包交换与行为模板（Round 3）**：设备编辑器工具栏支持 **导入 JSON** / **导出 JSON**（导出当前草稿，导入为未保存草稿并做基础校验；无效文件不改草稿）；行为摘要显示流/规则名称，支持向 `behavior.streams` / `behavior.rules` 插入最小通知流或写规则模板（按当前 GATT 自动选特征；只追加不覆盖，可删除本次插入的最后一条）。保存时仍由后端 compile 做完整校验。
 
 在联调台把 **模拟模式** 选为 **通用设备模拟**，选择一台设备后启动监听（勾选 **多设备模式** 可多选设备同时启动）：
@@ -151,4 +152,4 @@ npm run package
 
 `npm run package` 将当前平台的可运行目录放在 `out/`，不是签名安装包。Windows、macOS 和 Linux 建议在对应平台打包、签名和验收。修改共享 `simulator/` 源码后，在 `electron/` 重新执行 `npm ci`，刷新本地依赖副本。
 
-2026-12-22 验证结果（Round 3 + Path A）：`npm test` 75 项通过（业务/设备库/多设备/validateDevice/真实 WS）；`npm run test:ui` 37 项通过（project 25 + devices 7 + multi-device 2 + native Electron 3）；`simulator` 151 项通过（含 serve-profile CLI 5）；Swift SDK 集成 13 项通过；Android API 35 模拟器通用 smoke 41 checks + GattStatus smoke 9 checks + 旧 Echo smoke 通过（详见 [Android README](../android/README.md#generic-gatt)）。`test:ui` 使用 Playwright，macOS 默认选用已安装的 Chrome；其他环境先执行 `npx playwright install chromium`。`e2e/electron-native.spec.mjs` 通过 Playwright `_electron` 启动真实 Electron 窗口，验证 preload/IPC 源校验/隔离 user-data-dir/文件对话框（需 electron 运行时可执行 postinstall 下载；仅 macOS 实测）。`npm run lint` 为 ESLint；根目录 `npm run check` 同时检查两包。完整需求覆盖和当前验证边界见[测试与验收](../protocol/ACCEPTANCE.md)。
+2026-12-23 验证结果（Round 4）：`npm test` 79 项通过（新增 Pack bridge/actions、capture 后端）；`npm run test:ui` 41 项通过（project 25 + devices 11 + multi-device 2 + native Electron 3；新增 Pack 导入 2 项、抓包导入 2 项）；`simulator` 191 项通过（含 Pack loader/CLI、capture import/replay）；Swift SDK 集成 13 项通过；`npm run test:tools` 11 项；`npm run release:check` 25 项。Android 本轮仅重跑 Gradle build/POM；API 35 模拟器通用 smoke 41 checks + GattStatus smoke 9 checks + 旧 Echo 为上轮（2026-12-22）结果，本轮未重跑。`test:ui` 使用 Playwright，macOS 默认选用已安装的 Chrome；其他环境先执行 `npx playwright install chromium`。`e2e/electron-native.spec.mjs` 通过 Playwright `_electron` 启动真实 Electron 窗口，验证 preload/IPC 源校验/隔离 user-data-dir/文件对话框（需 electron 运行时可执行 postinstall 下载；仅 macOS 实测）。`npm run lint` 为 ESLint；根目录 `npm run check` 同时检查两包。完整需求覆盖和当前验证边界见[测试与验收](../protocol/ACCEPTANCE.md)。

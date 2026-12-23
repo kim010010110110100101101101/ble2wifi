@@ -1,6 +1,46 @@
 # 测试与验收（指令体项目 + 通用设备模拟）
 
-## 最新验证：2026-12-22 Round 3 + Path A（JSON DeviceProfile 接入）
+## 最新验证：2026-12-23 Round 4（开源化收尾）
+
+按 review 清单逐项实现：**hooks/Pack 加载入口（CLI + Electron）→ 通用抓包导入/回放 → SDK 缺口清单与兼容性自检 → 真实目标 App/硬件验收 → LICENSE / CI / 正式包发布 / 英文 README**。计划与边界见 [docs/open-source-readiness-plan.md](../docs/open-source-readiness-plan.md)。
+
+| 测试 | 结果 | 命令 |
+| --- | --- | --- |
+| 模拟器（新增 Pack loader/CLI、capture import/replay） | **191 / 191 通过** | `npm --prefix simulator test` |
+| Electron node（新增 Pack bridge/actions、capture UI 后端） | **79 / 79 通过** | `npm --prefix electron test` |
+| Playwright UI（25 project + 11 devices + 2 multi + 3 native Electron） | **41 / 41 通过** | `npm --prefix electron run test:ui` |
+| Swift SDK 集成（Echo 6 + P0 3 + P1 3 + 通用 1） | **13 / 13 通过** | `npm --prefix simulator run test:ios` |
+| 静态检查：node --check 80 + 两包 ESLint | **0 error / 0 warning** | `npm run check`；`npm run check:tests` |
+| 工具测试（SDK 自检 fixture） | **11 / 11 通过** | `npm run test:tools` |
+| 发布就绪检查（元数据、LICENSE、英文 README 链接、pack dry-run 等） | **25 passed / 0 failed** | `npm run release:check` |
+| 示例冒烟 | custom-device **14 checks**；hooks Pack **6 checks**；capture replay **8 步/8 result/1 event** | `npm run example:custom-device`；`npm run example:hooks-pack`；`npm run capture:replay -- ...` |
+| Android 构建（POM 元数据） | `gradlew -p sdk publish`、`gradlew -p demo assembleDebug` 成功；本轮**未重跑** Android 模拟器 smoke（上轮 2026-12-22：41 + 9 + Echo PASS） | 见下 |
+| iOS 真机 Demo 预验证 | **iPhone 16 上 4 次 Demo smoke PASS**（Swift VCI、ObjC VCI、ELM327 20 次/2 会话、VCI ECU 14 次/2 会话）；非真实目标 App | 见 [真机实测记录](../docs/real-device-acceptance-results.md) |
+| 外部真实目标 App / Android 真机 | **BLOCKED / NOT RUN**（无外部宿主 App、无 Android 真机）；不伪造通过 | 见实测记录 |
+
+Node/Swift/UI 自动测试合计 **324 项通过**（191 + 79 + 41 + 13），0 失败；工具测试 11 项、发布检查 25 项另计。Android 本轮只验证 Gradle 构建/POM；上一轮 API 35 模拟器的 41 checks + GattStatus 9 checks + 旧 Echo 仍是 Android 运行时的最后实测证据。
+
+### Round 4 覆盖
+
+| 验收点 | 证据 |
+| --- | --- |
+| 1. hooks/Pack 加载：CLI `--pack`、`--check`、多设备独立 hooks、symlink bin | `simulator/pack-loader.mjs` + `pack-loader.test.mjs`（5）、`serve-profile.test.mjs` 新增；`examples/hooks-pack` 6 checks；`serve-profile --pack` 真机无关冒烟 |
+| 1. hooks/Pack 加载：Electron 设备库导入、只读、会话级、hooks 生效 | `electron/bridge.mjs` `loadExternalPackSource`/`importPackSource`、UI `导入 Pack`；device-bridge +3、actions +1、devices e2e +2（Pack 成功/失败）；`deviceLibrary` source=`pack` |
+| 2. 抓包导入/回放：格式校验、captureToProfile、replay、CLI、示例、UI 导入草稿 | `simulator/capture.mjs`、`capture-cli.mjs`、`capture.test.mjs`（30）；`examples/custom-device/capture.json`（8 步）；UI `导入抓包` + devices e2e +2（成功/失败） |
+| 3. SDK 缺口清单 + 兼容性自检 | `sdk-coverage.json`、`docs/sdk-coverage.md`、`scripts/sdk-selfcheck.mjs`（126 rules）、`sdk-selfcheck.test.mjs`（11）；Demo 试跑 210 supported / 21 localOnly / 0 unsupported / 0 unknown |
+| 4. 真实目标 App/硬件验收 | `docs/real-device-acceptance.md`（37 用例矩阵）、`scripts/real-device-preflight.mjs`、`docs/real-device-acceptance-results.md`；iPhone 16 4 次 Demo smoke PASS；目标 App/Android 真机 BLOCKED |
+| 5. 开源发布：Apache-2.0、CI、包元数据、英文 README、本地发布验证 | `LICENSE`/`NOTICE`/`THIRD_PARTY_NOTICES.md`、`README.en.md`、`CONTRIBUTING.md`/`SECURITY.md`/`CHANGELOG.md`、`.github/workflows/{ci,release}.yml`、包/Podspec/Gradle 元数据；`npm pack` 28 files 验证、Electron package、pod spec lint、Gradle POM、release-check 25 PASS |
+
+### Round 4 边界与未验证
+
+- **真实目标 App 验收 BLOCKED**：没有外部宿主 App；本轮 iPhone 16 仅验证仓库 Swift/ObjC Demo 的 Legacy VCI/ELM327/ECU 路径（4 次 smoke PASS），不覆盖通用可选能力（pair/descriptor/indicate/MTU/长写/故障注入/多设备）、手工 UI、权限/前后台/长稳；**Android 真机 BLOCKED**（adb 无设备）。
+- **未实际发布**：无 git remote、无 registry 凭据；未 push/tag、未真实触发 GitHub Actions、未 npm publish / Maven 远端 / pod trunk push。仓库 URL 假设 `https://github.com/ble2wifi/ble2wifi`，如实际不同需替换。
+- 抓包只支持 `ble2wifi-capture/v1` WS 转录，不是 btsnoop/HCI 解析；Electron 外部 Pack 为会话级只读，不持久化，单文件导入不支持相对 import；SDK 自检为静态扫描（反射/动态调用可能漏报）。
+- CI workflow 已通过 PyYAML/actionlint 本地校验，但未在 GitHub 上实际运行；Windows 未验证；Android 模拟器本轮未重跑（只重跑 Gradle 构建）。
+
+---
+
+## Round 3 + Path A 验证（2026-12-22）
 
 按代码层审查的 P0→P1→P2 顺序完成：P0 原生标准 API 面/配对绑定/GATT 状态与故障注入；P1 分片 MTU 长写、声明式触发器/表达式/类型、linkState、descriptor 动态、scan 过滤、schema/lint；P2 多设备并发、设备包导入导出/行为模板、原生 Electron e2e。随后按 **Path A（JSON DeviceProfile）** 补齐自助接入：可导入示例 + 无依赖 WS 冒烟、`serve-profile` CLI（--check / 多设备 / LAN token）、设备库后端完整校验、5 分钟教程。
 

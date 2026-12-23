@@ -143,3 +143,11 @@ test('listener actions preserve the selected mode and reject unsupported copy ta
   assert.deepEqual(copied, ['ws://127.0.0.1:8765/ble']);
   assert.throws(() => actions.copy('source'), /Nothing to copy/);
 });
+
+test('importPackSource action forwards the source and filename to the bridge loader', async () => {
+  const calls = [];
+  const bridge = { loadExternalPackSource: async (...args) => { calls.push(args); return { id: 'pack.from-action' }; } };
+  const actions = createActions({ bridge });
+  assert.deepEqual(await actions.importPackSource('export default {}', 'from-action.mjs'), { id: 'pack.from-action' });
+  assert.deepEqual(calls, [['export default {}', 'from-action.mjs']]);
+});

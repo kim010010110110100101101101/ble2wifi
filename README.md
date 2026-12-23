@@ -1,10 +1,12 @@
 # BLE2WiFi · 通用蓝牙 Mock 联调台
 
+[English](README.en.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [Apache-2.0](LICENSE)
+
 Electron 调试台通过 WebSocket 模拟 BLE 外设。iOS / Android App 接入 BLE2WiFi SDK/Hook 后，可以在没有真实蓝牙硬件的情况下联调扫描、连接、服务/特征发现、读写、订阅通知、主动通知与断开；同一桌面端支持多种设备定义。
 
 当前有两类模拟能力并行：
 
-- **通用设备模拟（新）**：以 `DeviceProfile v3` 描述多服务/多特征外设，内置心率手环、UART Echo，可在“设备库”复制/编辑/保存自定义设备，并在联调台选择“通用设备模拟”运行。支持动态读值、写入规则、周期通知、设备状态手动注入与可选 GATT 扩展；Round 3 新增 GATT 状态码/故障注入、分片长写/MTU、声明式触发器与表达式、linkState、descriptor hooks、scan 过滤、多设备并发与设备包导入导出。
+- **通用设备模拟（新）**：以 `DeviceProfile v3` 描述多服务/多特征外设，内置心率手环、UART Echo，可在“设备库”复制/编辑/保存自定义设备，并在联调台选择“通用设备模拟”运行。支持动态读值、写入规则、周期通知、设备状态手动注入与可选 GATT 扩展；Round 3 新增 GATT 状态码/故障注入、分片长写/MTU、声明式触发器与表达式、linkState、descriptor hooks、scan 过滤、多设备并发与设备包导入导出。Round 4 新增受信任 hooks/Pack 的 CLI 与设备库入口、通用抓包导入/回放、SDK 兼容性自检、真机验收套件，以及 Apache-2.0/CI/发布工程。
 - **VCI / 诊断专用模拟（Legacy Pack，兼容保留）**：原有项目指令体、帧协议字段、ECU / ELM327、Thinkcar 接头与工装规则保留原配置格式、原 Mock 管理界面和原行为，适合继续做 VCI/诊断联调。
 
 ## 目录
@@ -17,10 +19,12 @@ Electron 调试台通过 WebSocket 模拟 BLE 外设。iOS / Android App 接入 
 | [`android/demo/`](android/demo) | 独立 Android App，通过 Maven 坐标接入已发布的插件和 AAR |
 | [`electron/`](electron) | PC 联调台、WS 监听、连接管理、设备库、Mock 管理、请求历史与手动注入 |
 | [`electron/ui/`](electron/ui) | 联调台/设备库/Mock 管理/历史界面 |
-| [`simulator/`](simulator) | 通用 GATT/行为核心、内置设备 Pack、Legacy VCI driver、WS 服务端、`serve-profile.mjs` JSON Profile CLI 与协议测试 |
-| [`examples/`](examples/custom-device/README.md) | 可导入的 JSON DeviceProfile 示例（自定义温湿度传感器）与无依赖 WS 冒烟 |
+| [`simulator/`](simulator) | 通用 GATT/行为核心、内置设备 Pack、Legacy VCI driver、WS 服务端、`serve-profile.mjs` Profile/Pack CLI、`capture-cli.mjs` 抓包导入/回放与协议测试 |
+| [`examples/`](examples/custom-device/README.md) | 可导入的 JSON DeviceProfile 示例（自定义温湿度传感器）、hooks Pack 示例与抓包示例 |
+| [`scripts/`](scripts) | 静态检查、SDK 兼容性自检、真机预检、发布检查 |
+| [`.github/workflows/`](.github/workflows) | CI（Node/UI/Swift/Android）与 tag 发布工作流 |
 | [`protocol/`](protocol/README.md) | WS 协议 v1 及[可选扩展操作](protocol/README.md#可选扩展操作) |
-| [`docs/`](docs) | [用 JSON DeviceProfile 对接自己的协议](docs/custom-protocol-guide.md)、[DeviceProfile v3 配置](docs/device-profile-v3.md)、[Path A 计划](docs/path-a-json-deviceprofile-plan.md)、[通用化分析](docs/ble-mock-generalization.md)、[改造计划与执行记录](docs/refactor-plan.md)、[Round 3 计划与记录](docs/generic-completion-plan-round3.md) |
+| [`docs/`](docs) | [JSON DeviceProfile 教程](docs/custom-protocol-guide.md)、[DeviceProfile v3](docs/device-profile-v3.md)、[hooks / Pack](docs/hooks-and-packs.md)、[抓包格式](docs/capture-format.md)、[SDK 兼容矩阵](docs/sdk-coverage.md)、[真机验收](docs/real-device-acceptance.md)、[开源化清单](docs/open-source-readiness-plan.md)、[验收记录](protocol/ACCEPTANCE.md) |
 
 ## 快速开始：通用蓝牙设备
 
@@ -30,7 +34,7 @@ npm ci
 npm start
 ```
 
-1. 打开左侧 **设备库**：内置“心率手环（标准 GATT）”和“UART Echo（原始字节）”，可复制为自定义设备、导入 JSON 或编辑 Profile；**校验 JSON** 会调用后端 `compileProfile` 做完整语义校验并报告服务/特征数，保存时再规范化。格式见 [DeviceProfile v3 与可选能力](docs/device-profile-v3.md)。
+1. 打开左侧 **设备库**：内置“心率手环（标准 GATT）”和“UART Echo（原始字节）”，可复制为自定义设备、导入 JSON、**导入抓包** 生成 GATT 草稿或 **导入 Pack**（受信任 hooks，会话级只读）；**校验 JSON** 会调用后端 `compileProfile` 做完整语义校验并报告服务/特征数，保存时再规范化。格式见 [DeviceProfile v3 与可选能力](docs/device-profile-v3.md)。
 2. 回到 **联调台**，模拟模式选择 **通用设备模拟**，选择刚保存的设备；可勾选“多设备模式”并多选多台设备同时启动（默认 `ws://127.0.0.1:8765/ble`）。设备库支持 Profile JSON 导入/导出与行为模板插入（通知流/写规则）。
 3. App 或 WS 客户端扫描并连接后，可完成 discover / read / write / subscribe。运行中可在页面：
    - 按已订阅特征手动下发通知（选择“通知特征”，填字节内容）；
@@ -57,7 +61,54 @@ npm run serve -- --profile examples/custom-device/device-profile.json
 npm run example:custom-device
 ```
 
-示例：`FFE0` 服务 / `FFE1` 遥测 notify / `FFE2` 写命令 / `FFE3` 状态读，包含周期 stream、写规则、linkState、2901 descriptor、广播扩展与 MTU。也可在 Electron 设备库“导入 JSON”后保存、在联调台运行。需要 CRC/加密/复杂脚本时再使用 [JS hooks / Pack](docs/device-profile-v3.md#35-js-hooks受信任-pack-扩展点)（当前需 Node 脚本/自定义 Pack，不在设备库自动加载）。
+示例：`FFE0` 服务 / `FFE1` 遥测 notify / `FFE2` 写命令 / `FFE3` 状态读，包含周期 stream、写规则、linkState、2901 descriptor、广播扩展与 MTU。也可在 Electron 设备库“导入 JSON”后保存、在联调台运行。需要 CRC/加密/复杂脚本时使用下一节的 hooks / Pack。
+
+## 高级：hooks / Pack（CRC、加密、复杂脚本）
+
+当 JSON DSL 不够用时，写受信任的 ESM Pack（`export default { profile, hooks }`）；CLI 和 Electron 设备库都可加载。
+
+```sh
+# CLI：校验 / 启动 Pack（可重复，可与 --profile 混用）
+npm run serve -- --check --pack examples/hooks-pack/checksum-pack.mjs
+npm run serve -- --pack examples/hooks-pack/checksum-pack.mjs
+
+# 6 checks 冒烟（校验和 hooks）
+npm run example:hooks-pack
+```
+
+Electron：**设备库 → 导入 Pack → 选择 `.mjs`**。外部 Pack 在设备库只读（带 `Pack`/`hooks N` 徽标），仅本次会话有效、不写 `devices.json`。**安全**：Pack 在 Node 主进程/CLI 中执行任意代码、无沙箱；只导入可信文件。完整契约与边界见 [hooks / Pack 加载入口](docs/hooks-and-packs.md) 与 [示例](examples/hooks-pack/README.md)。
+
+## 抓包导入 / 回放
+
+`ble2wifi-capture/v1` 是 WS v1 请求/结果/事件转录（不是 btsnoop/HCI 解析）。可把一次联调会话导入为 GATT 草稿，或在指定 Profile 上回放并断言结果/事件：
+
+```sh
+# 由抓包生成 DeviceProfile 草稿（GATT 骨架 + 当前值；behavior 需补充）
+npm run capture:import -- --capture examples/custom-device/capture.json --out /tmp/captured.json
+
+# 在示例 Profile 上回放（8 步，8 result + 1 event 校验）
+npm run capture:replay -- --capture examples/custom-device/capture.json --profile examples/custom-device/device-profile.json
+
+# 也可对已运行 server 回放：--url ws://127.0.0.1:8765/ble [--token T]
+```
+
+Electron 设备库还有 **导入抓包** 按钮：选择 `capture.json` 会载入未保存的 GATT 草稿（1 服务/3 特征、含抓包当前值），补充 behavior 后保存。格式、匹配规则与 API 见 [抓包格式](docs/capture-format.md)。
+
+## SDK 兼容性自检
+
+[SDK 兼容矩阵](docs/sdk-coverage.md) 与 [sdk-coverage.json](sdk-coverage.json) 列出 iOS/Android 已支持、明确不支持、仅本地 mock 的 API；`sdk-selfcheck` 扫描宿主 App 源码，按清单报告 `supported / unsupported / localOnly / unknown` 并提示 Gradle Hook / Pod 集成：
+
+```sh
+npm run selfcheck:sdk -- --platform all --path ios/demo --path android/demo
+npm run selfcheck:sdk -- --platform android --path <app-src> --json
+npm run test:tools                             # 自检工具测试（11 项）
+```
+
+## 真机验收
+
+- 手册与 37 条用例矩阵：[real-device-acceptance.md](docs/real-device-acceptance.md)；预检：`node scripts/real-device-preflight.mjs [--target ios|android|all] [--json]`。
+- 2026-12-23 实测：[real-device-acceptance-results.md](docs/real-device-acceptance-results.md)。在实体 iPhone 16（iOS 27.2.1）上完成 Swift/ObjC Demo 真机签名、安装与 4 次 LAN Demo smoke（VCI、ObjC VCI、ELM327 20 次/2 会话、VCI ECU 14 次/2 会话）全部 PASS，测试后已卸载。
+- **外部真实目标 App 验收、Android 真机、真机通用可选能力仍为 BLOCKED / NOT RUN**（当前无外部目标 App、无 Android 真机）；Demo 真机预验证不计作真实目标 App 通过，详见实测记录。
 
 ## 旧 VCI / Thinkcar / ECU 使用方式
 
@@ -69,32 +120,44 @@ npm run example:custom-device
 
 ```sh
 npm --prefix simulator ci
-npm --prefix simulator test                  # 151 项：协议/通用核心/DSL/分片/多设备/Schema/CLI/兼容
+npm --prefix simulator test                  # 191 项：协议/核心/DSL/分片/多设备/Schema/Pack/抓包/CLI/兼容
 
 npm --prefix electron ci
-npm --prefix electron test                   # 75 项：业务存储/设备库/多设备/校验/真实 WS/兼容
-npm --prefix electron run test:ui             # 37 项：project 25 + devices 7 + multi 2 + native Electron 3
+npm --prefix electron test                   # 79 项：业务存储/设备库/多设备/校验/Pack/抓包/真实 WS/兼容
+npm --prefix electron run test:ui             # 41 项：project 25 + devices 11 + multi 2 + native Electron 3
 
 npm --prefix simulator run test:ios          # macOS/Xcode：Swift SDK 13 项
 
-npm run check                                # node --check 75 + 两包 ESLint
+npm run check                                # node --check 80 + 两包 ESLint
+npm run check:tests                          # 上面 + 两包 node --test（191 + 79）
+npm run test:tools                           # SDK 自检等工具测试（11 项）
 npm run example:custom-device                # Path A 示例 WS 冒烟（14 checks）
-npm run check:tests                          # 上面 + 两包 node --test
+npm run example:hooks-pack                   # hooks Pack 示例冒烟（6 checks）
+npm run release:check                        # 发布就绪检查（25 项）
 ```
 
 Android Debug Demo 可在 API 24+ 模拟器/真机验证通用 fixture（41 checks + GattStatus 9 checks）与旧 Echo：见 [Android README](android/README.md#generic-gatt)。
 
-结果记录于 2026-12-22（Round 3：P0→P1→P2；随后 Path A JSON DeviceProfile 接入补齐：示例、CLI、后端校验与教程）；详细覆盖与未验收边界见[验收记录](protocol/ACCEPTANCE.md)。修改 `simulator/` 后重新 `npm --prefix electron ci`（或等效同步 `electron/node_modules/ble2wifi-simulator`），再跑桌面与 UI 测试。测试使用随机本机端口与临时配置文件，不覆盖正常桌面数据。
+结果记录于 2026-12-23（Round 4：hooks/Pack、抓包、SDK 自检、真机验收套件、开源发布工程）；之前 Round 3 与 Path A 记录保留在[验收记录](protocol/ACCEPTANCE.md)。真实目标 App/Android 真机仍未验收，见[实测记录](docs/real-device-acceptance-results.md)。修改 `simulator/` 后重新 `npm --prefix electron ci`（或等效同步 `electron/node_modules/ble2wifi-simulator`），再跑桌面与 UI 测试。测试使用随机本机端口与临时配置文件，不覆盖正常桌面数据。
 
 ## 真机与局域网
 
-iPhone 真机通过局域网连接时，在 Electron 选择 Mac 的局域网网卡并启动监听，App 使用界面给出的 WebSocket 地址与 Bearer Token；宿主 Info.plist 需声明本地网络权限，见 [iOS 真机联调](ios/README.md#真机与局域网联调)。Android 模拟器或 USB 调试真机可执行 `adb reverse tcp:8765 tcp:8765` 后使用 `ws://127.0.0.1:8765/ble`。
+iPhone 真机通过局域网连接时，在 Electron 选择 Mac 的局域网网卡并启动监听，App 使用界面给出的 WebSocket 地址与 Bearer Token；宿主 Info.plist 需声明本地网络权限，见 [iOS 真机联调](ios/README.md#真机与局域网联调)。Android 模拟器或 USB 调试真机可执行 `adb reverse tcp:8765 tcp:8765` 后使用 `ws://127.0.0.1:8765/ble`。2026-12-23 已在 iPhone 16 上完成 Demo 真机 smoke；外部真实目标 App/Android 真机仍待验证（见 [真机验收记录](docs/real-device-acceptance-results.md)）。
 
 两端 SDK 默认要求 `wss://`；桌面调试服务使用明文 `ws://` 且默认仅监听本机。LAN 模式下 Bearer Token 不提供传输加密，只应在隔离调试网络使用，不要暴露到公网。SDK 模拟的是 BLE Central / GATT Client，不覆盖原生射频、配对/绑定、后台扫描或第三方闭源 App 接管。
+
+## 开源与发布
+
+- **许可证**：Apache-2.0（[LICENSE](LICENSE)），另有 [NOTICE](NOTICE)、[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+- **英文文档**：[README.en.md](README.en.md)；[CONTRIBUTING.md](CONTRIBUTING.md)、[SECURITY.md](SECURITY.md)、[CHANGELOG.md](CHANGELOG.md)。
+- **CI / 发布**：[.github/workflows/ci.yml](.github/workflows/ci.yml)（Node/UI/Swift/Android 构建）、[release.yml](.github/workflows/release.yml)（`v*` tag 触发 draft release 与产物）；本地检查 `npm run release:check`。
+- **包**：`simulator` 可 `npm pack`（`ble2wifi-serve-profile` / `ble2wifi-capture` bins）；Electron `npm run package` 可打包；Podspec 与 Android Maven POM 已补全元数据；本地产物已实测。
+- **尚未实际发布**：无 git remote、无 registry 凭据，未 push/tag/npm publish/Maven 远端发布；仓库 URL 暂按 `https://github.com/ble2wifi/ble2wifi` 假设，若实际不同需统一替换。详见 [open-source-readiness-plan.md](docs/open-source-readiness-plan.md)。
 
 ## 能力边界
 
 - 一次运行可模拟多台通用设备（联调台“多设备模式”多选；server `devices` 数组；每台支持多条 GATT 连接，上限 16）；单设备/legacy 路径保持。多设备时 UI 手动通知禁用（后端按 link.deviceId 路由可用），设备状态按 deviceId 隔离。
 - 只模拟接入 BLE2WiFi SDK/Hook 的 App 所调用的 GATT 行为；不模拟真实射频/HCI、SMP 配对/链路加密、系统配对弹窗、后台 BLE、HID/ANCS/系统服务、音频、真实 GATT prepare/execute 长写分段或真实 ATT MTU 交换。通用设备支持每 link MTU 分片（`offset/final`，≤8192 B 总值，SDK 自动分片；默认仍 512 B，Legacy 仍固定 512 B）；Android bond 广播为 Mock 近似（BONDING/BONDED + receiver 代理），API 35 标准 action 被拒时走私有 action。
 - 可选扩展操作（pair/descriptor.*/indication.ack/mtu.request）由通用设备驱动实现并已计入 iOS/Android SDK 映射；默认关闭时保持旧行为。旧 SDK 或自定义 WS 客户端仍可忽略附加字段，编码细节见 [DeviceProfile v3](docs/device-profile-v3.md) 与 [验收记录](protocol/ACCEPTANCE.md)。
+- Round 4 边界：Pack 是受信任本地代码（无沙箱），Electron 导入为会话级只读且不持久化；抓包只支持 `ble2wifi-capture/v1` WS 转录，不解析 btsnoop/HCI；SDK 自检是静态扫描（可能漏反射/动态调用）；真实目标 App/Android 真机验收仍 BLOCKED；CI 未在真实 GitHub 上跑过，发布未实际执行。
 - Round 3 边界：真实 SMP/系统配对、真实 ATT MTU/分段、Windows/Linux 原生 e2e、图形化行为编辑器未做（仅行为模板插入）；未拆分 `BridgeBle.java`/`device.mjs`/`bridge.mjs` 大文件、无 TypeScript/JSDoc typecheck；lint 仅 JS/ESM。

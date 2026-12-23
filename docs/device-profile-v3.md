@@ -251,7 +251,7 @@
 
 ### 3.5 JS hooks（受信任 Pack 扩展点）
 
-Pack 模块可在编译或创建运行时提供 hooks；仅由代码注册，设备库 UI 不暴露脚本上传：
+Pack 模块可在编译或创建运行时提供 hooks；除代码注册外，现可通过 CLI `--pack` 或 Electron 设备库“导入 Pack”加载本地受信任 Pack（见 [hooks / Pack 加载入口](hooks-and-packs.md)）。设备库不提供在线代码编辑/脚本上传；Pack 会在主进程/CLI 中执行任意 Node 代码，只导入可信文件：
 
 ```js
 createDeviceRuntime(compiled, {
@@ -278,10 +278,11 @@ createDeviceRuntime(compiled, {
 
 hooks 先于声明式 rules 执行；hooks 返回 effects 后仍会执行命中的声明式规则（如同时存在）。hooks 抛错按行为错误记录，不崩溃服务端。
 
+- hooks 必须为同步函数（运行时不 await 返回值）；async/Promise 返回值会被当作非法 effect 记录 `behavior.error`。
 - `onConnect`/`onSubscribe` 的 effect 与 connect 流在 `connect` / `subscribe` 结果发出后的下一事件循环执行（不会抢先于 result）；`onDisconnect` 在链路清理时调用。
 - hooks 的 `notify` 支持 `Buffer/Uint8Array/字符串/整数数组`，目标支持 `characteristic: "service/char"` 或 `serviceUuid + characteristicUuid`；`delayMs` 0–60000。
 - `onRead` 返回对象时：`value` 可选；其余字段按 effects 处理。effects 校验/应用失败时不产生部分状态/通知，记录 `behavior.error`，读值回退声明式 `read`/当前值（与 hook 抛错时一致）。`onRead` 成功返回的 value 若存在，会更新并作为本次读结果。若未给 `value` 且同时带 `set`，本次声明式读值按 effects 提交前的当前状态计算，`set` 随后生效、下一次读可见。
-- 受信任 Pack 通过 `compileDevice({ profile, hooks })` / `startSimulator({ device: { profile, hooks } })` 或直接 `createDeviceRuntime(compiled, { hooks })` 注册；内置演示 Pack 全为声明式、不使用 hooks。
+- 受信任 Pack 通过 `compileDevice({ profile, hooks })` / `startSimulator({ device: { profile, hooks } })`、`simulator/pack-loader.mjs` 的 `loadPackFile`/`loadPackSource`，或 CLI `--pack` / Electron 设备库“导入 Pack”注册；内置演示 Pack 全为声明式、不使用 hooks。外部 Pack 的 Electron 导入为会话级、只读，不写 `devices.json`。
 
 ## 4. 可选 GATT 能力（默认值 = 当前行为）
 

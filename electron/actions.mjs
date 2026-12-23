@@ -12,6 +12,8 @@ export function createActions({ bridge, persistMock = () => {}, persistDevices =
     mockConfig: () => ({ ...bridge.mockConfig(), warning: getMockWarning() }),
     saveMock: (enabled, source) => bridge.setMock(enabled, source, persistMock),
     deviceLibrary: () => bridge.deviceLibrary(),
+    importPackSource: (source, filename) => bridge.loadExternalPackSource(source, filename),
+    captureToProfile: (capture) => bridge.captureToProfile(capture),
     validateDevice: (profile) => bridge.validateDevice(profile),
     saveDevice: (profile) => bridge.saveDevice(profile, persistDevices),
     deleteDevice: (id) => bridge.deleteDevice(id, persistDevices),

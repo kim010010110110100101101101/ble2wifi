@@ -30,6 +30,10 @@ function installDevices({ get, bridge, element, applyState, getState }) {
   const importButton = get('device-import');
   const exportButton = get('device-export');
   const importFile = get('device-import-file');
+  const importPackButton = get('device-import-pack');
+  const importPackFile = get('device-import-pack-file');
+  const importCaptureButton = get('device-import-capture');
+  const importCaptureFile = get('device-import-capture-file');
   const insertStreamButton = get('device-insert-stream');
   const insertRuleButton = get('device-insert-rule');
   const removeTemplateButton = get('device-remove-template');
@@ -44,11 +48,15 @@ function installDevices({ get, bridge, element, applyState, getState }) {
   let readonly = false;
   let busy = false;
   let loading = false;
+  let importingPack = false;
+  let importingCapture = false;
   let insertedTemplates = [];
 
   const isPlainObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
   const parsedProfile = () => (isPlainObject(parsed) ? parsed : null);
   const currentRecord = () => devices.find((device) => device.id === selectedId) ?? null;
+  const isPackRecord = (record) => Boolean(record) && (record.source === 'pack' || record.external === true);
+  const isReadonlyRecord = (record) => Boolean(record) && (record.builtin === true || isPackRecord(record));
   const isDirty = () => editorOpen && (baselineText === null || draftText !== baselineText);
   const shortUuid = (uuid) => (typeof uuid === 'string'
     ? uuid.replace(/^0000([\da-f]{4})-0000-1000-8000-00805f9b34fb$/i, '$1').toUpperCase()
@@ -141,17 +149,28 @@ function installDevices({ get, bridge, element, applyState, getState }) {
         const button = element('button', undefined, 'catalog-entry device-entry');
         button.type = 'button';
         button.dataset.deviceId = device.id;
+        const source = isPackRecord(device) ? 'pack' : device.builtin ? 'builtin' : 'custom';
+        button.dataset.source = source;
         button.setAttribute('aria-pressed', String(device.id === selectedId));
         button.append(element('span', device.name ?? device.id, 'entry-title'));
         if (device.id === activeId) button.append(element('span', '运行中', 'tag device-running'));
-        button.append(element('span', device.builtin ? '内置' : '自定义', 'tag'));
-        button.title = `${device.name ?? device.id}${device.address ? ` · ${device.address}` : ''}`;
+        if (source === 'pack') {
+          const hookNames = Array.isArray(device.hookNames) ? device.hookNames : [];
+          const hookCount = Number.isInteger(device.hookCount) ? device.hookCount : hookNames.length;
+          button.append(element('span', 'Pack', 'tag device-pack'));
+          if (hookCount > 0) button.append(element('span', `hooks ${hookCount}`, 'tag device-hooks'));
+          button.title = `${device.name ?? device.id}${device.address ? ` · ${device.address}` : ''} · 外部 Pack（只读）` +
+            (hookCount > 0 ? ` · hooks：${hookNames.join('、') || `${hookCount} 个`}` : ' · 无 hooks') + ' · 仅本次会话有效';
+        } else {
+          button.append(element('span', device.builtin ? '内置' : '自定义', 'tag'));
+          button.title = `${device.name ?? device.id}${device.address ? ` · ${device.address}` : ''}`;
+        }
         li.append(button);
         return li;
       }));
     };
-    const builtin = devices.filter((device) => device.builtin);
-    const custom = devices.filter((device) => !device.builtin);
+    const builtin = devices.filter((device) => device.builtin || isPackRecord(device));
+    const custom = devices.filter((device) => !device.builtin && !isPackRecord(device));
     fill(builtinList, builtin);
     fill(customList, custom);
     builtinCount.textContent = String(builtin.length);
@@ -173,16 +192,19 @@ function installDevices({ get, bridge, element, applyState, getState }) {
     const displayName = profile && typeof profile.name === 'string' && profile.name.trim() ? profile.name : record?.name;
     heading.textContent = editorOpen ? displayName || '新建设备模板' : '设备模板';
     kind.hidden = !editorOpen;
-    kind.textContent = !editorOpen ? '' : readonly ? '内置 · 只读' : record ? '自定义' : '未保存草稿';
+    const packRecord = isPackRecord(record);
+    kind.textContent = !editorOpen ? '' : readonly ? (packRecord ? '外部 Pack · 只读' : '内置 · 只读') : record ? '自定义' : '未保存草稿';
     idLabel.textContent = editorOpen && typeof profile?.id === 'string' ? profile.id : '';
     const runningHere = Boolean(record) && activeId === record.id;
-    const locked = busy || loading;
+    const locked = busy || loading || importingPack || importingCapture;
     const dirtyNow = isDirty();
     saveButton.disabled = !editorOpen || readonly || locked || !dirtyNow || runningHere;
     deleteButton.disabled = !record || readonly || locked || runningHere;
     copyButton.disabled = !editorOpen || locked;
     validateButton.disabled = !editorOpen || locked;
     importButton.disabled = locked;
+    importPackButton.disabled = locked;
+    importCaptureButton.disabled = locked;
     exportButton.disabled = !editorOpen || locked;
     const canInsert = editorOpen && !readonly && !locked;
     insertStreamButton.disabled = !canInsert;
@@ -190,7 +212,7 @@ function installDevices({ get, bridge, element, applyState, getState }) {
     removeTemplateButton.disabled = !canInsert || !findInsertedTemplate();
     let message;
     if (!editorOpen) message = '选择设备或新建模板后编辑 Profile JSON。';
-    else if (readonly) message = '内置设备只读：复制为自定义或新建模板后可编辑。';
+    else if (readonly) message = packRecord ? '外部 Pack 只读：复制为自定义仅复制 profile（不含 hooks），或新建模板后可编辑；仅本次会话有效。' : '内置设备只读：复制为自定义或新建模板后可编辑。';
     else if (runningHere) message = '该设备正在模拟中，停止监听后可修改。';
     else if (dirtyNow) message = '有未保存的更改。';
     else message = '已保存。';
@@ -228,7 +250,7 @@ function installDevices({ get, bridge, element, applyState, getState }) {
   function selectRecord(record) {
     selectedId = record.id;
     editorOpen = true;
-    readonly = Boolean(record.builtin);
+    readonly = isReadonlyRecord(record);
     draftText = JSON.stringify(record.profile ?? record, null, 2);
     baselineText = draftText;
     parsed = JSON.parse(draftText);
@@ -449,6 +471,81 @@ function installDevices({ get, bridge, element, applyState, getState }) {
     renderAll();
   }
 
+  async function importPackSelectedFile() {
+    const file = importPackFile.files?.[0];
+    importPackFile.value = '';
+    if (!file || busy || loading || importingPack) return;
+    let text;
+    try { text = await file.text(); }
+    catch (error) { setFeedback(`导入 Pack 失败：无法读取文件「${file.name}」（${error.message}）。`, true); return; }
+    if (!window.confirm(`Pack 是受信任的本地 ESM 代码，会在 Electron 主进程以你的用户权限执行任意 Node.js 代码（无沙箱）。\n只应导入你信任的文件。是否继续导入「${file.name}」？`)) {
+      setFeedback('已取消导入 Pack。');
+      return;
+    }
+    importingPack = true;
+    updateChrome();
+    try {
+      const response = await bridge.importPackSource(text, file.name);
+      if (response?.error) throw new Error(response.error);
+      if (response?.state) applyState(response.state);
+      const library = await bridge.deviceLibrary();
+      if (library?.error) throw new Error(library.error);
+      devices = library?.value?.devices ?? devices;
+      const imported = response?.value ?? {};
+      const record = devices.find((device) => device.id === imported.id);
+      const name = record?.name ?? imported.name ?? imported.id ?? file.name;
+      const hookNames = Array.isArray(record?.hookNames) ? record.hookNames
+        : Array.isArray(imported.hookNames) ? imported.hookNames : [];
+      const hookCount = Number.isInteger(record?.hookCount) ? record.hookCount
+        : Number.isInteger(imported.hookCount) ? imported.hookCount : hookNames.length;
+      const hooks = hookCount > 0
+        ? `hooks：${hookNames.length ? hookNames.join('、') : `${hookCount} 个`}`
+        : '无 hooks';
+      setFeedback(`已加载 Pack「${name}」（${hooks}），已加入内置设备列表；只读，仅本次会话有效。`);
+    } catch (error) {
+      const detail = String(error?.message ?? error).replace(/[。.]+$/, '');
+      setFeedback(`导入 Pack 失败：${detail}。`, true);
+    } finally {
+      importingPack = false;
+      renderAll();
+    }
+  }
+
+  async function importCaptureSelectedFile() {
+    const file = importCaptureFile.files?.[0];
+    importCaptureFile.value = '';
+    if (!file || busy || loading || importingPack || importingCapture) return;
+    let text;
+    try { text = await file.text(); }
+    catch (error) { setFeedback(`导入抓包失败：无法读取文件「${file.name}」（${error.message}）。`, true); return; }
+    let capture;
+    try { capture = JSON.parse(text); }
+    catch (error) { setFeedback(`导入抓包失败：抓包 JSON 无效：${error.message}。`, true); return; }
+    importingCapture = true;
+    updateChrome();
+    try {
+      const response = await bridge.captureToProfile(capture);
+      if (response?.error) throw new Error(response.error);
+      const profile = response?.value?.profile;
+      if (!isPlainObject(profile)) throw new Error('后端未返回有效的设备 Profile');
+      const invalid = validateProfile(profile);
+      if (invalid) throw new Error(invalid);
+      const services = Array.isArray(profile.gatt?.services) ? profile.gatt.services : [];
+      const characteristics = services.reduce((count, service) =>
+        count + (Array.isArray(service?.characteristics) ? service.characteristics.length : 0), 0);
+      if (editorOpen && isDirty() && !window.confirm('当前设备有未保存的更改，导入抓包将放弃这些更改。')) return;
+      loadDraft(profile);
+      setFeedback(`已从抓包「${profile.name}」生成 GATT 骨架草稿（${services.length} 个服务 / ${characteristics} 个特征，含抓包当前值），` +
+        '尚未保存；请补充 behavior 后点击“保存设备”。');
+    } catch (error) {
+      const detail = String(error?.message ?? error).replace(/[。.]+$/, '');
+      setFeedback(`导入抓包失败：${detail}。`, true);
+    } finally {
+      importingCapture = false;
+      renderAll();
+    }
+  }
+
   function uniqueId(base) {
     let id = base;
     let index = 2;
@@ -499,14 +596,16 @@ function installDevices({ get, bridge, element, applyState, getState }) {
     if (!isPlainObject(clone.peripheral)) clone.peripheral = {};
     clone.peripheral.deviceId = randomDeviceId();
     if (typeof clone.name === 'string' && clone.name) clone.name = `${clone.name} 副本`.slice(0, 64);
+    const copiedFromPack = isPackRecord(currentRecord());
     loadDraft(clone);
-    setFeedback('已复制为自定义设备草稿，编辑后点击“保存设备”。');
+    setFeedback(copiedFromPack ? '已复制为自定义设备草稿（仅复制 profile，不包含 Pack 的 hooks）；编辑后点击“保存设备”。需要 hooks 请继续使用原 Pack 或代码加载。' : '已复制为自定义设备草稿，编辑后点击“保存设备”。');
     renderAll();
   }
 
   async function save() {
     if (busy || loading || !editorOpen) return;
-    if (readonly) return setFeedback('内置设备只读，请先复制为自定义设备。', true);
+    const record = currentRecord();
+    if (readonly) return setFeedback(isPackRecord(record) ? '外部 Pack 只读，请先复制为自定义设备。' : '内置设备只读，请先复制为自定义设备。', true);
     let profile;
     try { profile = JSON.parse(draftText); }
     catch (error) {
@@ -539,7 +638,7 @@ function installDevices({ get, bridge, element, applyState, getState }) {
     if (busy || loading || !selectedId) return;
     const record = currentRecord();
     if (!record) return;
-    if (record.builtin) return setFeedback('内置设备不可删除，请复制为自定义设备。', true);
+    if (isReadonlyRecord(record)) return setFeedback(isPackRecord(record) ? '外部 Pack 只读且不可删除，请复制为自定义设备。' : '内置设备不可删除，请复制为自定义设备。', true);
     if (getState()?.activeDevice?.id === record.id) return setFeedback('该设备正在模拟中，请先停止监听再删除。', true);
     if (!window.confirm(`确定删除自定义设备「${record.name ?? record.id}」？`)) return;
     busy = true;
@@ -648,6 +747,18 @@ function installDevices({ get, bridge, element, applyState, getState }) {
     importFile.click();
   });
   importFile.addEventListener('change', () => { void importSelectedFile(); });
+  importPackButton.addEventListener('click', () => {
+    if (busy || loading || importingPack) return;
+    importPackFile.value = '';
+    importPackFile.click();
+  });
+  importPackFile.addEventListener('change', () => { void importPackSelectedFile(); });
+  importCaptureButton.addEventListener('click', () => {
+    if (busy || loading || importingPack || importingCapture) return;
+    importCaptureFile.value = '';
+    importCaptureFile.click();
+  });
+  importCaptureFile.addEventListener('change', () => { void importCaptureSelectedFile(); });
   exportButton.addEventListener('click', exportProfile);
   insertStreamButton.addEventListener('click', insertStreamTemplate);
   insertRuleButton.addEventListener('click', insertRuleTemplate);

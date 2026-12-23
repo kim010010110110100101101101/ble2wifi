@@ -1,0 +1,95 @@
+# Contributing to BLE2WiFi
+
+Thanks for helping improve BLE2WiFi! This project is a BLE peripheral simulator, desktop
+workbench and iOS/Android SDK bridge for local development and integration testing. Bug reports,
+docs fixes, tests and focused pull requests are welcome.
+
+## Ground rules
+
+- By contributing, you agree that your contributions are licensed under the Apache License 2.0
+  (Section 5 of [LICENSE](LICENSE)). No separate CLA is required.
+- Be respectful and constructive. Keep discussions technical and on topic.
+- Only load or share Packs, capture files and mock configurations you are allowed to use.
+  Never commit real credentials, tokens, private device data or vendor firmware.
+- Report security issues privately as described in [SECURITY.md](SECURITY.md), not in a public issue.
+
+## Development setup
+
+Requirements:
+
+- Node.js 22.12+ and npm
+- iOS: macOS with Xcode and CocoaPods (for `pod install` / Swift tests)
+- Android: JDK 17, Android SDK 35 (platform and build-tools) and Gradle Wrapper (8.13, downloaded on first use)
+
+```sh
+npm --prefix simulator ci       # simulator dependencies
+npm --prefix electron ci        # desktop dependencies (installs local simulator copy)
+npm --prefix simulator test
+npm --prefix electron test
+npm run check                   # node --check + ESLint for both packages
+npm run check:tests             # check + both Node test suites
+```
+
+Optional suites:
+
+- UI and native Electron end-to-end tests: `cd electron && npx playwright install chromium && npm run test:ui`.
+  On Linux without a display, run under `xvfb-run -a`.
+- Swift SDK tests: `npm --prefix simulator run test:ios` (macOS/Xcode, starts temporary simulators).
+- Android: `cd android && ./gradlew -p sdk publish && ./gradlew -p demo assembleDebug`.
+- Release readiness: `npm run release:check` (`node scripts/release-check.mjs`).
+- Tooling tests and hooks/Pack smoke: `npm run test:tools`, `npm run example:hooks-pack`.
+
+The [English README](README.en.md) and [Chinese README](README.md) document the full test matrix.
+Longer design and protocol documents live under [`docs/`](docs) and are mostly in Chinese;
+English contributions to documentation are welcome.
+
+## Making changes
+
+1. Open an issue or start a short discussion for non-trivial behavior changes.
+2. Keep the change focused; avoid unrelated refactors in the same pull request.
+3. Add or update tests for the behavior you change. Test fixtures should use temporary
+   directories, loopback ports and random tokens; never rely on a real device or external network
+   for the default Node suites.
+4. Update affected documentation (for example `README.md`, `README.en.md`, `docs/`, `README`
+   files inside `electron/`, `ios/`, `android/`), and `CHANGELOG.md` for user-visible changes.
+5. Run the relevant checks/tests before opening the pull request and include the commands and
+   results in the description. State clearly which platform/hardware verification you could not
+   perform.
+
+Notes:
+
+- Node packages are ESM (`type: module`); tests use `node --test`. The Electron package imports
+  the local simulator through `file:../simulator`; after changing `simulator/` sources, refresh
+  `electron/node_modules` (for example `npm --prefix electron ci`, or reinstall the local
+  dependency) before running Electron/UI tests.
+- Do not commit generated or local files: `node_modules/`, `.build/`, `.swiftpm/`, `build/`,
+  `.gradle/`, `electron/out/`, `electron/test-results/`, `electron/playwright-report/`, `Pods/`,
+  `DerivedData/`, `local.properties`, logs or archives produced by `npm pack`/Gradle.
+- Repository URLs in manifests and metadata assume `https://github.com/ble2wifi/ble2wifi`; if
+  the canonical repository changes, update them consistently (also see `scripts/release-check.mjs`).
+- Keep generated artifacts out of releases: release workflows build artifacts in CI and never
+  execute `npm publish` or Maven deployment (there are no registry credentials in the repository).
+
+## Pull request checklist
+
+- [ ] Tests added/updated for the change, or a clear explanation why none are needed
+- [ ] `npm run check` and relevant test suites pass locally
+- [ ] Docs and `CHANGELOG.md` updated when behavior or packaging changes
+- [ ] No secrets, tokens, personal data or generated build output included
+- [ ] Platform limitations and follow-up work are called out in the description
+
+## Maintainer release notes
+
+Versions are kept in sync across `simulator/package.json`, `electron/package.json`,
+`ios/sdk/BLE2WiFi.podspec` and the Android Gradle modules (`android/sdk/runtime/build.gradle`,
+`android/sdk/hook/build.gradle`), with the root workspace version matching. Tag releases as
+`vX.Y.Z` (for example `v0.1.0`). The tag-triggered workflow in
+[`.github/workflows/release.yml`](.github/workflows/release.yml) builds the simulator tarball,
+desktop package, Android AAR/APK and Swift verification results, then attaches them to a GitHub
+Release. Publishing to npm, Maven Central or CocoaPods trunk is intentionally not automated and
+requires maintainers to configure the relevant credentials/trusted publishing first.
+
+CocoaPods note: the podspec lives in `ios/sdk/` of this monorepo and resolves sources through brace
+patterns for both the local `:path => '../sdk'` layout and a git-tag checkout. For a tagged pod use
+`:podspec`/trunk (for example `pod trunk push ios/sdk/BLE2WiFi.podspec`); a bare
+`pod 'BLE2WiFi', :git => ...` requires the podspec at the repository root.

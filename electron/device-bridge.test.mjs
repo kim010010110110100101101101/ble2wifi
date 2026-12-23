@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -184,6 +184,36 @@ function secondWidgetProfile() {
   profile.behavior.streams[0].characteristic = 'ABF0/ABF1';
   profile.behavior.rules[0].characteristic = 'ABF0/ABF2';
   return profile;
+}
+
+function hookPackSource({ id = 'pack.hook-demo', name = 'Hook Pack 设备', address = '02:00:00:00:00:91',
+  deviceId = 'a1b2c3d4-e5f6-4a7b-8c9d-1234567890ee' } = {}) {
+  const profile = {
+    schemaVersion: 3, id, name,
+    description: '外部 Pack hooks 测试', category: 'custom',
+    peripheral: { deviceId, address, name: 'Hook-Pack', rssi: -50, chunkSize: 20 },
+    gatt: { services: [{ uuid: 'BAC0', characteristics: [
+      { uuid: 'BAC1', properties: ['read', 'notify'], value: '00' },
+      { uuid: 'BAC2', properties: ['write'], value: '00' },
+    ] }] },
+    state: { count: 0 },
+  };
+  return [
+    'export default {',
+    '  id: ' + JSON.stringify(id) + ',',
+    '  name: ' + JSON.stringify(name) + ',',
+    '  description: ' + JSON.stringify('外部 Pack hooks 测试') + ',',
+    "  category: 'custom',",
+    '  profile: ' + JSON.stringify(profile) + ',',
+    '  hooks: {',
+    '    onRead(event) { return Buffer.from([0xca, 0xfe, 0x01]); },',
+    '    onWrite(event) {',
+    '      const value = event.bytes[0] ?? 0;',
+    "      return { set: { count: value }, notify: [{ characteristic: 'BAC0/BAC1', value: Buffer.from([0xaa, value]) }] };",
+    '    },',
+    '  },',
+    '};',
+  ].join('\n');
 }
 
 test('device mode runs a built-in heart-rate device over the real WS protocol', async (context) => {
@@ -747,4 +777,165 @@ test('validateDevice compiles a profile without saving and reports semantic erro
   invalid.behavior = { streams: [{ id: 'bad', characteristic: 'FFF0/FFFF', everyMs: 1000, start: 'subscribe', value: '00' }] };
   assert.throws(() => bridge.validateDevice(invalid), /不存在的特征/);
   assert.equal(bridge.deviceLibrary().devices.length, before);
+});
+
+test('external pack with hooks loads into the device library and applies hooks on real WS reads and writes', async (context) => {
+  const bridge = createBridge();
+  const port = await openPort();
+  context.after(() => bridge.stop());
+  const source = hookPackSource();
+  const loaded = await bridge.loadExternalPackSource(source, 'hook-pack.mjs');
+
+  assert.equal(loaded.id, 'pack.hook-demo');
+  assert.equal(loaded.name, 'Hook Pack 设备');
+  assert.equal(loaded.builtin, true);
+  assert.equal(loaded.source, 'pack');
+  assert.equal(loaded.external, true);
+  assert.equal(loaded.hookCount, 2);
+  assert.equal(loaded.hasHooks, true);
+  assert.deepEqual(loaded.hookNames, ['onRead', 'onWrite']);
+  assert.equal(loaded.sourceFile, 'hook-pack.mjs');
+  assert.equal(loaded.profile.id, 'pack.hook-demo');
+  assert.equal(loaded.profile.peripheral.address, '02:00:00:00:00:91');
+  assert.equal(Object.hasOwn(loaded, 'hooks'), false);
+  assert.equal(JSON.stringify(loaded).includes('onRead(event)'), false);
+
+  const packItem = bridge.deviceLibrary().devices.find((device) => device.id === 'pack.hook-demo');
+  assert.ok(packItem);
+  assert.equal(packItem.source, 'pack');
+  assert.equal(packItem.builtin, true);
+  assert.equal(packItem.external, true);
+  assert.equal(packItem.hookCount, 2);
+  assert.deepEqual(packItem.hookNames, ['onRead', 'onWrite']);
+  assert.equal(packItem.profile.id, 'pack.hook-demo');
+  assert.equal(Object.hasOwn(packItem, 'hooks'), false);
+  assert.ok(bridge.snapshot().devices.some((device) => device.id === 'pack.hook-demo' && device.source === 'pack' && device.hookCount === 2));
+  assert.equal(bridge.snapshot().devices.find((device) => device.id === 'pack.hook-demo').profile, undefined);
+
+  assert.throws(() => bridge.saveDevice(loaded.profile), /内置设备不可修改/);
+  assert.throws(() => bridge.deleteDevice('pack.hook-demo'), /内置设备不可删除/);
+  await assert.rejects(bridge.loadExternalPackSource(source, 'again.mjs'), /设备 ID 已存在/);
+  await assert.rejects(bridge.loadExternalPackSource(hookPackSource({ id: 'pack.dup-address', name: '重复地址',
+    deviceId: 'a1b2c3d4-e5f6-4a7b-8c9d-1234567890ef' }), 'dup-address.mjs'), /设备地址已被占用/);
+  await assert.rejects(bridge.loadExternalPackSource('export default {', 'broken.mjs'), /broken\.mjs/);
+  const badHooks = hookPackSource({ id: 'pack.bad-hooks', address: '02:00:00:00:00:95',
+    deviceId: 'a1b2c3d4-e5f6-4a7b-8c9d-1234567890f0' }).replace('onRead(event)', 'notAHook(event)');
+  await assert.rejects(bridge.loadExternalPackSource(badHooks, 'bad-hooks.mjs'), /notAHook|不支持的 hook/);
+  assert.deepEqual(bridge.deviceLibrary().devices.filter((device) => device.source === 'pack').map((device) => device.id), ['pack.hook-demo']);
+
+  await bridge.start(localHost, port, 'device', 'pack.hook-demo');
+  const started = bridge.snapshot();
+  assert.equal(started.profile, 'device');
+  assert.equal(started.activeDevice.id, 'pack.hook-demo');
+  assert.equal(started.activeDevice.source, 'pack');
+  assert.equal(started.activeDevice.hookCount, 2);
+  assert.equal(started.activeDevice.hasHooks, true);
+  assert.deepEqual(started.deviceState, { count: 0 });
+  const deviceKey = started.activeDevice.deviceId;
+  assert.equal(deviceKey, 'a1b2c3d4-e5f6-4a7b-8c9d-1234567890ee');
+  assert.deepEqual(started.deviceStates, { [deviceKey]: { count: 0 } });
+
+  const socket = new WebSocket(started.endpoint);
+  const client = protocolClient(socket);
+  await once(socket, 'open');
+  const advert = await connectDevice(client, 'pack-link');
+  assert.equal(advert.deviceId, deviceKey);
+  const services = (await client.request('discover', { connectionId: 'pack-link' })).services;
+  assert.ok(supports(findCharacteristic(services, 'BAC0', 'BAC1'), 'read'));
+  assert.ok(supports(findCharacteristic(services, 'BAC0', 'BAC1'), 'notify'));
+  assert.ok(supports(findCharacteristic(services, 'BAC0', 'BAC2'), 'write'));
+
+  const readResult = await client.request('read', { connectionId: 'pack-link', serviceUuid: uuid16('BAC0'), characteristicUuid: uuid16('BAC1') });
+  assert.equal(readResult.ok, true);
+  assert.equal(readResult.value, base64(0xca, 0xfe, 0x01));
+
+  assert.equal((await client.request('subscribe', { connectionId: 'pack-link', serviceUuid: uuid16('BAC0'), characteristicUuid: uuid16('BAC1'), enabled: true })).ok, true);
+  assert.equal((await client.request('write', { connectionId: 'pack-link', serviceUuid: uuid16('BAC0'), characteristicUuid: uuid16('BAC2'), withResponse: true, value: base64(0x07) })).ok, true);
+  const hookNotification = await client.event((message) => message.event === 'notification'
+    && normalizeUuid(message.characteristicUuid) === uuid16('BAC1'));
+  assert.equal(hookNotification.value, base64(0xaa, 0x07));
+  assert.equal(bridge.snapshot().deviceState.count, 7);
+  assert.equal(bridge.snapshot().deviceStates[deviceKey].count, 7);
+  assert.equal((await client.request('read', { connectionId: 'pack-link', serviceUuid: uuid16('BAC0'), characteristicUuid: uuid16('BAC1') })).value, base64(0xca, 0xfe, 0x01));
+
+  await bridge.stop();
+  assert.equal(bridge.snapshot().activeDevice, null);
+  assert.ok(bridge.deviceLibrary().devices.some((device) => device.id === 'pack.hook-demo' && device.source === 'pack'));
+});
+
+test('multi-device runs carry pack hooks per device without affecting plain custom devices', async (context) => {
+  const bridge = createBridge();
+  const actions = createActions({ bridge });
+  const port = await openPort();
+  context.after(() => bridge.stop());
+  assert.deepEqual(actions.saveDevice(widgetProfile()), { id: 'custom.widget' });
+  const loaded = await actions.importPackSource(hookPackSource(), 'multi-hook-pack.mjs');
+  assert.equal(loaded.id, 'pack.hook-demo');
+  await bridge.start(localHost, port, 'device', ['pack.hook-demo', 'custom.widget']);
+  const snapshot = bridge.snapshot();
+  assert.equal(snapshot.multiDevice, true);
+  assert.equal(snapshot.activeDevices.length, 2);
+  assert.equal(snapshot.activeDevices[0].id, 'pack.hook-demo');
+  assert.equal(snapshot.activeDevices[0].source, 'pack');
+  assert.equal(snapshot.activeDevices[0].hookCount, 2);
+  assert.equal(snapshot.activeDevices[1].id, 'custom.widget');
+  assert.equal(snapshot.activeDevices[1].source, 'custom');
+  assert.equal(snapshot.activeDevices[1].hookCount, 0);
+  assert.equal(snapshot.activeDevices[1].hasHooks, false);
+  assert.equal(snapshot.deviceStates['a1b2c3d4-e5f6-4a7b-8c9d-1234567890ee'].count, 0);
+  assert.equal(snapshot.deviceStates['7b2d1e4a-1c2b-4d3e-8f4a-1234567890ab'].battery, 88);
+
+  const socket = new WebSocket(snapshot.endpoint);
+  const client = protocolClient(socket);
+  await once(socket, 'open');
+  assert.equal((await client.request('scan.start', { scanId: 'pack-scan' })).ok, true);
+  const adverts = [
+    await client.event((message) => message.event === 'scan.result' && message.scanId === 'pack-scan'),
+    await client.event((message) => message.event === 'scan.result' && message.scanId === 'pack-scan'),
+  ];
+  assert.deepEqual(new Set(adverts.map((advert) => advert.deviceId)),
+    new Set(['a1b2c3d4-e5f6-4a7b-8c9d-1234567890ee', '7b2d1e4a-1c2b-4d3e-8f4a-1234567890ab']));
+  assert.equal((await client.request('connect', { connectionId: 'pack-link', deviceId: 'a1b2c3d4-e5f6-4a7b-8c9d-1234567890ee' })).ok, true);
+  assert.equal((await client.request('connect', { connectionId: 'widget-link', deviceId: '7b2d1e4a-1c2b-4d3e-8f4a-1234567890ab' })).ok, true);
+
+  assert.equal((await client.request('read', { connectionId: 'pack-link', serviceUuid: uuid16('BAC0'), characteristicUuid: uuid16('BAC1') })).value, base64(0xca, 0xfe, 0x01));
+  assert.equal((await client.request('read', { connectionId: 'widget-link', serviceUuid: uuid16('180F'), characteristicUuid: uuid16('2A19') })).value, base64(88));
+
+  assert.equal((await client.request('subscribe', { connectionId: 'pack-link', serviceUuid: uuid16('BAC0'), characteristicUuid: uuid16('BAC1'), enabled: true })).ok, true);
+  assert.equal((await client.request('write', { connectionId: 'pack-link', serviceUuid: uuid16('BAC0'), characteristicUuid: uuid16('BAC2'), withResponse: true, value: base64(0x09) })).ok, true);
+  const note = await client.event((message) => message.event === 'notification' && normalizeUuid(message.characteristicUuid) === uuid16('BAC1'));
+  assert.equal(note.value, base64(0xaa, 0x09));
+  assert.equal(bridge.snapshot().deviceStates['a1b2c3d4-e5f6-4a7b-8c9d-1234567890ee'].count, 9);
+  assert.equal(bridge.snapshot().deviceStates['7b2d1e4a-1c2b-4d3e-8f4a-1234567890ab'].battery, 88);
+  await bridge.stop();
+});
+
+test('pack file loading and importPackSource action share validation and error handling', async (context) => {
+  const path = await directory(context);
+  const file = join(path, 'file-pack.mjs');
+  const bridge = createBridge();
+  context.after(() => bridge.stop());
+  const actions = createActions({ bridge });
+  await writeFile(file, hookPackSource({ id: 'pack.file-demo', name: '文件 Pack 设备',
+    address: '02:00:00:00:00:92', deviceId: 'b2c3d4e5-f6a7-4b8c-9d0e-1234567890ef' }));
+  const viaFile = await bridge.loadExternalPackFile(file);
+  assert.equal(viaFile.id, 'pack.file-demo');
+  assert.equal(viaFile.source, 'pack');
+  assert.equal(viaFile.sourceFile, file);
+  assert.equal(viaFile.hookCount, 2);
+
+  const viaAction = await actions.importPackSource(hookPackSource({ id: 'pack.action-demo', name: 'Action Pack 设备',
+    address: '02:00:00:00:00:93', deviceId: 'c3d4e5f6-a7b8-4c9d-8e0f-1234567890aa' }), 'action-pack.mjs');
+  assert.equal(viaAction.id, 'pack.action-demo');
+  assert.equal(viaAction.name, 'Action Pack 设备');
+  assert.equal(viaAction.source, 'pack');
+  assert.equal(viaAction.hookCount, 2);
+  assert.equal(viaAction.sourceFile, 'action-pack.mjs');
+  assert.deepEqual(bridge.deviceLibrary().devices.filter((device) => device.source === 'pack').map((device) => device.id),
+    ['pack.file-demo', 'pack.action-demo']);
+
+  await assert.rejects(actions.importPackSource('export default {', 'action-broken.mjs'), /action-broken\.mjs/);
+  await assert.rejects(bridge.loadExternalPackFile(join(path, 'missing-pack.mjs')), /missing-pack\.mjs|加载失败/);
+  assert.equal(bridge.deviceLibrary().devices.filter((device) => device.source === 'pack').length, 2);
+  assert.throws(() => actions.deleteDevice('pack.action-demo'), /内置设备不可删除/);
 });

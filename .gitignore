@@ -12,3 +12,5 @@ xcuserdata/
 electron/out/
 electron/test-results/
 electron/playwright-report/
+*.tgz
+dist/

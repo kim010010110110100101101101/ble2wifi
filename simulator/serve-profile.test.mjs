@@ -90,7 +90,10 @@ async function connectClient(url) {
 
 
 test('serve-profile CLI parses repeated profiles and rejects invalid arguments', () => {
-  assert.deepEqual(parseArgs(['--profile', 'a.json', 'b.json', '--port=9000']), { profiles: ['a.json', 'b.json'], host: '127.0.0.1', port: 9000, token: undefined, check: false, help: false });
+  assert.deepEqual(parseArgs(['--profile', 'a.json', 'b.json', '--port=9000']), { profiles: ['a.json', 'b.json'], packs: [], host: '127.0.0.1', port: 9000, token: undefined, check: false, help: false });
+  assert.deepEqual(parseArgs(['--pack', 'hook.mjs', '--pack=two.mjs']), { profiles: [], packs: ['hook.mjs', 'two.mjs'], host: '127.0.0.1', port: 8765, token: undefined, check: false, help: false });
+  assert.deepEqual(parseArgs(['--pack', 'hook.mjs', '--profile', 'p.json']).packs, ['hook.mjs']);
+  assert.throws(() => parseArgs(['--pack']), /缺少参数值/);
   assert.throws(() => parseArgs([]), /至少提供一个/);
   assert.throws(() => parseArgs(['--profile']), /缺少参数值/);
   assert.throws(() => parseArgs(['--profile', 'a.json', '--port', 'abc']), /--port/);
@@ -113,6 +116,14 @@ test('serve-profile --check validates the example and rejects invalid profiles',
   const broken = await runCli(['--check', '--profile', malformed]);
   assert.equal(broken.code, 1);
   assert.match(broken.stderr, /不是有效 JSON/);
+});
+
+test('serve-profile --check rejects duplicate deviceId or address', async () => {
+  const pack = join(root, 'examples/hooks-pack/checksum-pack.mjs');
+  const result = await runCli(['--check', '--pack', pack, '--pack', pack]);
+  assert.equal(result.code, 1);
+  assert.match(result.stderr, /Duplicate deviceId or address/);
+  assert.doesNotMatch(result.stdout, /OK custom\.checksum-demo/);
 });
 
 test('serve-profile starts a single JSON DeviceProfile over WS', async (context) => {
@@ -181,4 +192,183 @@ test('serve-profile --host 0.0.0.0 generates and prints a bearer token', async (
     child.kill('SIGTERM');
     await new Promise((resolveExit) => { const timer = setTimeout(() => { child.kill('SIGKILL'); resolveExit(); }, 2500); child.once('exit', () => { clearTimeout(timer); resolveExit(); }); });
   }
+});
+
+const PACK_DEVICE_ID = '6d2c1a90-5e4b-4c1e-9a71-3f8d2b6c4a99';
+
+function cliPackProfile() {
+  return {
+    schemaVersion: 3,
+    id: 'pack.hook-demo',
+    name: 'Pack 钩子演示',
+    description: 'CLI --pack hooks fixture',
+    category: 'test',
+    peripheral: { deviceId: PACK_DEVICE_ID, address: '02:00:00:00:00:C2', name: 'Pack-Hook' },
+    gatt: { services: [{ uuid: 'FFF0', characteristics: [
+      { uuid: 'FFF1', properties: ['read', 'write', 'notify'], value: '00' },
+      { uuid: 'FFF2', properties: ['read'], value: '00' },
+    ] }] },
+    state: { counter: 1 },
+    behavior: { streams: [], rules: [] },
+  };
+}
+
+function cliPackSource(profile = cliPackProfile()) {
+  return [
+    `const profile = ${JSON.stringify(profile)};`,
+    'export default {',
+    "  id: 'pack.hook-demo',",
+    "  name: 'Pack 钩子演示',",
+    "  description: 'CLI --pack hooks fixture',",
+    "  category: 'test',",
+    '  profile,',
+    '  hooks: {',
+    '    onWrite(event) {',
+    "      if (event.characteristic === 'FFF0/FFF1') {",
+    '        return {',
+    '          set: { counter: event.bytes[0] },',
+    "          notify: [{ characteristic: 'FFF0/FFF1', value: Buffer.from([0xE0, event.bytes[0]]) }],",
+    '        };',
+    '      }',
+    '    },',
+    '    onRead(event) {',
+    "      if (event.characteristic === 'FFF0/FFF2') return Buffer.from([0x7E, event.state.counter]);",
+    '    },',
+    '  },',
+    '};',
+  ].join('\n');
+}
+
+const bytesOf = (value) => [...Buffer.from(value, 'base64')];
+
+test('serve-profile --check validates --pack modules, reports hooks and rejects bad packs', async (context) => {
+  const dir = await mkdtemp(join(tmpdir(), 'ble2wifi-cli-pack-check-'));
+  context.after(() => rm(dir, { recursive: true, force: true }));
+  const pack = join(dir, 'hook-pack.mjs');
+  await writeFile(pack, cliPackSource());
+
+  const ok = await runCli(['--check', '--pack', pack]);
+  assert.equal(ok.code, 0, ok.stderr);
+  assert.match(ok.stdout, /OK pack\.hook-demo — Pack 钩子演示（1 个服务 \/ 2 个特征）\[hooks: 2\]/);
+
+  const mixed = await runCli(['--check', '--profile', example, '--pack', pack]);
+  assert.equal(mixed.code, 0, mixed.stderr);
+  assert.match(mixed.stdout, /OK custom\.sensor-demo/);
+  assert.match(mixed.stdout, /OK pack\.hook-demo/);
+  assert.equal(mixed.stdout.match(/^OK /gm).length, 2);
+  assert.match(mixed.stdout, /\[hooks: 2\]/);
+
+  const help = await runCli(['--help']);
+  assert.equal(help.code, 0, help.stderr);
+  assert.match(help.stdout, /--pack <file>/);
+
+  const badName = join(dir, 'bad-hook-name.mjs');
+  await writeFile(badName, cliPackSource().replace('onWrite(event)', 'onBogus(event)'));
+  const nameResult = await runCli(['--check', '--pack', badName]);
+  assert.equal(nameResult.code, 1);
+  assert.match(nameResult.stderr, /bad-hook-name\.mjs/);
+  assert.match(nameResult.stderr, /onBogus/);
+
+  const badType = join(dir, 'bad-hook-type.mjs');
+  await writeFile(badType, `export default { profile: ${JSON.stringify(cliPackProfile())}, hooks: { onWrite: 'not-a-function' } };`);
+  const typeResult = await runCli(['--check', '--pack', badType]);
+  assert.equal(typeResult.code, 1);
+  assert.match(typeResult.stderr, /bad-hook-type\.mjs/);
+  assert.match(typeResult.stderr, /hooks\.onWrite/);
+
+  const badProfile = join(dir, 'bad-profile.mjs');
+  await writeFile(badProfile, "export default { profile: { schemaVersion: 2, id: 'x', name: 'X' } };");
+  const profileResult = await runCli(['--check', '--pack', badProfile]);
+  assert.equal(profileResult.code, 1);
+  assert.match(profileResult.stderr, /bad-profile\.mjs/);
+  assert.match(profileResult.stderr, /校验失败/);
+
+  const missingResult = await runCli(['--check', '--pack', join(dir, 'missing-pack.mjs')]);
+  assert.equal(missingResult.code, 1);
+  assert.match(missingResult.stderr, /missing-pack\.mjs/);
+});
+
+test('serve-profile --pack runs Pack hooks for WS reads and writes', async (context) => {
+  const dir = await mkdtemp(join(tmpdir(), 'ble2wifi-cli-pack-run-'));
+  context.after(() => rm(dir, { recursive: true, force: true }));
+  const pack = join(dir, 'hook-pack.mjs');
+  await writeFile(pack, cliPackSource());
+  const server = await startCli(['--pack', pack]);
+  context.after(() => server.close());
+  const client = await connectClient(server.endpoint);
+  context.after(() => client.socket.close());
+
+  await client.request('scan.start', { scanId: 'pack-scan' });
+  const advert = await client.waitEvent((event) => event.event === 'scan.result');
+  assert.equal(advert.deviceId, PACK_DEVICE_ID);
+  await client.request('scan.stop', { scanId: 'pack-scan' });
+  await client.request('connect', { connectionId: 'c1', deviceId: advert.deviceId });
+
+  const before = await client.request('read', { connectionId: 'c1', serviceUuid: 'FFF0', characteristicUuid: 'FFF2' });
+  assert.deepEqual(bytesOf(before.value), [0x7E, 0x01], 'onRead hook returns state-backed bytes');
+  await client.request('subscribe', { connectionId: 'c1', serviceUuid: 'FFF0', characteristicUuid: 'FFF1', enabled: true });
+  await client.request('write', { connectionId: 'c1', serviceUuid: 'FFF0', characteristicUuid: 'FFF1',
+    withResponse: true, value: Buffer.from([0x2A]).toString('base64') });
+  const notification = await client.waitEvent((event) => event.event === 'notification');
+  assert.deepEqual(bytesOf(notification.value), [0xE0, 0x2A], 'onWrite hook notifies with its computed value');
+  const after = await client.request('read', { connectionId: 'c1', serviceUuid: 'FFF0', characteristicUuid: 'FFF2' });
+  assert.deepEqual(bytesOf(after.value), [0x7E, 0x2A], 'onWrite state is visible to the next onRead');
+  assert.match(server.stdout(), /Device: pack\.hook-demo — Pack 钩子演示.*\[hooks: 2\]/);
+});
+
+test('serve-profile mixes --profile and --pack devices and isolates the hooked pack from the JSON device', async (context) => {
+  const dir = await mkdtemp(join(tmpdir(), 'ble2wifi-cli-pack-mix-'));
+  context.after(() => rm(dir, { recursive: true, force: true }));
+  const pack = join(dir, 'hook-pack.mjs');
+  await writeFile(pack, cliPackSource());
+  const server = await startCli(['--profile', example, '--pack', pack]);
+  context.after(() => server.close());
+  const client = await connectClient(server.endpoint);
+  context.after(() => client.socket.close());
+
+  await client.request('scan.start', { scanId: 'mix' });
+  const first = await client.waitEvent((event) => event.event === 'scan.result');
+  const second = await client.waitEvent((event) => event.event === 'scan.result');
+  assert.deepEqual(new Set([first.deviceId, second.deviceId]),
+    new Set(['6d2c1a90-5e4b-4c1e-9a71-3f8d2b6c4a10', PACK_DEVICE_ID]));
+  await client.request('scan.stop', { scanId: 'mix' });
+
+  await client.request('connect', { connectionId: 'json', deviceId: '6d2c1a90-5e4b-4c1e-9a71-3f8d2b6c4a10' });
+  await client.request('connect', { connectionId: 'pack', deviceId: PACK_DEVICE_ID });
+  // The JSON device uses its declarative rule only: write 01 32 sets temperature 50.
+  const jsonBefore = await client.request('read', { connectionId: 'json', serviceUuid: 'FFE0', characteristicUuid: 'FFE3' });
+  assert.deepEqual(bytesOf(jsonBefore.value), [24, 55]);
+  await client.request('write', { connectionId: 'json', serviceUuid: 'FFE0', characteristicUuid: 'FFE2',
+    withResponse: true, value: Buffer.from([0x01, 0x32]).toString('base64') });
+  const jsonAfter = await client.request('read', { connectionId: 'json', serviceUuid: 'FFE0', characteristicUuid: 'FFE3' });
+  assert.deepEqual(bytesOf(jsonAfter.value), [50, 55], 'JSON device keeps its own rule behaviour');
+
+  // The hooked pack device runs its own hook path without affecting the JSON device.
+  const packBefore = await client.request('read', { connectionId: 'pack', serviceUuid: 'FFF0', characteristicUuid: 'FFF2' });
+  assert.deepEqual(bytesOf(packBefore.value), [0x7E, 0x01]);
+  await client.request('subscribe', { connectionId: 'pack', serviceUuid: 'FFF0', characteristicUuid: 'FFF1', enabled: true });
+  await client.request('write', { connectionId: 'pack', serviceUuid: 'FFF0', characteristicUuid: 'FFF1',
+    withResponse: true, value: Buffer.from([0x2A]).toString('base64') });
+  const note = await client.waitEvent((event) => event.event === 'notification');
+  assert.deepEqual(bytesOf(note.value), [0xE0, 0x2A]);
+  const packAfter = await client.request('read', { connectionId: 'pack', serviceUuid: 'FFF0', characteristicUuid: 'FFF2' });
+  assert.deepEqual(bytesOf(packAfter.value), [0x7E, 0x2A]);
+  const jsonStill = await client.request('read', { connectionId: 'json', serviceUuid: 'FFE0', characteristicUuid: 'FFE3' });
+  assert.deepEqual(bytesOf(jsonStill.value), [50, 55], 'the hooked pack does not change the JSON device state');
+
+  const deviceLines = server.stdout().split('\n').filter((line) => line.startsWith('Device:'));
+  assert.equal(deviceLines.length, 2);
+  assert.equal(deviceLines.filter((line) => line.includes('[hooks: 2]')).length, 1);
+  assert.match(deviceLines.find((line) => line.includes('[hooks: 2]')), /pack\.hook-demo/);
+});
+
+test('serve-profile --pack exits 1 with the pack path for a bad pack', async (context) => {
+  const dir = await mkdtemp(join(tmpdir(), 'ble2wifi-cli-pack-bad-'));
+  context.after(() => rm(dir, { recursive: true, force: true }));
+  const bad = join(dir, 'broken-pack.mjs');
+  await writeFile(bad, 'export default { profile: { schemaVersion: 3, id: "x" } };');
+  const result = await runCli(['--pack', bad]);
+  assert.equal(result.code, 1);
+  assert.match(result.stderr, /broken-pack\.mjs/);
+  assert.match(result.stderr, /校验失败/);
 });

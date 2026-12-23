@@ -1,0 +1,1 @@
+ios/sdk/BLE2WiFi.podspec
