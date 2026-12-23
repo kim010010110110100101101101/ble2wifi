@@ -104,7 +104,7 @@ pod 'BLE2WiFi', :path => '../ble2wifi/ios/sdk', :configurations => ['Debug']
 
 执行 `pod install`，用生成的 `.xcworkspace` 打开项目。
 
-也可从 git tag 直装（仓库根提供 `BLE2WiFi.podspec` 符号链接，已实测 `pod install` 成功）：
+也可从 git tag 直装（仓库根提供 `BLE2WiFi.podspec` 符号链接；`v0.1.1` 已用干净临时 Podfile 实测 `pod install` 成功；最小 locale 下需先设 `LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8`）：
 
 ```ruby
 pod 'BLE2WiFi', :git => 'https://github.com/ble2wifi/ble2wifi.git', :tag => 'v0.1.1', :configurations => ['Debug']

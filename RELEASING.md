@@ -96,6 +96,10 @@ credentials/trusted publishing:
 - **CocoaPods**: `pod lib lint` then `pod trunk push ios/sdk/BLE2WiFi.podspec` (keep the root
   symlink). Before trunk publication, validate `pod 'BLE2WiFi', :git => '<repo>', :tag => 'vX.Y.Z'`
   in a clean temp Podfile; do not advertise an untagged version.
+  On a minimal locale (e.g. `LANG`/`LC_ALL` unset) CocoaPods 1.16.2 + Ruby 3.4 can raise
+  `Unicode Normalization not appropriate for ASCII-8BIT`; run with `LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8`.
+  For `0.1.1`, a clean temp Podfile using `:git => 'file://<repo>', :tag => 'v0.1.1'` resolved
+  `BLE2WiFi (0.1.1)` and completed `pod install`.
 - **Desktop**: sign and notarize macOS builds, and sign/package Windows/Linux artifacts, or ship
   clearly marked unsigned developer archives. Current `npm run package` creates a platform folder,
   not an installer; do not call it a signed installer.

@@ -143,6 +143,9 @@ jobs:
 
       - name: Install CocoaPods dependencies for the iOS Demos
         working-directory: ios/demo
+        env:
+          LANG: en_US.UTF-8
+          LC_ALL: en_US.UTF-8
         run: pod install
 
       - name: Build Swift and Objective-C Demos for iOS Simulator

@@ -17,7 +17,8 @@
 | Android API 审计 | **308 / 308 成员覆盖，0 missing / 0 conflicts**（9 个被 Hook 重映射类型 vs android-35） | `npm run android:api-diff` |
 | Android 模拟器 smoke | 临时 API 35 arm64 AVD：Generic **41 checks**、GattStatus **9 checks**、Echo **PASS**；`--create-avd` 与 CI 用 `--serial --skip-build` 两路径均通过 | `npm run android:smoke -- --avd <新AVD> --create-avd`；日志 `/tmp/android-smoke-final.log`、`/tmp/android-smoke-serial2.log` |
 | iOS Swift 测试 | **13 / 13 通过**（8s 超时仅失败当前请求；非传输断开不关会话） | `npm --prefix simulator run test:ios` |
-| 发布就绪检查 | 无 tag：**28 passed / 0 failed**；带 `--tag v0.1.1` 见发布记录 | `npm run release:check` / `node scripts/release-check.mjs --tag v0.1.1` |
+| 发布就绪检查 | 无 tag：**28 passed / 0 failed**；带 `--tag v0.1.1`：**29 passed / 0 failed** | `npm run release:check` / `node scripts/release-check.mjs --tag v0.1.1` |
+| CocoaPods git-tag 安装 | 干净临时工程使用 `:git => 'file://<repo>', :tag => 'v0.1.1'`，`pod install` 解析 `BLE2WiFi (0.1.1)` 成功（CocoaPods 1.16.2 / Ruby 3.4 需 UTF-8 locale） | 临时 Podfile 实测 |
 | Android 产物法律文件 | AAR `assets/licenses/{LICENSE,NOTICE,THIRD_PARTY_NOTICES.md}`；Hook JAR `META-INF/{LICENSE,NOTICE,THIRD_PARTY_NOTICES.md}`（`unzip`/`jar tf` 实查） | 构建后检查见 CI |
 
 **未因此改变的边界**：外部真实目标 App、Android 实体真机、iOS 真机通用可选能力、Windows 原生 e2e、CI 在真实 GitHub 运行、npm/Maven/CocoaPods 远端发布仍为 BLOCKED / NOT RUN；Android smoke 为模拟器证据，不能替代真机。抓包仍无自动录制器、行为仍无图形编辑器、Electron 仍无签名安装包、UI/核心长文档仍以中文为主。

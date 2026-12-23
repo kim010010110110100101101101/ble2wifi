@@ -57,6 +57,9 @@ Dates are in UTC+8 (Asia/Shanghai).
   Version bumped to `0.1.1`.
 - CI now runs root tooling/examples/package smoke, builds both iOS Demos for the Simulator, runs
   Android JVM tests and the Android API audit, and the release workflow checks packaged legal files.
+- CocoaPods git-tag install was verified from a clean temp Podfile against the local `v0.1.1`
+  tag (`BLE2WiFi (0.1.1)`); CI sets a UTF-8 locale for `pod install` to avoid a Ruby 3.4/
+  CocoaPods 1.16 minimal-locale normalization error.
 
 ### Fixed
 

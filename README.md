@@ -157,7 +157,7 @@ iPhone 真机通过局域网连接时，在 Electron 选择 Mac 的局域网网�
 - **CI / 发布**：[.github/workflows/ci.yml](.github/workflows/ci.yml)（Node/UI/Swift/Android 构建）、[release.yml](.github/workflows/release.yml)（`v*` tag 触发 draft release 与产物）；本地检查 `npm run release:check`。
 - **维护与社区**：[RELEASING.md](RELEASING.md)（发布/脱敏/registry 手册）、[CONTRIBUTING.md](CONTRIBUTING.md)、[SUPPORT.md](SUPPORT.md)、[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)、[SECURITY.md](SECURITY.md)；Issue/PR 模板与 CODEOWNERS 位于 [.github](.github)。
 - **包**：`simulator` 可 `npm pack`（`ble2wifi-serve-profile` / `ble2wifi-capture` bins）；Electron `npm run package` 可打包；Podspec 与 Android Maven POM 已补全元数据；本地产物已实测。
-- **尚未实际发布**：无 git remote、无 registry 凭据，未 push/tag/npm publish/Maven 远端发布；仓库 URL 暂按 `https://github.com/ble2wifi/ble2wifi` 假设，若实际不同需统一替换。详见 [open-source-readiness-plan.md](docs/open-source-readiness-plan.md)。
+- **发布状态**：本地已删除过期 `v0.1.0` tag 并创建 `v0.1.1`，本地用 `pod 'BLE2WiFi', :git => '<本地仓库>', :tag => 'v0.1.1'` 的干净临时 Podfile 实测 `pod install` 成功（CocoaPods 1.16.2；最小 locale 下需 `LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8`）；Git 历史中的旧身份与未脱敏记录已重写清理。**尚未实际公开**：无 git remote、无 registry 凭据，未 push、未跑真实 GitHub Actions、未 npm publish/Maven 远端发布；仓库 URL 仍按 `https://github.com/ble2wifi/ble2wifi` 假设，若实际不同需统一替换。详见 [open-source-readiness-plan.md](docs/open-source-readiness-plan.md) 与 [RELEASING.md](RELEASING.md)。
 
 ## 能力边界
 
