@@ -90,8 +90,8 @@ Notes:
 - Do not commit generated or local files: `node_modules/`, `.build/`, `.swiftpm/`, `build/`,
   `.gradle/`, `electron/out/`, `electron/test-results/`, `electron/playwright-report/`, `Pods/`,
   `DerivedData/`, `local.properties`, logs or archives produced by `npm pack`/Gradle.
-- Repository URLs in manifests and metadata assume `https://github.com/ble2wifi/ble2wifi`; if
-  the canonical repository changes, update them consistently (also see `scripts/release-check.mjs`).
+- If the canonical repository URL changes, update the manifests, metadata and
+  `scripts/release-check.mjs` together.
 - Keep generated artifacts out of releases: release workflows build artifacts in CI and never
   execute `npm publish` or Maven deployment (there are no registry credentials in the repository).
 

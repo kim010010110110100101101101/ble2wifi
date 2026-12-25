@@ -24,7 +24,7 @@ gradlePlugin {
     }
 }
 
-// Maven coordinates assume the canonical repository https://github.com/ble2wifi/ble2wifi;
+// Maven coordinates assume the canonical repository https://github.com/kim010010110110100101101101/ble2wifi;
 // update the URLs below if the project moves. Nothing here publishes to a remote registry:
 // `publish` only writes to the local demo repository configured in ../build.gradle.
 publishing {
@@ -32,7 +32,7 @@ publishing {
         pom {
             name = 'BLE2WiFi Android Gradle Hook Plugin'
             description = 'Java Gradle plugin (dev.ble2wifi.hook) that rewrites host App BLE calls to the BLE2WiFi mock runtime.'
-            url = 'https://github.com/ble2wifi/ble2wifi'
+            url = 'https://github.com/kim010010110110100101101101/ble2wifi'
             licenses {
                 license {
                     name = 'The Apache License, Version 2.0'
@@ -43,13 +43,13 @@ publishing {
                 developer {
                     id = 'ble2wifi'
                     name = 'BLE2WiFi contributors'
-                    url = 'https://github.com/ble2wifi/ble2wifi'
+                    url = 'https://github.com/kim010010110110100101101101/ble2wifi'
                 }
             }
             scm {
-                connection = 'scm:git:https://github.com/ble2wifi/ble2wifi.git'
-                developerConnection = 'scm:git:ssh://git@github.com/ble2wifi/ble2wifi.git'
-                url = 'https://github.com/ble2wifi/ble2wifi'
+                connection = 'scm:git:https://github.com/kim010010110110100101101101/ble2wifi.git'
+                developerConnection = 'scm:git:ssh://git@github.com/kim010010110110100101101101/ble2wifi.git'
+                url = 'https://github.com/kim010010110110100101101101/ble2wifi'
             }
         }
     }

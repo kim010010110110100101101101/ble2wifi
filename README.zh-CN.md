@@ -159,12 +159,12 @@ iPhone 真机通过局域网连接时，在 Electron 选择 Mac 的局域网网�
 - **CI / 发布**：[.github/workflows/ci.yml](.github/workflows/ci.yml)（Node/UI/Swift/Android 构建）、[release.yml](.github/workflows/release.yml)（`v*` tag 触发 draft release 与产物）；本地检查 `npm run release:check`。
 - **维护与社区**：[RELEASING.md](RELEASING.md)（发布/脱敏/registry 手册）、[CONTRIBUTING.md](CONTRIBUTING.md)、[SUPPORT.md](SUPPORT.md)、[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)、[SECURITY.md](SECURITY.md)；Issue/PR 模板与 CODEOWNERS 位于 [.github](.github)。
 - **包**：`simulator` 可 `npm pack`（`ble2wifi-serve-profile` / `ble2wifi-capture` bins）；Electron `npm run package` 可打包；Podspec 与 Android Maven POM 已补全元数据；本地产物已实测。
-- **发布状态**：本地已删除过期 `v0.1.0` tag 并创建 `v0.1.1`，本地用 `pod 'BLE2WiFi', :git => '<本地仓库>', :tag => 'v0.1.1'` 的干净临时 Podfile 实测 `pod install` 成功（CocoaPods 1.16.2；最小 locale 下需 `LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8`）；Git 历史中的旧身份与未脱敏记录已重写清理。**尚未实际公开**：无 git remote、无 registry 凭据，未 push、未跑真实 GitHub Actions、未 npm publish/Maven 远端发布；仓库 URL 仍按 `https://github.com/ble2wifi/ble2wifi` 假设，若实际不同需统一替换。详见 [open-source-readiness-plan.md](docs/open-source-readiness-plan.zh-CN.md) 与 [RELEASING.md](RELEASING.md)。
+- **发布状态**：源代码与 Git 标签可从本 GitHub 仓库获取。已在全新的 CocoaPods 项目中验证通过 Git 标签安装 `0.1.1`。打包、发布到包仓库及签名流程见 [RELEASING.md](RELEASING.md)。
 
 ## 能力边界
 
 - 一次运行可模拟多台通用设备（联调台“多设备模式”多选；server `devices` 数组；每台支持多条 GATT 连接，上限 16）；单设备/legacy 路径保持。多设备时 UI 手动通知禁用（后端按 link.deviceId 路由可用），设备状态按 deviceId 隔离。
 - 只模拟接入 BLE2WiFi SDK/Hook 的 App 所调用的 GATT 行为；不模拟真实射频/HCI、SMP 配对/链路加密、系统配对弹窗、后台 BLE、HID/ANCS/系统服务、音频、真实 GATT prepare/execute 长写分段或真实 ATT MTU 交换。通用设备支持每 link MTU 分片（`offset/final`，≤8192 B 总值，SDK 自动分片；默认仍 512 B，Legacy 仍固定 512 B）；Android bond 广播为 Mock 近似（BONDING/BONDED + receiver 代理），API 35 标准 action 被拒时走私有 action。
 - 可选扩展操作（pair/descriptor.*/indication.ack/mtu.request）由通用设备驱动实现并已计入 iOS/Android SDK 映射；默认关闭时保持旧行为。旧 SDK 或自定义 WS 客户端仍可忽略附加字段，编码细节见 [DeviceProfile v3](docs/device-profile-v3.zh-CN.md) 与 [验收记录](protocol/ACCEPTANCE.zh-CN.md)。
-- Round 4 边界：Pack 是受信任本地代码（无沙箱），Electron 导入为会话级只读且不持久化；抓包只支持 `ble2wifi-capture/v1` WS 转录，不解析 btsnoop/HCI；SDK 自检是静态扫描（可能漏反射/动态调用）；真实目标 App/Android 真机验收仍 BLOCKED；CI 未在真实 GitHub 上跑过，发布未实际执行。
+- Round 4 边界：Pack 是受信任本地代码（无沙箱），Electron 导入为会话级只读且不持久化；抓包只支持 `ble2wifi-capture/v1` WS 转录，不解析 btsnoop/HCI；SDK 自检是静态扫描（可能漏反射/动态调用）；真实目标 App/Android 真机验收仍 BLOCKED。
 - Round 3 边界：真实 SMP/系统配对、真实 ATT MTU/分段、Windows/Linux 原生 e2e、图形化行为编辑器未做（仅行为模板插入）；未拆分 `BridgeBle.java`/`device.mjs`/`bridge.mjs` 大文件、无 TypeScript/JSDoc typecheck；lint 仅 JS/ESM。

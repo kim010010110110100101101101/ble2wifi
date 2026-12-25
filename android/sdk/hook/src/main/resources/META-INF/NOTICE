@@ -18,7 +18,5 @@ Third-party components and their licenses are listed in
 THIRD_PARTY_NOTICES.md. They are not part of the BLE2WiFi work and remain
 under their own licenses.
 
-The canonical upstream repository is assumed to be
-https://github.com/ble2wifi/ble2wifi. Update the repository references in
-package manifests, the podspec and Gradle POM metadata if the repository
-moves.
+The upstream repository is
+https://github.com/kim010010110110100101101101/ble2wifi.

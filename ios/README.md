@@ -111,9 +111,9 @@ Run `pod install` and open the project with the generated `.xcworkspace`.
 You can also install directly from a git tag (the repository root provides a `BLE2WiFi.podspec` symlink; `v0.1.1` has been verified with `pod install` from a clean temporary Podfile; under a minimal locale, set `LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8` first):
 
 ```ruby
-pod 'BLE2WiFi', :git => 'https://github.com/ble2wifi/ble2wifi.git', :tag => 'v0.1.1', :configurations => ['Debug']
+pod 'BLE2WiFi', :git => 'https://github.com/kim010010110110100101101101/ble2wifi.git', :tag => 'v0.1.1', :configurations => ['Debug']
 # Or explicitly specify the podspec in the subdirectory:
-# pod 'BLE2WiFi', :git => 'https://github.com/ble2wifi/ble2wifi.git', :tag => 'v0.1.1',
+# pod 'BLE2WiFi', :git => 'https://github.com/kim010010110110100101101101/ble2wifi.git', :tag => 'v0.1.1',
 #     :podspec => 'ios/sdk/BLE2WiFi.podspec', :configurations => ['Debug']
 ```
 

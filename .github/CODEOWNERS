@@ -1,9 +1,1 @@
-# Replace @ble2wifi/maintainers with the actual GitHub team or users once the public
-# repository exists; GitHub cannot assign ownership to a team that is not in the org.
-* @ble2wifi/maintainers
-
-/simulator/ @ble2wifi/maintainers
-/electron/ @ble2wifi/maintainers
-/ios/ @ble2wifi/maintainers
-/android/ @ble2wifi/maintainers
-/.github/ @ble2wifi/maintainers
+* @kim010010110110100101101101

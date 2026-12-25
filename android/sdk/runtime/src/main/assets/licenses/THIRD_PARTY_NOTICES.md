@@ -6,8 +6,7 @@ they apply. It is informational: each component remains under its own license, a
 license text shipped with that component governs. Full transitive trees can be inspected with
 `npm ls --all` (JavaScript) and `./gradlew -p sdk dependencies` (Android).
 
-Repository URL references assume `https://github.com/ble2wifi/ble2wifi`. Replace them if the
-project is hosted elsewhere; this does not change any license terms.
+Upstream repository: `https://github.com/kim010010110110100101101101/ble2wifi`.
 
 ## Runtime and distributed components
 

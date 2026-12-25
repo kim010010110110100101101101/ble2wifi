@@ -65,7 +65,7 @@ Based on the previous review's conclusions, implement item by item in the follow
 - New/updated tests: simulator 151→191 (+40), Electron 75→79 (+4), UI 37→41 (+4), tools +11; all passing.
 - Delivered documentation: `docs/hooks-and-packs.md`, `docs/capture-format.md`, `docs/sdk-coverage.md`, `docs/real-device-acceptance.md`, `docs/real-device-acceptance-results.md`, `README.en.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md`.
 - Still require remote access / credentials / manual action: GitHub remote/push/tag, real GitHub Actions, npm publish, Maven remote, pod trunk push; external real target App and Android physical device acceptance.
-- The repository URL is currently assumed to be `https://github.com/ble2wifi/ble2wifi`; replace it consistently if the actual URL differs.
+- The canonical repository is `https://github.com/kim010010110110100101101101/ble2wifi`.
 
 ## Independent review fixes (round4-reviewer)
 

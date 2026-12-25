@@ -65,7 +65,7 @@
 - 新增/更新测试：simulator 151→191（+40），Electron 75→79（+4），UI 37→41（+4），tools +11；全部通过。
 - 交付文档：`docs/hooks-and-packs.md`、`docs/capture-format.md`、`docs/sdk-coverage.md`、`docs/real-device-acceptance.md`、`docs/real-device-acceptance-results.md`、`README.en.md`、`CONTRIBUTING.md`、`SECURITY.md`、`CHANGELOG.md`。
 - 仍需远程/凭据/人工：GitHub remote/push/tag、真实 GitHub Actions、npm publish、Maven 远端、pod trunk push；外部真实目标 App 与 Android 真机验收。
-- 仓库 URL 暂假设 `https://github.com/ble2wifi/ble2wifi`；如实际不同需统一替换。
+- 项目仓库为 `https://github.com/kim010010110110100101101101/ble2wifi`。
 
 ## 独立审查修复（round4-reviewer）
 

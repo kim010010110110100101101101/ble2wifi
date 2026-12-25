@@ -6,10 +6,9 @@ creates a **draft** GitHub Release; it does not publish to npm, Maven or CocoaPo
 
 ## 0. Before the first public push
 
-1. **Choose the real repository and namespace.** The tree currently assumes
-   `https://github.com/ble2wifi/ble2wifi`, group id `dev.ble2wifi`, and package names
-   `ble2wifi-*`. Replace the URL in manifests, Podspec/POM metadata, workflows, README files,
-   `NOTICE`, `SECURITY.md`, `SUPPORT.md`, `CODE_OF_CONDUCT.md` and `.github/CODEOWNERS` if needed.
+1. **Verify the repository and namespace.** The canonical repository is
+   `https://github.com/kim010010110110100101101101/ble2wifi`. The Android group ID is
+   `dev.ble2wifi`, and Node package names use the `ble2wifi-*` prefix.
 2. **Sanitize git history before any public push.** This working repository was sanitized for the
    `0.1.1` preparation: all 15 existing commits were rewritten to author/committer
    `BLE2WiFi contributors <contributors@ble2wifi.invalid>`, the old unredacted acceptance record
@@ -24,8 +23,8 @@ creates a **draft** GitHub Release; it does not publish to npm, Maven or CocoaPo
    If you add commits with a personal identity or merge an older fork, re-sanitize before pushing
    (e.g. `git filter-repo --mailmap mailmap.txt` or publish a fresh sanitized history). Never push
    old `.git` bundles/tags or backup refs containing pre-sanitization data.
-3. **Set repository access, branch protection and private vulnerability reporting** on the real
-   GitHub repository. Update `.github/CODEOWNERS` to an actual team/account.
+3. **Review repository access, branch protection and private vulnerability reporting** in GitHub
+   settings. Keep `.github/CODEOWNERS` current when maintainers change.
 
 ## 1. Local/CI gates
 

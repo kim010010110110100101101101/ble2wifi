@@ -14,7 +14,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const REPO = 'https://github.com/ble2wifi/ble2wifi';
+const REPO = 'https://github.com/kim010010110110100101101101/ble2wifi';
 const SIMULATOR_URL = REPO;
 
 const HELP = [
@@ -91,7 +91,7 @@ function requireFiles(label, rels) {
 
 console.log('BLE2WiFi release readiness check');
 console.log(`root: ${root}`);
-console.log(`assumed repository: ${REPO} (replace URLs in manifests if the project moves)`);
+console.log(`repository: ${REPO}`);
 
 // ---------------------------------------------------------------------------
 // 1. Required files
@@ -469,10 +469,10 @@ await check('simulator/package.json is publishable metadata', () => {
   assert(simulatorPkg.name === 'ble2wifi-simulator', `unexpected name: ${simulatorPkg.name}`);
   assert(simulatorPkg.private !== true, 'simulator package must not be private');
   assert(simulatorPkg.license === 'Apache-2.0', `license is ${simulatorPkg.license}`);
-  assert(simulatorPkg.repository?.url?.includes('github.com/ble2wifi/ble2wifi'), 'repository URL is not the assumed repository');
+  assert(simulatorPkg.repository?.url === `git+${REPO}.git`, 'simulator repository URL differs from the canonical URL');
   assert(simulatorPkg.repository?.directory === 'simulator', 'repository.directory must be simulator');
-  assert(simulatorPkg.homepage?.includes('github.com/ble2wifi/ble2wifi'), 'homepage is not the assumed repository');
-  assert(simulatorPkg.bugs?.url?.includes('github.com/ble2wifi/ble2wifi/issues'), 'bugs.url is not the assumed repository');
+  assert(simulatorPkg.homepage === `${REPO}#readme`, 'simulator homepage differs from the canonical README URL');
+  assert(simulatorPkg.bugs?.url === `${REPO}/issues`, 'simulator bugs.url differs from the canonical issues URL');
   assert(String(simulatorPkg.engines?.node || '').includes('22.12'), 'engines.node must require Node >=22.12');
   assert(simulatorPkg.bin?.['ble2wifi-serve-profile'] === 'serve-profile.mjs', 'bin must expose ble2wifi-serve-profile -> serve-profile.mjs');
   assert(simulatorPkg.bin?.['ble2wifi-capture'] === 'capture-cli.mjs', 'bin must expose ble2wifi-capture -> capture-cli.mjs');
@@ -492,7 +492,7 @@ await check('electron/package.json is complete and private', () => {
   assert(electronPkg.private === true, 'electron package must stay private');
   assert(electronPkg.license === 'Apache-2.0', `license is ${electronPkg.license}`);
   assert(electronPkg.repository?.directory === 'electron', 'repository.directory must be electron');
-  assert(electronPkg.repository?.url?.includes('github.com/ble2wifi/ble2wifi'), 'repository URL is not the assumed repository');
+  assert(electronPkg.repository?.url === `git+${REPO}.git`, 'electron repository URL differs from the canonical URL');
   for (const script of ['start', 'lint', 'test', 'test:ui', 'package']) assert(electronPkg.scripts?.[script], `missing script: ${script}`);
   for (const resource of ['../LICENSE', '../NOTICE', '../THIRD_PARTY_NOTICES.md']) {
     assert(electronPkg.scripts.package.includes(`--extra-resource=${resource}`), `package script must bundle ${resource}`);
@@ -566,14 +566,16 @@ await check('Podspec metadata is complete', () => {
     /spec\.version\s*=\s*'\d+\.\d+\.\d+'/,
     /spec\.summary\s*=\s*'Core Bluetooth-compatible/,
     /spec\.description\s*=\s*<<~DESC/,
-    /spec\.homepage\s*=\s*'https:\/\/github\.com\/ble2wifi\/ble2wifi'/,
     /spec\.license\s*=\s*\{\s*:type\s*=>\s*'Apache-2\.0'/,
     /spec\.author\s*=\s*\{\s*'BLE2WiFi contributors'/,
-    /spec\.source\s*=\s*\{\s*:git\s*=>\s*'https:\/\/github\.com\/ble2wifi\/ble2wifi\.git',\s*:tag\s*=>\s*"v#\{spec\.version\}"\s*\}/,
     /spec\.frameworks\s*=\s*'CoreBluetooth',\s*'Network'/,
     /core\.source_files\s*=\s*'\{Sources,ios\/sdk\/Sources\}\/BLE2WiFi\/\*\.swift'/,
     /thinkcar\.source_files\s*=\s*'\{Sources,ios\/sdk\/Sources\}\/Thinkcar\/\*\.\{m,h\}'/,
   ]) assert(pattern.test(text), `podspec missing/incorrect: ${pattern}`);
+  const homepage = text.match(/spec\.homepage\s*=\s*'([^']+)'/)?.[1];
+  const source = text.match(/spec\.source\s*=\s*\{\s*:git\s*=>\s*'([^']+)',\s*:tag\s*=>\s*"v#\{spec\.version\}"\s*\}/)?.[1];
+  assert(homepage === REPO, 'podspec homepage differs from the canonical URL');
+  assert(source === `${REPO}.git`, 'podspec source must use the canonical Git URL and version tag');
   assert(!text.includes('example.invalid'), 'podspec still contains example.invalid');
   assert(existsSync(join(root, 'BLE2WiFi.podspec')), 'root BLE2WiFi.podspec symlink missing (git-tag CocoaPods installs)');
   assert(realpathSync(join(root, 'BLE2WiFi.podspec')) === realpathSync(join(root, 'ios/sdk/BLE2WiFi.podspec')), 'root podspec must link to ios/sdk/BLE2WiFi.podspec');
@@ -585,8 +587,8 @@ await check('Podspec metadata is complete', () => {
 await check('Android runtime POM metadata', () => {
   const text = read('android/sdk/runtime/build.gradle');
   for (const marker of ["artifactId = 'runtime'", "groupId = 'dev.ble2wifi'", 'pom {', 'name =', 'description =',
-    "url = 'https://github.com/ble2wifi/ble2wifi'", 'licenses {', "The Apache License, Version 2.0", 'developers {', 'scm {',
-    "scm:git:https://github.com/ble2wifi/ble2wifi.git"]) {
+    `url = '${REPO}'`, 'licenses {', "The Apache License, Version 2.0", 'developers {', 'scm {',
+    `scm:git:${REPO}.git`]) {
     assert(text.includes(marker), `runtime/build.gradle missing: ${marker}`);
   }
   return 'name/description/url/licenses/developers/scm present';
@@ -594,8 +596,8 @@ await check('Android runtime POM metadata', () => {
 await check('Android hook POM metadata', () => {
   const text = read('android/sdk/hook/build.gradle');
   for (const marker of ['id = \'dev.ble2wifi.hook\'', 'pom {', 'name =', 'description =',
-    "url = 'https://github.com/ble2wifi/ble2wifi'", 'licenses {', "The Apache License, Version 2.0", 'developers {', 'scm {',
-    "scm:git:https://github.com/ble2wifi/ble2wifi.git", 'withType(MavenPublication)']) {
+    `url = '${REPO}'`, 'licenses {', "The Apache License, Version 2.0", 'developers {', 'scm {',
+    `scm:git:${REPO}.git`, 'withType(MavenPublication)']) {
     assert(text.includes(marker), `hook/build.gradle missing: ${marker}`);
   }
   return 'name/description/url/licenses/developers/scm present';

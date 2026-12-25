@@ -11,8 +11,8 @@ Please do **not** open a public issue for suspected vulnerabilities or include e
 public discussions.
 
 1. Use GitHub's private vulnerability reporting for this repository (the **Security** tab →
-   **Report a vulnerability** / Security Advisory) when available. For the assumed canonical
-   repository this is <https://github.com/ble2wifi/ble2wifi/security/advisories/new>.
+   **Report a vulnerability** / Security Advisory) when available.
+   <https://github.com/kim010010110110100101101101/ble2wifi/security/advisories/new>
 2. If private reporting is not enabled, contact the maintainers through the private contact
    channel listed on the repository profile or in the latest release notes.
 3. Include the affected component and version, environment (OS, Node/Xcode/JDK), a minimal

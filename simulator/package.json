@@ -4,13 +4,13 @@
   "description": "BLE2WiFi headless BLE peripheral simulator: JSON DeviceProfile v3 runtime, GATT/WebSocket server, legacy VCI diagnostic packs, and the serve-profile CLI.",
   "license": "Apache-2.0",
   "author": "BLE2WiFi contributors",
-  "homepage": "https://github.com/ble2wifi/ble2wifi#readme",
+  "homepage": "https://github.com/kim010010110110100101101101/ble2wifi#readme",
   "bugs": {
-    "url": "https://github.com/ble2wifi/ble2wifi/issues"
+    "url": "https://github.com/kim010010110110100101101101/ble2wifi/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ble2wifi/ble2wifi.git",
+    "url": "git+https://github.com/kim010010110110100101101101/ble2wifi.git",
     "directory": "simulator"
   },
   "keywords": [

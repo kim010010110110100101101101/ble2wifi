@@ -75,8 +75,7 @@ Dates are in UTC+8 (Asia/Shanghai).
 
 - `simulator/package.json` now publishes only runtime modules, packs, fixtures, schema and the
   CLIs (tests and repo-only verification scripts are excluded).
-- Package, Podspec, Gradle POM and workflow metadata use the assumed canonical repository
-  `https://github.com/ble2wifi/ble2wifi`; update these URLs if the repository moves.
+- Package, Podspec and Gradle POM metadata link to the public GitHub repository.
 - Documentation indexes updated for `docs/hooks-and-packs.md`, `docs/capture-format.md`,
   `docs/sdk-coverage.md`, `docs/real-device-acceptance.md` and the open-source readiness plan.
 - Contributor, support and release guides describe English-primary docs, matching `.zh-CN.md`
@@ -145,5 +144,5 @@ Dates are in UTC+8 (Asia/Shanghai).
   SDK tests with temporary simulators, Android build and emulator smoke checks, and the
   [acceptance record](protocol/ACCEPTANCE.md).
 
-[0.1.1]: https://github.com/ble2wifi/ble2wifi/releases/tag/v0.1.1
-[0.1.0]: https://github.com/ble2wifi/ble2wifi/releases/tag/v0.1.0
+[0.1.1]: https://github.com/kim010010110110100101101101/ble2wifi/releases/tag/v0.1.1
+[0.1.0]: https://github.com/kim010010110110100101101101/ble2wifi/releases/tag/v0.1.0

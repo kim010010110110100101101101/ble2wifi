@@ -32,8 +32,8 @@ temporarily/permanently restrict participation when this code is violated.
 ## Reporting and enforcement
 
 Report conduct concerns privately to the maintainers through the repository security advisory
-channel at <https://github.com/ble2wifi/ble2wifi/security/advisories/new> (replace the assumed
-repository URL if the project is hosted elsewhere). Do not include unrelated personal data.
+channel at <https://github.com/kim010010110110100101101101/ble2wifi/security/advisories/new>.
+Do not include unrelated personal data.
 
 Maintainers will acknowledge reports as soon as practical, keep them confidential, and decide
 on proportionate action. A maintainer who is involved in a report must not participate in its

@@ -9,15 +9,15 @@ Pod::Spec.new do |spec|
     local development and integration testing and does not emulate radio hardware,
     the system pairing UI or background BLE.
   DESC
-  spec.homepage = 'https://github.com/ble2wifi/ble2wifi'
+  spec.homepage = 'https://github.com/kim010010110110100101101101/ble2wifi'
   # The full license text lives at the repository root (../../LICENSE). :file is omitted because
   # that relative path differs between local `:path` installs and git-tag installs; type-only is
   # accepted by CocoaPods lint/trunk and the root LICENSE is still included in the repository.
   spec.license = { :type => 'Apache-2.0' }
-  spec.author = { 'BLE2WiFi contributors' => 'https://github.com/ble2wifi/ble2wifi/issues' }
+  spec.author = { 'BLE2WiFi contributors' => 'https://github.com/kim010010110110100101101101/ble2wifi/issues' }
   # Release tags are v<version> (for example v0.1.1). If the repository moves,
   # update homepage/source here and the repository URLs in the npm/Gradle metadata.
-  spec.source = { :git => 'https://github.com/ble2wifi/ble2wifi.git', :tag => "v#{spec.version}" }
+  spec.source = { :git => 'https://github.com/kim010010110110100101101101/ble2wifi.git', :tag => "v#{spec.version}" }
   # This podspec lives in the ios/sdk subdirectory of a monorepo. With
   # `pod 'BLE2WiFi', :path => '../sdk'` the pod root is this directory; when the
   # pod is installed from the git tag the root is the repository root. The brace

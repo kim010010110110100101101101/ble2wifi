@@ -27,7 +27,7 @@
 
 **未因此改变的边界**：外部真实目标 App、Android 实体真机、iOS 真机通用可选能力、Windows 原生 e2e、CI 在真实 GitHub 运行、npm/Maven/CocoaPods 远端发布仍为 BLOCKED / NOT RUN；Android smoke 为模拟器证据，不能替代真机。抓包仍无自动录制器、行为仍无图形编辑器、Electron 仍无签名安装包。界面外壳、CLI/后端诊断、文档、测试标题与源码注释现为英文默认并带中文切换/翻译；内置设备/Profile/规则名与 schema 说明为英文专有数据名，不做机器翻译。验收证据中作为历史实测记录保留的原始中文 stdout 不伪译；示例源码注释与用户数据不会被改写。原本已是英文的后端消息在中文模式下仍为英文；iOS Demo 使用内嵌词典而非 `.lproj` 资源，因此 `ios/demo/Info.plist` 权限说明保持英文。
 
-**历史与 tag 处理**：原先 15 个本地提交已重写，作者/committer 统一为 `BLE2WiFi contributors <contributors@ble2wifi.invalid>`，旧版未脱敏记录已从历史树替换，旧 refs/original 与对象已清理；过期的 `v0.1.0` tag 已删除，本次修复提交使用 `v0.1.1` tag（仅本地，未 push）。**公开仓库前仍需人工**：确认真实 GitHub 仓库/命名空间并替换假设 URL/CODEOWNERS；实际 push、registry 凭据与签名/公证；真实目标 App/真机验收。
+**历史与 tag 处理**：原先 15 个本地提交已重写，作者/committer 统一为 `BLE2WiFi contributors <contributors@ble2wifi.invalid>`，旧版未脱敏记录已从历史树替换，旧 refs/original 与对象已清理；过期的 `v0.1.0` tag 已在准备 `v0.1.1` 时删除。
 
 ## 最新验证：2026-12-23 Round 4（开源化收尾）
 
@@ -63,7 +63,7 @@ Node/Swift/UI 自动测试合计 **324 项通过**（191 + 79 + 41 + 13），0 �
 ### Round 4 边界与未验证
 
 - **真实目标 App 验收 BLOCKED**：没有外部宿主 App；本轮 iPhone 16 仅验证仓库 Swift/ObjC Demo 的 Legacy VCI/ELM327/ECU 路径（4 次 smoke PASS），不覆盖通用可选能力（pair/descriptor/indicate/MTU/长写/故障注入/多设备）、手工 UI、权限/前后台/长稳；**Android 真机 BLOCKED**（adb 无设备）。
-- **未实际发布**：无 git remote、无 registry 凭据；未 push/tag、未真实触发 GitHub Actions、未 npm publish / Maven 远端 / pod trunk push。仓库 URL 假设 `https://github.com/ble2wifi/ble2wifi`，如实际不同需替换。
+- **本次验收时的发布状态**：验收在本地完成。源代码与 Git 标签的当前状态见 [GitHub 仓库](https://github.com/kim010010110110100101101101/ble2wifi)，包仓库发布流程见 [RELEASING.md](../RELEASING.md)。
 - 抓包只支持 `ble2wifi-capture/v1` WS 转录，不是 btsnoop/HCI 解析；Electron 外部 Pack 为会话级只读，不持久化，单文件导入不支持相对 import；SDK 自检为静态扫描（反射/动态调用可能漏报）。
 - CI workflow 已通过 PyYAML/actionlint 本地校验，但未在 GitHub 上实际运行；Windows 未验证；Android 模拟器本轮未重跑（只重跑 Gradle 构建）。
 

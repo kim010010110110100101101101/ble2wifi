@@ -8,10 +8,6 @@ Android apps connect to them through the bundled SDK/Hook, which redirect CoreBl
 BLE calls to the simulator. A native WS client can also use the [protocol v1](protocol/README.md)
 directly.
 
-> **Repository URL:** the manifests, Podspec, Gradle POM metadata and workflows assume
-> `https://github.com/ble2wifi/ble2wifi`. Replace those references if the project is hosted
-> elsewhere.
-
 ## Interface and documentation language
 
 - **Desktop UI**: English is the default on first launch. Use the **English / 简体中文** selector in the top bar to switch the whole workbench instantly; the choice is saved in `localStorage` under `ble2wifi.ui.language` and restored at the next launch, without restarting the listener.
@@ -48,7 +44,7 @@ Requirements: Node.js **22.12+** and npm. Building the SDK demos additionally ne
 (iOS) or JDK 17 + Android SDK 35 (Android).
 
 ```sh
-git clone https://github.com/ble2wifi/ble2wifi.git
+git clone https://github.com/kim010010110110100101101101/ble2wifi.git
 cd ble2wifi
 
 # Desktop workbench (installs the local simulator into electron/node_modules)
@@ -149,7 +145,7 @@ See the [iOS guide](ios/README.md) for the full hooking instructions and LAN per
 pod 'BLE2WiFi', :path => '../sdk', :configurations => ['Debug']
 ```
 
-Git-tag install also works: `pod 'BLE2WiFi', :git => 'https://github.com/ble2wifi/ble2wifi.git', :tag => 'v0.1.1', :configurations => ['Debug']` (root `BLE2WiFi.podspec` symlink; `:podspec => 'ios/sdk/BLE2WiFi.podspec'` also works). Not yet on CocoaPods trunk.
+Git-tag install also works: `pod 'BLE2WiFi', :git => 'https://github.com/kim010010110110100101101101/ble2wifi.git', :tag => 'v0.1.1', :configurations => ['Debug']` (root `BLE2WiFi.podspec` symlink; `:podspec => 'ios/sdk/BLE2WiFi.podspec'` also works). Not yet on CocoaPods trunk.
 
 ```swift
 #if BLE2WIFI
@@ -258,7 +254,9 @@ Release metadata and CI live in [`.github/workflows`](.github/workflows); run `n
 
 ## Release status
 
-Local preparation for `0.1.1`: the stale `v0.1.0` tag was removed, history was sanitized and a local `v0.1.1` tag exists; a clean CocoaPods temp project resolved `BLE2WiFi (0.1.1)` from the local tag. No git remote, registry credentials, push, real GitHub Actions run, npm publish, Maven deployment or CocoaPods trunk push has been performed yet; the repository URL and CODEOWNERS team are placeholders. See [RELEASING.md](RELEASING.md).
+Source and Git tags are available through this GitHub repository. A clean CocoaPods project
+verified the `0.1.1` Git-tag installation. See [RELEASING.md](RELEASING.md) for packaging,
+registry publication and signing.
 
 ## License
 
