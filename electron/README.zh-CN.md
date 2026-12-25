@@ -28,7 +28,7 @@ npm start
 - **校验 JSON** 调用后端 `bridge.validateDevice(profile)`（`compileDeviceProfile`），返回服务/特征数；语义错误（未知特征引用等）在保存前直接显示；校验不保存、不改草稿。
 - 内置设备只读；运行中的当前设备禁止保存或删除，其他设备可继续编辑；停止监听后可保存/删除。
 - 自定义设备保存在与 `mock-rules.json` 同目录的 `devices.json`（独立 Mock 库同样隔离）。载入失败时全部自定义设备不启用、内置模板仍可用，并在设备库/联调台显示 warning。
-- **外部 Pack 与抓包导入（Round 4）**：设备库工具栏 **导入 Pack** 可加载受信任的 `.mjs`（单文件源码，主进程执行 hooks；只读、`Pack`/`hooks N` 徽标、仅本次会话有效，不写 `devices.json`）；**导入抓包** 把 `ble2wifi-capture/v1` JSON 还原为未保存的 GATT 骨架草稿（含当前值；需补 behavior 再保存）。详见 [hooks / Pack](../docs/hooks-and-packs.zh-CN.md)、[抓包格式](../docs/capture-format.zh-CN.md)。
+- **外部 Pack 与抓包导入（Round 4）**：设备库工具栏 **导入 Pack** 可加载受信任的 `.mjs`（单文件源码，主进程执行 hooks；只读、`Pack`/`hooks N` 徽标、仅本次会话有效，不写 `devices.json`）；**导入抓包** 把 `ble2wifi-capture/v1` JSON 还原为未保存的 GATT 骨架草稿（含当前值；需补 behavior 再保存）。详见 [hooks / Pack](../examples/hooks-pack/README.zh-CN.md)、[抓包格式](../docs/capture-format.zh-CN.md)。
 - **设备包交换与行为模板（Round 3）**：设备编辑器工具栏支持 **导入 JSON** / **导出 JSON**（导出当前草稿，导入为未保存草稿并做基础校验；无效文件不改草稿）；行为摘要显示流/规则名称，支持向 `behavior.streams` / `behavior.rules` 插入最小通知流或写规则模板（按当前 GATT 自动选特征；只追加不覆盖，可删除本次插入的最后一条）。保存时仍由后端 compile 做完整校验。
 
 在联调台把 **模拟模式** 选为 **通用设备模拟**，选择一台设备后启动监听（勾选 **多设备模式** 可多选设备同时启动）：
@@ -39,7 +39,7 @@ npm start
 - **设备状态** 区域显示运行中设备状态 JSON（如心率手环的 `{"heartRate":72,"battery":86}`）；编辑后点击 **应用状态**，状态按顶层键合并；下一次 stream tick 或动态 `read` 使用新状态。停止监听后运行状态清空，下次启动回到 Profile 初始 `state`。
 - 通用设备行为、可选项与扩展 WS op 见 [DeviceProfile v3](../docs/device-profile-v3.zh-CN.md) 与 [协议](../protocol/README.zh-CN.md#可选扩展操作)。iOS/Android SDK 已映射 pair 自动重试、indication 自动确认、自定义 descriptor、广播扩展字段、connect 写上限与 Android requestMtu；默认关闭可选能力时旧 SDK 仍完全兼容。`appearance` 仅 WS `scan.result` 暴露，真实 SMP/系统配对/bond 广播不模拟。
 
-完整 Profile 示例、ValueSpec、streams/rules 与 JS hooks（受信任 Pack 扩展点）见 [DeviceProfile v3](../docs/device-profile-v3.zh-CN.md)。**Path A 新用户入口**：先看 [用 JSON DeviceProfile 对接自己的 BLE 协议](../docs/custom-protocol-guide.zh-CN.md) 与可导入示例 [examples/custom-device](../examples/custom-device/README.zh-CN.md)（也可 `npm run serve -- --profile examples/custom-device/device-profile.json` 无头启动）。
+ValueSpec、streams、rules 和 hooks 见 [DeviceProfile v3](../docs/device-profile-v3.zh-CN.md)。[自定义设备教程](../examples/custom-device/README.zh-CN.md) 提供可导入的 Profile，也可通过 `npm run serve -- --profile examples/custom-device/device-profile.json` 无头启动。
 
 ## 连接原生 Demo
 

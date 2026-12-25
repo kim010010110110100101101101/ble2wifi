@@ -4,6 +4,26 @@ All notable changes to BLE2WiFi are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses semantic versioning.
 Dates are in UTC+8 (Asia/Shanghai).
 
+## [Unreleased]
+
+### Added
+
+- **M1 release automation** — `workflow_dispatch` accepts a required `tag` input and rebuilds an
+  existing `v*` tag from a clean checkout: `scripts/release-check.mjs --tag` validates the tag and
+  manifest versions, the workflow rebuilds the npm tarball, the desktop archive and an Android
+  archive that preserves the `maven/dev/ble2wifi/...` layout, writes `SHA256SUMS`, verifies the
+  downloaded assets with `scripts/release-assets-verify.mjs`, and creates or refreshes a draft
+  GitHub Release. A rerun replaces an existing draft and refuses to touch a published release.
+- **CI summary and Android smoke diagnostics** — `ci-summary` aggregates the five required CI jobs
+  into one run-summary table and fails unless all are green. The Android emulator job installs
+  simulator dependencies (`npm --prefix simulator ci`) before running the fixtures and uploads an
+  `android-emulator-diagnostics` artifact on failure (driver summary, per-scenario fixture output
+  and logcat, emulator log and adb state). `scripts/android-smoke.mjs` accepts
+  `--diagnostics-dir <dir>`.
+- **Clean-integration verification** — the README testing table maps each CI job to local commands;
+  the Chinese quick start now uses the same commands as the English README, and the release guide
+  documents manual tag reruns, release asset contents and `release-assets-verify.mjs`.
+
 ## [0.1.1] - 2026-12-23
 
 ### Added
@@ -25,9 +45,8 @@ Dates are in UTC+8 (Asia/Shanghai).
   `unknown` usage with integration hints.
 - **Real-device acceptance kit** — `docs/real-device-acceptance.md` defines the target-App/device
   matrix, preflight, steps, evidence and record templates, and `scripts/real-device-preflight.mjs`
-  performs a read-only readiness check. Measured results (2026-12-23) are recorded in
-  `docs/real-device-acceptance-results.md`: iOS device Demo smoke passed on an iPhone 16, while
-  Android-device and external target-App acceptance remain blocked (no such hardware/App available).
+  performs a read-only readiness check. Four Demo smoke runs passed on an iPhone 16 on 2026-12-23.
+  [Acceptance results and scope](protocol/ACCEPTANCE.md#iphone-16-demo)
 - **Release packaging** — `ble2wifi-simulator` can be packed for npm with `npm pack` and exposes
   the `ble2wifi-serve-profile` and `ble2wifi-capture` CLIs; the Electron app keeps `private: true`
   and packages with `npm run package`; Android POMs and the CocoaPod publish full metadata.
@@ -76,8 +95,7 @@ Dates are in UTC+8 (Asia/Shanghai).
 - `simulator/package.json` now publishes only runtime modules, packs, fixtures, schema and the
   CLIs (tests and repo-only verification scripts are excluded).
 - Package, Podspec and Gradle POM metadata link to the public GitHub repository.
-- Documentation indexes updated for `docs/hooks-and-packs.md`, `docs/capture-format.md`,
-  `docs/sdk-coverage.md`, `docs/real-device-acceptance.md` and the open-source readiness plan.
+- Documentation indexes updated for Pack loading, capture format, SDK coverage and physical-device acceptance.
 - Contributor, support and release guides describe English-primary docs, matching `.zh-CN.md`
   updates and the UI i18n rules; documentation links, anchors and release checks follow the new
   bilingual layout (release check now 35 checks without a tag, 36 with `--tag v0.1.1`).

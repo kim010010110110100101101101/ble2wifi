@@ -123,6 +123,9 @@ node scripts/android-smoke.mjs --serial emulator-5554 --skip-build
 # Run only one scenario / keep artifacts for troubleshooting
 node scripts/android-smoke.mjs --avd ble2wifi-review-api35 --create-avd --scenario echo
 node scripts/android-smoke.mjs --avd ble2wifi-review-api35 --create-avd --keep-emulator --keep-avd
+
+# Write the failure diagnostics bundle (summary, fixture output, logcat, adb state)
+node scripts/android-smoke.mjs --serial emulator-5554 --skip-build --diagnostics-dir smoke-diagnostics
 ```
 
 - Script behavior: by default it first runs `./gradlew -p sdk publish` and `./gradlew -p demo assembleDebug` (`--skip-build` skips these and uses the existing APK directly); it creates a temporary AVD from the local `system-images;android-35;default;<abi>` image (`arm64-v8a` on macOS arm64) (**refuses to overwrite an existing AVD**, and deletes only the AVD it created); starts headless with `emulator -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect`, waits for `sys.boot_completed=1` and `pm path android`; installs the APK; starts a fresh temporary WS fixture for each scenario (generic→8765, gatt-status→8766, echo→8765), runs `adb reverse`, `am force-stop`, `logcat -c`, and `am start -W` to trigger the smoke, and polls logcat for the exact PASS summary and check count (41 / 9 / `PASS: BLE echo matched`), failing and printing logcat on `FAIL:`, `FATAL EXCEPTION`, or timeout; at the end (including on exceptions/signals) it always stops fixtures, removes the reverse, shuts down the emulator it started, and deletes the AVD it created (with `--keep-emulator`, the emulator and its AVD are kept).
@@ -140,26 +143,23 @@ Note: this verification runs through the Debug Demo's Hook bytecode rewriting an
 
 ### 4. CI Integration (Already wired into root `.github/workflows/ci.yml`; for verification/adjustment)
 
-```yaml
-# In the existing android job (Linux/ubuntu or macOS runner):
-- name: Android runtime unit tests
-  working-directory: android
-  run: ./gradlew -p sdk :runtime:testReleaseUnitTest --console=plain
-- name: Android API surface audit
-  run: node scripts/android-api-diff.mjs
+### 4. CI integration
 
-# Optional: emulator smoke (the runner must support KVM/HVF; use an arm64-v8a image on macOS arm64 and x86_64 on Linux)
-- uses: reactivecircus/android-emulator-runner@v2
-  with:
-    api-level: 35
-    target: default
-    arch: arm64-v8a
-    profile: pixel_6
-    disable-animations: true
-    script: node scripts/android-smoke.mjs --skip-build   # requires the APK built earlier in the job; or omit --skip-build
-```
+The root `.github/workflows/ci.yml` has two Android jobs:
 
-Root `package.json` already provides the corresponding scripts, so the suggestions from that round are now in effect: `"android:test": "cd android && ./gradlew -p sdk :runtime:testReleaseUnitTest"` (the current root script adds `--no-daemon`), `"android:api-diff": "node scripts/android-api-diff.mjs"`, and `"android:smoke": "node scripts/android-smoke.mjs"`. Also keep the `setCharacteristicNotification` description in `docs/sdk-coverage.md` in sync with the current implementation (the old description was “maps to subscribe (does not write CCCD)”; the current behavior is a local flag plus CCCD-triggered subscribe).
+- `android` builds and publishes the SDK to the local demo Maven repo, assembles the Demo APK,
+  runs `:runtime:testReleaseUnitTest`, runs `node scripts/android-api-diff.mjs`, verifies the
+  bundled legal files and uploads the build artifacts.
+- `android-emulator` installs simulator dependencies (`npm --prefix simulator ci`), builds the
+  APK, starts an API 35 x86_64 emulator with `reactivecircus/android-emulator-runner@v2`, and runs
+  `node scripts/android-smoke.mjs --serial emulator-5554 --skip-build --diagnostics-dir smoke-diagnostics`.
+
+The emulator job uploads `android-emulator-diagnostics` on failure: the driver's `summary.json`,
+per-scenario fixture output and logcat, `emulator-log.txt`, `emulator-status.txt` (adb state) and
+`environment.txt`, plus the workflow's `ci-status.txt`/`ci-logcat.txt` snapshot. This separates a
+dependency/setup failure (for example a fixture's missing `ws` module) from emulator boot or app
+execution. Reproduce a job locally with the commands above; the CI jobs table in
+[README](../README.md#ci-jobs) maps each job to its commands.
 
 ## Host App Integration
 

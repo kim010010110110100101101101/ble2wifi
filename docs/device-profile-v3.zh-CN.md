@@ -6,7 +6,7 @@
 >
 > 通用设备通过“设备库 / 通用设备模拟”使用；旧的 VCI / Thinkcar / ECU / ELM327 项目仍使用 v2 项目配置和“项目指令体模拟”模式，由 Legacy Pack 原生支持，不在本文档的 Profile 格式内。
 >
-> **新用户建议先看** [用 JSON DeviceProfile 对接自己的 BLE 协议](custom-protocol-guide.zh-CN.md)（Path A 5 分钟教程）与可运行示例 [examples/custom-device](../examples/custom-device/README.zh-CN.md)；无头运行：`npm run serve -- --profile examples/custom-device/device-profile.json`。
+> 从 [自定义设备教程与示例](../examples/custom-device/README.zh-CN.md) 开始。无头运行使用 `npm run serve -- --profile examples/custom-device/device-profile.json`。
 
 ## 1. 最小示例：心率手环
 
@@ -257,7 +257,7 @@
 
 ### 3.5 JS hooks（受信任 Pack 扩展点）
 
-Pack 模块可在编译或创建运行时提供 hooks；除代码注册外，现可通过 CLI `--pack` 或 Electron 设备库“导入 Pack”加载本地受信任 Pack（见 [hooks / Pack 加载入口](hooks-and-packs.zh-CN.md)）。设备库不提供在线代码编辑/脚本上传；Pack 会在主进程/CLI 中执行任意 Node 代码，只导入可信文件：
+Pack 模块可在编译或创建运行时提供 hooks；除代码注册外，现可通过 CLI `--pack` 或 Electron 设备库“导入 Pack”加载本地受信任 Pack（见 [hooks / Pack 加载入口](../examples/hooks-pack/README.zh-CN.md)）。设备库不提供在线代码编辑/脚本上传；Pack 会在主进程/CLI 中执行任意 Node 代码，只导入可信文件：
 
 ```js
 createDeviceRuntime(compiled, {
@@ -410,7 +410,7 @@ Generic `connect` 成功结果附带 `{ maxWriteLength, mtu }`（旧字段/旧�
 
 ### 8.9 JSON DeviceProfile 接入（Path A）
 
-- **教程**：[custom-protocol-guide.md](custom-protocol-guide.zh-CN.md)；**可导入示例**：[examples/custom-device/device-profile.json](../examples/custom-device/device-profile.json) + [README](../examples/custom-device/README.zh-CN.md) + `smoke.mjs`（14 checks）。
+- [自定义设备教程](../examples/custom-device/README.zh-CN.md)包含[可导入的 Profile](../examples/custom-device/device-profile.json)和 14 项冒烟检查。
 - **CLI**：`simulator/serve-profile.mjs` 支持 `--profile`（可重复=多设备）、`--host`、`--port`（0=随机）、`--token`、`--check`、`--lang`、`--help`；根 `npm run serve -- ...`、`npm run example:custom-device`。`--check` 只解析/编译校验；非回环 host 未给 token 会自动生成并打印。默认输出英文；`--lang zh-CN` 或 `BLE2WIFI_LANG=zh-CN` 切中文消息，Profile 名称与数据保持英文。
 - **设备库校验**：“校验 JSON”现在调用后端 `bridge.validateDevice(profile)`（`compileDeviceProfile`），返回服务/特征数或完整编译错误；不保存、不改草稿。
 

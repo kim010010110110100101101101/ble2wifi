@@ -1,51 +1,78 @@
 # BLE2WiFi tagged release build.
 #
-# Trigger: push a v* tag (for example v0.1.1). The tag must match the version in
-# simulator/package.json, electron/package.json, ios/sdk/BLE2WiFi.podspec and the
-# Android Gradle modules; scripts/release-check.mjs --tag enforces this.
+# Triggers:
+#   - push of a v* tag (for example v0.1.1)
+#   - manual workflow_dispatch that selects an existing v* tag
+#
+# Both paths check out the selected tag explicitly; scripts/release-check.mjs --tag then
+# validates that the tag points at HEAD and matches the version in simulator/package.json,
+# electron/package.json, ios/sdk/BLE2WiFi.podspec and the Android Gradle modules.
 #
 # IMPORTANT: this workflow does NOT publish to npm, Maven Central or CocoaPods trunk. It
-# builds verified artifacts, uploads Actions artifacts and creates a DRAFT GitHub Release
-# using the workflow GITHUB_TOKEN. Real registry publishing requires separate maintainer
-# credentials / trusted publishing (npm publish, a Maven release repository, pod trunk push)
-# and is intentionally not automated here.
+# builds verified artifacts, uploads Actions artifacts and creates or refreshes a DRAFT
+# GitHub Release using the workflow GITHUB_TOKEN. A rerun replaces an existing DRAFT for
+# the same tag and refuses to touch an already published release. Real registry publishing
+# requires separate maintainer credentials / trusted publishing (npm publish, a Maven
+# release repository, pod trunk push) and is intentionally not automated here.
 name: Release
 
 on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing v* tag to build and verify (for example v0.1.1)'
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref_name }}
+  group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
+
+env:
+  # Selected by a tag push or by the workflow_dispatch tag input.
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
   validate:
     name: Validate release metadata and tag
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout selected tag
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
+          fetch-depth: 0
 
       - name: Set up Node.js 22
         uses: actions/setup-node@v7
         with:
           node-version: '22'
 
-      - name: Check release readiness and tag/version match
-        run: node scripts/release-check.mjs --tag "$GITHUB_REF_NAME"
+      - name: Validate tag, version and release tree
+        run: node scripts/release-check.mjs --tag "$RELEASE_TAG"
+
+      - name: Confirm the checked-out release commit
+        run: |
+          set -euo pipefail
+          echo "selected tag: $RELEASE_TAG"
+          echo "tags at HEAD: $(git tag --points-at HEAD | tr '\n' ' ')"
+          git rev-parse HEAD
 
   simulator:
     name: Simulator npm tarball
     needs: validate
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout selected tag
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
 
       - name: Set up Node.js 22
         uses: actions/setup-node@v7
@@ -82,8 +109,10 @@ jobs:
     needs: validate
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout selected tag
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
 
       - name: Set up Node.js 22
         uses: actions/setup-node@v7
@@ -118,8 +147,14 @@ jobs:
 
       - name: Archive desktop package
         run: |
+          set -euo pipefail
           mkdir -p dist
-          tar -czf "dist/BLE2WiFi-desktop-linux-x64.tar.gz" -C electron/out BLE2WiFi-linux-x64
+          APP_DIR="$(find electron/out -mindepth 1 -maxdepth 1 -type d -name 'BLE2WiFi-*' -print -quit)"
+          test -n "$APP_DIR"
+          ARCHIVE="dist/BLE2WiFi-desktop-linux-x64.tar.gz"
+          tar -czf "$ARCHIVE" -C electron/out "$(basename "$APP_DIR")"
+          tar -tzf "$ARCHIVE" | grep -qE '(^|/)LICENSE$'
+          tar -tzf "$ARCHIVE" | grep -qE '(^|/)THIRD_PARTY_NOTICES\.md$'
 
       - name: Upload desktop package
         uses: actions/upload-artifact@v7
@@ -133,8 +168,10 @@ jobs:
     needs: validate
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout selected tag
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
 
       - name: Set up JDK 17
         uses: actions/setup-java@v6
@@ -161,13 +198,20 @@ jobs:
           mkdir -p dist/android-bundle
           cp -R android/sdk/build/demo-maven dist/android-bundle/maven
           cp android/demo/build/outputs/apk/debug/ble2wifi-android-demo-debug.apk dist/android-bundle/
-          tar -czf "dist/BLE2WiFi-android-${VERSION}.tar.gz" -C dist/android-bundle .
+          ARCHIVE="dist/BLE2WiFi-android-${VERSION}.tar.gz"
+          tar -czf "$ARCHIVE" -C dist/android-bundle .
+          # The archive must keep the Maven repository layout (do not flatten jars/aars).
+          tar -tzf "$ARCHIVE" | grep -q "^./maven/dev/ble2wifi/runtime/${VERSION}/runtime-${VERSION}.aar$"
+          tar -tzf "$ARCHIVE" | grep -q "^./maven/dev/ble2wifi/hook/${VERSION}/hook-${VERSION}.jar$"
+          tar -tzf "$ARCHIVE" | grep -q '^./ble2wifi-android-demo-debug.apk$'
+          test -s "$ARCHIVE"
+          echo "Android archive: $ARCHIVE ($(du -h "$ARCHIVE" | cut -f1))"
 
-      - name: Upload Android artifacts
+      - name: Upload Android archive
         uses: actions/upload-artifact@v7
         with:
-          name: android-artifacts
-          path: dist/
+          name: android-archive
+          path: dist/BLE2WiFi-android-*.tar.gz
           if-no-files-found: error
 
   ios:
@@ -175,8 +219,10 @@ jobs:
     needs: validate
     runs-on: macos-latest
     steps:
-      - name: Checkout
+      - name: Checkout selected tag
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
 
       - name: Set up Node.js 22
         uses: actions/setup-node@v7
@@ -216,10 +262,12 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Checkout
+      - name: Checkout selected tag
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
 
-      - name: Download build artifacts
+      - name: Download release artifacts
         uses: actions/download-artifact@v8
         with:
           path: artifacts
@@ -228,26 +276,36 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release-assets
-          find artifacts -type f \( -name '*.tgz' -o -name '*.tar.gz' -o -name '*.apk' -o -name '*.aar' \
-            -o -name '*.jar' -o -name '*.pom' -o -name '*.module' -o -name '*.log' \) \
-            -exec cp {} release-assets/ \;
-          (cd release-assets && sha256sum * > SHA256SUMS)
+          cp artifacts/simulator-npm/*.tgz release-assets/
+          cp artifacts/desktop-package/*.tar.gz release-assets/
+          cp artifacts/android-archive/*.tar.gz release-assets/
+          # Only the archives are release assets: the Android tar keeps the Maven layout and
+          # the archive sha256 is recorded next to the files it covers.
+          (cd release-assets && sha256sum * > SHA256SUMS && sha256sum -c SHA256SUMS)
           ls -lh release-assets
 
-      # Draft only: a maintainer reviews the notes/artifacts and publishes the GitHub Release.
-      # No npm/Maven/CocoaPods registry login or upload happens in this workflow.
-      - name: Create draft GitHub Release
+      - name: Verify downloaded release assets in a clean directory
+        run: node scripts/release-assets-verify.mjs release-assets
+
+      - name: Create or refresh draft GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "A GitHub Release for $TAG already exists; refusing to overwrite." >&2
-            exit 1
+          if gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft >/tmp/ble2wifi-release-draft 2>/dev/null; then
+            if [ "$(cat /tmp/ble2wifi-release-draft)" != "true" ]; then
+              echo "Published release $RELEASE_TAG already exists; refusing to overwrite it." >&2
+              exit 1
+            fi
+            echo "Refreshing the existing draft for $RELEASE_TAG (workflow rerun)."
+            gh release delete "$RELEASE_TAG" --yes
           fi
-          gh release create "$TAG" release-assets/* \
-            --title "BLE2WiFi $TAG" \
+          gh release create "$RELEASE_TAG" release-assets/* \
+            --title "BLE2WiFi $RELEASE_TAG" \
             --generate-notes \
             --draft \
             --verify-tag
+          {
+            echo
+            echo "Draft GitHub Release for $RELEASE_TAG is ready for maintainer review."
+          } >> "$GITHUB_STEP_SUMMARY"

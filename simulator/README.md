@@ -30,8 +30,8 @@ ble2wifi-capture replay --capture session.json --profile device-profile.json
 `--profile` is repeatable for multiple devices, `--host 0.0.0.0` is supported (a Bearer token is generated when omitted), loopback hosts (`127.0.0.1`, `localhost`, `::1`) need no token, and `--port 0` chooses a free port. Capture replay accepts `--url host:port` without a `ws://` prefix, including hostnames such as `localhost:8765`.
 
 Detailed guides live in the repository:
-[custom protocol guide](https://github.com/kim010010110110100101101101/ble2wifi/blob/main/docs/custom-protocol-guide.md),
-[hooks / Pack guide](https://github.com/kim010010110110100101101101/ble2wifi/blob/main/docs/hooks-and-packs.md),
+[custom protocol guide](https://github.com/kim010010110110100101101101/ble2wifi/blob/main/examples/custom-device/README.md),
+[hooks / Pack guide](https://github.com/kim010010110110100101101101/ble2wifi/blob/main/examples/hooks-pack/README.md),
 [capture format](https://github.com/kim010010110110100101101101/ble2wifi/blob/main/docs/capture-format.md),
 [DeviceProfile v3 reference](https://github.com/kim010010110110100101101101/ble2wifi/blob/main/docs/device-profile-v3.md)
 and the [WS protocol](https://github.com/kim010010110110100101101101/ble2wifi/blob/main/protocol/README.md).

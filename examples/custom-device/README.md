@@ -4,8 +4,7 @@
 
 > **CLI language**: `npm run serve` / `node simulator/serve-profile.mjs` outputs English by default; pass `--lang zh-CN` or set `BLE2WIFI_LANG=zh-CN` for Simplified Chinese. The stored example name `Custom Sensor (JSON Example)` and other data names stay in English.
 
-This is the companion example for [Integrating Your Own BLE Protocol with JSON DeviceProfile](../../docs/custom-protocol-guide.md).
-It is declared entirely in JSON, with no JS/hooks, and demonstrates:
+Use this JSON example as the starting point for your own BLE protocol. It demonstrates the following behaviors.
 
 - 1 custom service `FFE0`, 3 characteristics (read/notify, write, read), and a 2901 descriptor;
 - a periodic telemetry stream after subscription; a write command → state change → immediate notification;
@@ -24,6 +23,8 @@ It is declared entirely in JSON, with no JS/hooks, and demonstrates:
 From the repository root:
 
 ```sh
+npm --prefix simulator ci
+
 # 1) Validate only
 npm run serve -- --check --profile examples/custom-device/device-profile.json
 
@@ -50,7 +51,7 @@ BLE2WIFI_LANG=zh-CN npm run serve -- --check --profile examples/custom-device/de
 
 An unsupported language value fails with exit code 2, for example `Unsupported language: fr (expected en or zh-CN)` for `--lang fr`, or `Invalid BLE2WIFI_LANG value: de (expected en or zh-CN)` for `BLE2WIFI_LANG=de`.
 
-You can also use Electron: `npm --prefix electron ci && npm start` → **Device library** → **Import JSON** → select `device-profile.json` → **Validate JSON** → **Save device** → Workbench → **Generic device simulation** → Start.
+To use Electron, run `npm --prefix electron ci && npm --prefix electron start` from the root. In **Device library**, import `device-profile.json`, validate and save it, then start **Generic device simulation** in the workbench.
 
 ## Protocol Quick Reference
 
@@ -87,4 +88,6 @@ Initial values: temperature=24 (0x18), humidity=55 (0x37), sequence=0. On connec
 4. Validate with `npm run serve -- --check --profile <your-file>`; run with `npm run serve -- --profile <your-file>`.
 5. For full details on fields/expressions/fault injection/MTU, see [DeviceProfile v3](../../docs/device-profile-v3.md).
 
-If your protocol needs CRC/encryption/complex frame state machines, the JSON DSL is not a good fit: see [JS hooks / Pack](../../docs/device-profile-v3.md#35-js-hooks-trusted-pack-extension-point) (currently requires a Node script/custom Pack, not auto-loaded by the Electron Device Library).
+`state` is shared by a device's connections. Use `linkState` for per-connection values. A hex pattern such as `01 ??` matches exactly two bytes, and `01 ?? **` also allows trailing bytes.
+
+Connect your host app with the [iOS SDK](../../ios/README.md) or [Android SDK](../../android/README.md). For custom JavaScript behavior, see the [trusted Pack example](../hooks-pack/README.md).

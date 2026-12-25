@@ -12,5 +12,6 @@ xcuserdata/
 electron/out/
 electron/test-results/
 electron/playwright-report/
+smoke-diagnostics/
 *.tgz
 dist/
