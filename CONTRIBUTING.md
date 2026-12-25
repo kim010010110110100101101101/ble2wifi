@@ -95,6 +95,17 @@ Notes:
 - Keep generated artifacts out of releases: release workflows build artifacts in CI and never
   execute `npm publish` or Maven deployment (there are no registry credentials in the repository).
 
+## Branches and merging
+
+- Create a focused branch from the current upstream `main`. Use a descriptive name such as
+  `feat/capture-preview`, `fix/replay-timeout`, or `docs/profile-examples`.
+- Open a pull request into `main` and link the relevant issue or discussion when available. Use a
+  draft while work or verification is pending. Record the checks and any limits in the PR template.
+- Maintainers merge through GitHub after applicable CI checks pass for the current PR revision,
+  required reviews are complete, and review blockers are resolved. Squash is the default for a
+  focused PR when enabled. Verify the merge before deleting the topic branch. Submit reverts and
+  hotfixes through new pull requests.
+
 ## Pull request checklist
 
 - [ ] Tests added/updated for the change, or a clear explanation why none are needed

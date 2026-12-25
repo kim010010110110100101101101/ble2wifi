@@ -74,11 +74,13 @@ Versions must stay aligned across `package.json`, `simulator/package.json`,
 
 1. Decide the next version (semver). Update all manifests and lockfiles, `CHANGELOG.md`, and
    install snippets in README/docs that name a tag.
-2. Commit all release changes; do not release from a dirty tree.
-3. Create and push the tag only on that commit: `git tag -a vX.Y.Z -m 'BLE2WiFi vX.Y.Z'` then
-   `git push origin main vX.Y.Z`. Never move a published tag; if a tag is stale, bump the version
-   and create a new one.
-4. Run `node scripts/release-check.mjs --tag vX.Y.Z`; it must pass before the tag is pushed.
+2. Submit the changes on a `release/vX.Y.Z` branch and merge the PR following the
+   [contribution workflow](CONTRIBUTING.md#branches-and-merging).
+3. In a clean checkout of the merged release commit on canonical `main`, create the tag with
+   `git tag -a vX.Y.Z -m 'BLE2WiFi vX.Y.Z'` and run `node scripts/release-check.mjs --tag vX.Y.Z`.
+4. After the check passes, push the tag to the canonical repository with `git push origin tag vX.Y.Z`
+   (assuming `origin` is canonical). Treat published tags as immutable and use a new version for
+   corrections.
 5. The tag triggers `.github/workflows/release.yml`; review the draft Release notes, assets and
    `SHA256SUMS` before publishing it.
 
