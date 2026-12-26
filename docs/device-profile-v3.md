@@ -6,7 +6,7 @@
 >
 > Generic devices are used through the "Device library / Generic device simulation"; legacy VCI / Thinkcar / ECU / ELM327 projects still use v2 project configuration and the "Project protocol simulation" mode, supported natively by Legacy Packs, and are outside the Profile format described in this document.
 >
-> **New users are advised to start with** [Integrating Your Own BLE Protocol with JSON DeviceProfile](custom-protocol-guide.md) (the Path A 5-minute tutorial) and the runnable example [examples/custom-device](../examples/custom-device/README.md); headless run: `npm run serve -- --profile examples/custom-device/device-profile.json`.
+> Start with the [custom device tutorial and example](../examples/custom-device/README.md). Run it headless with `npm run serve -- --profile examples/custom-device/device-profile.json`.
 
 ## 1. Minimal Example: Heart Rate Band
 
@@ -257,7 +257,7 @@ Evaluation order of rule `set`: first evaluate all values in JSON key order (rea
 
 ### 3.5 JS hooks (Trusted Pack Extension Point)
 
-Pack modules can provide hooks at compile time or runtime creation; in addition to code registration, local trusted Packs can now be loaded via CLI `--pack` or Electron Device library "Import Pack" (see [hooks / Pack loading entry points](hooks-and-packs.md)). The Device library does not provide online code editing/script upload; Packs execute arbitrary Node code in the main process/CLI, so only import trusted files:
+Pack modules can provide hooks at compile time or runtime creation; in addition to code registration, local trusted Packs can now be loaded via CLI `--pack` or Electron Device library "Import Pack" (see [hooks / Pack loading entry points](../examples/hooks-pack/README.md)). The Device library does not provide online code editing/script upload; Packs execute arbitrary Node code in the main process/CLI, so only import trusted files:
 
 ```js
 createDeviceRuntime(compiled, {
@@ -409,7 +409,7 @@ When disabled by default, `notificationId`/`ackRequired` do not appear, and noti
 
 ### 8.9 JSON DeviceProfile Onboarding (Path A)
 
-- **Tutorial**: [custom-protocol-guide.md](custom-protocol-guide.md); **importable example**: [examples/custom-device/device-profile.json](../examples/custom-device/device-profile.json) + [README](../examples/custom-device/README.md) + `smoke.mjs` (14 checks).
+- The [custom device tutorial](../examples/custom-device/README.md) includes an [importable Profile](../examples/custom-device/device-profile.json) and a smoke test with 14 checks.
 - **CLI**: `simulator/serve-profile.mjs` supports `--profile` (repeatable = multiple devices), `--host`, `--port` (0 = random port), `--token`, `--check`, `--lang`, `--help`; root `npm run serve -- ...`, `npm run example:custom-device`. `--check` only parses/compiles for validation; a non-loopback host without a token auto-generates and prints one. Output is English by default; `--lang zh-CN` or `BLE2WIFI_LANG=zh-CN` selects Chinese messages while Profile names and data stay English.
 - **Device library validation**: "Validate JSON" now calls backend `bridge.validateDevice(profile)` (`compileDeviceProfile`), returning service/characteristic counts or full compile errors; it does not save or modify the draft.
 

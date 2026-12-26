@@ -6,7 +6,7 @@ The phone is a WebSocket client. The Electron main process and the standalone
 simulator serve the same protocol on `/ble`. One socket can carry one active scan
 and multiple GATT links. Electron LAN listeners require `Authorization: Bearer <token>`
 in the WebSocket upgrade; browser-origin requests are not accepted.
-Use text JSON messages (64 KiB max); bytes are standard padded Base64. To run JSON DeviceProfile files headlessly, use `npm run serve -- --profile <file.json>` (`simulator/serve-profile.mjs`, repeatable for multiple devices, `--check` to validate only); see [docs/custom-protocol-guide.md](../docs/custom-protocol-guide.md). UUIDs are
+Use text JSON messages (64 KiB max); bytes are standard padded Base64. To run JSON DeviceProfile files headlessly, use `npm run serve -- --profile <file.json>` (`simulator/serve-profile.mjs`, repeatable for multiple devices, `--check` to validate only); see [custom device tutorial](../examples/custom-device/README.md). UUIDs are
 lowercase canonical 128-bit UUIDs on the wire; Bluetooth SIG short UUIDs expand
 into the Bluetooth base UUID. Addresses are synthetic uppercase MAC strings, not
 radio identities. The fixture advertises service `FFF0` and characteristic `FFF1`.
@@ -176,9 +176,7 @@ Optional capability semantics (all default to current behavior):
   pairing UI and real Android system bond broadcasts (Mock emits BONDING/BONDED via
   a proxy receiver), system HID/ANCS services, real ATT MTU negotiation, actual
   GATT prepare/execute long-write segmentation, Windows/Linux native e2e. See
-  [docs/device-profile-v3.md](../docs/device-profile-v3.md),
-  [docs/generic-completion-plan-round3.md](../docs/generic-completion-plan-round3.md) and
-  [ACCEPTANCE.md](ACCEPTANCE.md).
+  [DeviceProfile v3](../docs/device-profile-v3.md) and [acceptance results](ACCEPTANCE.md).
 
 ## Round 3 protocol addendum (P0–P2, 2026-12-22)
 

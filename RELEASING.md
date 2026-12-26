@@ -38,7 +38,7 @@ npm --prefix electron run test:ui # Playwright + native Electron tests
 npm --prefix simulator run test:ios
 npm run test:tools                # SDK coverage/selfcheck tests
 npm run test:pack                 # pack tarball, install into clean temp project, run both bins/JS API
-npm run android:test              # Android JUnit/Robolectric tests (23 tests; needs JDK 17 + Android SDK 35)
+npm run android:test              # Android JUnit/Robolectric tests (28 tests; needs JDK 17 + Android SDK 35)
 npm run android:api-diff          # diff Hook-remapped classes against android-35 android.jar
 npm run android:smoke -- --avd <new-avd-name> --create-avd  # emulator runtime smoke (41+9+Echo checks)
 npm run check:release             # alias for node scripts/release-check.mjs
@@ -52,10 +52,14 @@ JAVA_HOME=<jdk17> ANDROID_HOME=<android-sdk> ./gradlew --no-daemon -p demo assem
 ```
 
 `npm run android:test` expects `JAVA_HOME`/`ANDROID_HOME` (or a JDK 17 on `PATH` and the default SDK path).
-For CI, `node scripts/android-smoke.mjs --serial emulator-5554 --skip-build` reuses a running emulator
-started by `reactivecircus/android-emulator-runner`; the script drives fixtures, APK install, `adb reverse`,
-logcat PASS assertions and cleanup. Local smoke runs create a temporary AVD only with `--create-avd`, never
-overwrite an existing AVD and delete the one they created.
+For CI, `node scripts/android-smoke.mjs --serial emulator-5554 --skip-build --diagnostics-dir smoke-diagnostics`
+reuses a running emulator started by `reactivecircus/android-emulator-runner` (the job installs
+`simulator` dependencies with `npm --prefix simulator ci` first); the script drives fixtures, APK install,
+`adb reverse`, logcat PASS assertions and cleanup. Local smoke runs create a temporary AVD only with
+`--create-avd`, never overwrite an existing AVD and delete the one they created. On failure the
+`--diagnostics-dir` bundle holds `summary.json`, per-scenario fixture output and logcat, the emulator
+log and `adb` device state; CI uploads it as the `android-emulator-diagnostics` artifact together
+with an adb/logcat/dumpsys snapshot from after the runner step.
 
 `node scripts/release-check.mjs` must pass. With `--tag vX.Y.Z` it now verifies the tag exists,
 points at `HEAD`, matches manifest versions and contains the license/release files; a stale tag
@@ -67,6 +71,13 @@ unzip -Z1 android/sdk/build/demo-maven/dev/ble2wifi/runtime/<version>/runtime-<v
 jar tf    android/sdk/build/demo-maven/dev/ble2wifi/hook/<version>/hook-<version>.jar | grep -E 'META-INF/(LICENSE|NOTICE|THIRD_PARTY_NOTICES.md)$'
 ```
 
+The release job additionally downloads the uploaded archives into a fresh `release-assets/`
+directory, generates `SHA256SUMS`, and runs `node scripts/release-assets-verify.mjs release-assets`
+before creating the draft. The script checks every digest, the npm tarball contents/version, the
+Android archive's Maven tree (`maven/dev/ble2wifi/...`), the desktop archive layout, and performs a
+clean `npm install` of the simulator tarball in a temporary project. You can run the same command
+against assets downloaded from a draft release.
+
 ## 2. Version and tag
 
 Versions must stay aligned across `package.json`, `simulator/package.json`,
@@ -74,13 +85,33 @@ Versions must stay aligned across `package.json`, `simulator/package.json`,
 
 1. Decide the next version (semver). Update all manifests and lockfiles, `CHANGELOG.md`, and
    install snippets in README/docs that name a tag.
-2. Commit all release changes; do not release from a dirty tree.
-3. Create and push the tag only on that commit: `git tag -a vX.Y.Z -m 'BLE2WiFi vX.Y.Z'` then
-   `git push origin main vX.Y.Z`. Never move a published tag; if a tag is stale, bump the version
-   and create a new one.
-4. Run `node scripts/release-check.mjs --tag vX.Y.Z`; it must pass before the tag is pushed.
+2. Submit the changes on a `release/vX.Y.Z` branch and merge the PR following the
+   [contribution workflow](CONTRIBUTING.md#branches-and-merging).
+3. In a clean checkout of the merged release commit on canonical `main`, create the tag with
+   `git tag -a vX.Y.Z -m 'BLE2WiFi vX.Y.Z'` and run `node scripts/release-check.mjs --tag vX.Y.Z`.
+4. After the check passes, push the tag to the canonical repository with `git push origin tag vX.Y.Z`
+   (assuming `origin` is canonical). Treat published tags as immutable and use a new version for
+   corrections.
 5. The tag triggers `.github/workflows/release.yml`; review the draft Release notes, assets and
    `SHA256SUMS` before publishing it.
+
+### Rebuilding or re-running an existing tag
+
+Maintainers can rebuild an existing `vX.Y.Z` tag without deleting it: open **Actions → Release →
+Run workflow**, select the default branch and enter the tag (for example `v0.1.1`) in the `tag`
+input. The workflow checks out that tag explicitly, runs `scripts/release-check.mjs --tag`, rebuilds
+the npm, desktop and Android archives, verifies the downloaded assets and creates or refreshes the
+**draft** release. A rerun replaces an existing draft for the same tag and refuses to touch an
+already published release. The draft assets are:
+
+- `ble2wifi-simulator-<version>.tgz` — npm tarball (pack only; not published);
+- `BLE2WiFi-desktop-linux-x64.tar.gz` — unsigned Linux x64 Electron package;
+- `BLE2WiFi-android-<version>.tar.gz` — `maven/` repository tree (Runtime AAR, Hook plugin/marker
+  and metadata) plus the Debug Demo APK;
+- `SHA256SUMS` — digests of the three archives.
+
+Download the draft assets and run `node scripts/release-assets-verify.mjs <dir>` (or check
+`sha256sum -c SHA256SUMS`) before pressing **Publish release**. Published tags are never moved.
 
 ## 3. Registry publication (manual, credentialed)
 
@@ -115,6 +146,8 @@ load. Keep device identifiers and signatures redacted in the public record.
 ## 5. Post-release verification
 
 - On a clean machine, follow the README quick start from the published tag/tarball.
+- Download the published release assets and check them with
+  `node scripts/release-assets-verify.mjs <dir>` (digests, archive layouts, clean tarball install).
 - `npm install ble2wifi-simulator@X.Y.Z` in a temp dir and run both CLIs.
 - Install the Pod from the tag and SwiftPM from the repository URL; build the Demo.
 - Resolve the Android AAR/plugin from the published Maven repository in a fresh sample app.

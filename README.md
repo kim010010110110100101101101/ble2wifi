@@ -23,7 +23,7 @@ directly.
   once.
 - **Path A: JSON-only onboarding** — validate and launch a device from the CLI, or import the same
   JSON into the desktop device library, without writing code. See the
-  [custom protocol guide](docs/custom-protocol-guide.md).
+  [custom protocol guide](examples/custom-device/README.md).
 - **Desktop workbench** — device library (built-in templates, copy/edit, JSON import/export,
   session-scoped trusted Pack import), manual notifications, state injection, mock rules, request
   history and live traffic in an Electron UI. See the [Electron guide](electron/README.md).
@@ -116,7 +116,7 @@ Installed from npm, the CLI is `ble2wifi-serve-profile`; the package also ships 
 For the language reference (ValueSpec expressions, streams/rules, `linkState`, faults, descriptors,
 MTU and hooks) see [DeviceProfile v3](docs/device-profile-v3.md) and the
 [JSON Schema](simulator/device-profile-v3.schema.json); Pack details are in
-[Hooks and Packs](docs/hooks-and-packs.md). Packs execute local JavaScript with full Node.js
+[Hooks and Packs](examples/hooks-pack/README.md). Packs execute local JavaScript with full Node.js
 privileges: only load files you trust. Protocols needing CRC, encryption or arbitrary state
 machines should use Packs instead of the JSON DSL.
 
@@ -207,12 +207,35 @@ temporary data, and do not touch normal desktop data.
 Android runtime behavior (generic GATT smoke 41 checks, GATT status smoke 9 checks, legacy Echo) is
 exercised by `scripts/android-smoke.mjs` on an Android emulator or device; see
 [android/README.md](android/README.md#generic-gatt). A local API 35 AVD run passed all three
-scenarios; the script and an `android-emulator` CI job are committed, not yet run on GitHub.
+scenarios. The first GitHub CI run passed the Node, UI, Swift and Android build jobs; its
+`android-emulator` job failed because the fixtures could not load `ws` until the job installed
+simulator dependencies. That job now runs `npm --prefix simulator ci` and uploads the
+`android-emulator-diagnostics` artifact when it fails.
 The iOS simulator smoke and real-device steps are covered in [ios/README.md](ios/README.md),
 [protocol/ACCEPTANCE.md](protocol/ACCEPTANCE.md) and the [real-device acceptance guide](docs/real-device-acceptance.md).
 CI runs Node/tooling/package smoke, Playwright/Chromium UI, Swift tests, iOS Simulator Demo builds,
 Android Gradle/JVM/API-audit steps and an Android emulator smoke job; real hardware is not in CI.
-Recorded 2026-12-23: iOS Demo smoke on a physical device passed; Android-device and external target-App acceptance remain blocked — see [results](docs/real-device-acceptance-results.md).
+Recorded 2026-12-23: iOS Demo smoke on a physical device passed; Android-device and external target-App acceptance remain blocked — see [results](protocol/ACCEPTANCE.md#iphone-16-demo).
+
+### CI jobs
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on pushes to `main`, pull requests and
+manual dispatch. Five required jobs cover Node, UI, Swift, Android and the Android emulator;
+`ci-summary` writes their results into one table in the run summary and fails unless all five
+pass. To reproduce a job locally, run the matching commands from the table above:
+
+| Job | Reproduce locally |
+| --- | --- |
+| `node` | `npm --prefix simulator ci && npm --prefix simulator run lint && npm --prefix simulator test`; `npm --prefix electron ci && npm --prefix electron run lint && npm --prefix electron test`; `npm run check`; `npm run test:tools`; `npm run example:custom-device`; `npm run example:hooks-pack`; `npm run test:pack`; `node scripts/release-check.mjs` |
+| `ui` | `npm --prefix simulator ci && npm --prefix electron ci`; `(cd electron && npx playwright install chromium && npm run test:ui)` (prefix with `xvfb-run -a` on Linux without a display) |
+| `swift` | `npm --prefix simulator ci`; `cd ios/sdk && xcrun swift build`; `npm --prefix simulator run test:ios`; `cd ios/demo && pod install`; then build both Demo schemes with `xcodebuild ... -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO` as in the workflow |
+| `android` | `cd android && ./gradlew --no-daemon -p sdk publish && ./gradlew --no-daemon -p demo assembleDebug && ./gradlew --no-daemon -p sdk :runtime:testReleaseUnitTest`; `node scripts/android-api-diff.mjs` |
+| `android-emulator` | `npm --prefix simulator ci`; `node scripts/android-smoke.mjs --serial emulator-5554 --skip-build --diagnostics-dir smoke-diagnostics` on a running API 35 emulator (locally: `npm run android:smoke -- --avd <new-avd> --create-avd`) |
+
+When the Android emulator smoke fails, the `android-emulator-diagnostics` artifact contains the
+driver summary (`summary.json`), per-scenario fixture output and logcat, the emulator log and
+`adb`/device state. The workflow also snapshots `adb devices`, logcat, `getprop` and
+`dumpsys activity` after the emulator runner step.
 
 ## Capability boundaries
 
@@ -234,19 +257,18 @@ Recorded 2026-12-23: iOS Demo smoke on a physical device passed; Android-device 
 ## Documentation
 
 - [README.zh-CN.md](README.zh-CN.md) — complete Chinese README (English is the primary README)
-- [Custom protocol guide](docs/custom-protocol-guide.md) — Path A JSON DeviceProfile tutorial
 - [DeviceProfile v3 reference](docs/device-profile-v3.md) · [JSON Schema](simulator/device-profile-v3.schema.json) — fields, ValueSpec, streams, rules, hooks, faults, MTU
-- [Hooks and Packs](docs/hooks-and-packs.md) — Pack contract, CLI `--pack`, Electron device-library import
+- [Hooks and Packs](examples/hooks-pack/README.md) — Pack contract, CLI `--pack`, Electron device-library import
 - [Capture format and CLI](docs/capture-format.md) — `ble2wifi-capture/v1` import, replay and JS API
 - [WebSocket protocol v1](protocol/README.md) — messages and optional extension operations
 - [Electron workbench](electron/README.md) — device library, modes, mock rules, packaging
 - [iOS SDK and integration](ios/README.md) — CocoaPods, demo, LAN setup, Thinkcar host
 - [Android SDK and integration](android/README.md) — Gradle hook, Demo, generic GATT capability list
 - [SDK coverage matrix](docs/sdk-coverage.md) — supported/unsupported APIs, gaps and self-check rules (`sdk-coverage.json`, `scripts/sdk-selfcheck.mjs`)
-- [Real-device acceptance](docs/real-device-acceptance.md) · [results](docs/real-device-acceptance-results.md) — matrix, steps, evidence, preflight and recorded runs
-- [Custom device example](examples/custom-device/README.md) — ready-to-import temperature sensor
+- [Real-device acceptance](docs/real-device-acceptance.md) — matrix, steps and preflight
+- [Custom device example](examples/custom-device/README.md) — JSON Profile tutorial and ready-to-import sensor
 - [Acceptance record](protocol/ACCEPTANCE.md) — what has been verified and what is still out of scope
-- [Open-source readiness plan](docs/open-source-readiness-plan.md) — release checklist and remaining items
+- [Development plan](docs/development-plan.md) — release milestones, physical-device acceptance and regression work
 - [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md)
 - [Releasing guide](RELEASING.md) (sanitization, tag/version, registry and signing steps) · [Support](SUPPORT.md) · [Code of Conduct](CODE_OF_CONDUCT.md)
 
@@ -255,8 +277,10 @@ Release metadata and CI live in [`.github/workflows`](.github/workflows); run `n
 ## Release status
 
 Source and Git tags are available through this GitHub repository. A clean CocoaPods project
-verified the `0.1.1` Git-tag installation. See [RELEASING.md](RELEASING.md) for packaging,
-registry publication and signing.
+verified the `0.1.1` Git-tag installation. Maintainers can rebuild any existing `v*` tag from
+**Actions → Release → Run workflow** (tag input); the workflow validates the tag, rebuilds and
+verifies every archive, and creates or refreshes a draft release. See
+[RELEASING.md](RELEASING.md) for packaging, registry publication and signing.
 
 ## License
 

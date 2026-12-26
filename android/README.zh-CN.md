@@ -123,6 +123,9 @@ node scripts/android-smoke.mjs --serial emulator-5554 --skip-build
 # 只跑一个场景 / 保留现场排查
 node scripts/android-smoke.mjs --avd ble2wifi-review-api35 --create-avd --scenario echo
 node scripts/android-smoke.mjs --avd ble2wifi-review-api35 --create-avd --keep-emulator --keep-avd
+
+# 写入失败诊断包（摘要、fixture 输出、logcat、adb 状态）
+node scripts/android-smoke.mjs --serial emulator-5554 --skip-build --diagnostics-dir smoke-diagnostics
 ```
 
 - 脚本行为：默认先执行 `./gradlew -p sdk publish` 与 `./gradlew -p demo assembleDebug`（`--skip-build` 可跳过，直接使用现有 APK）；用本地 `system-images;android-35;default;<abi>`（macOS arm64 为 `arm64-v8a`）创建临时 AVD（**拒绝覆盖已有 AVD**，只删除本次自己创建的 AVD）；无窗口启动 `emulator -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect`，等待 `sys.boot_completed=1` 与 `pm path android`；安装 APK；每个场景启动全新的临时 WS fixture（generic→8765、gatt-status→8766、echo→8765），`adb reverse`、`am force-stop`、`logcat -c`、`am start -W` 触发 smoke，并轮询 logcat 匹配精确 PASS 摘要与检查数（41 / 9 / `PASS: BLE echo matched`），命中 `FAIL:`、`FATAL EXCEPTION` 或超时则失败并打印 logcat；结束时（含异常/信号）总是停 fixture、移除 reverse、关闭本次启动的 emulator 并删除本次创建的 AVD（`--keep-emulator` 时保留 emulator 及其 AVD）。
@@ -138,28 +141,14 @@ Android smoke summary (emulator-5554):
 
 说明：该验证经 Debug Demo 的 Hook 字节码改写 + 真实 Android 运行时，覆盖 GenericSmoke(41 checks)、GattStatusSmoke(9 checks) 与旧 Echo；仍属**模拟器**证据而非真机。设备上的 smoke 结果使用最新 Runtime（CCCD 新语义、8 秒单请求超时均包含在内）。冷启动 AVD 上曾偶发 1 次 GenericSmoke 失败：异步 bond 广播的 BONDED 晚于自动配对重试后的 read 回调，原代码在 read 回调里立即断言两条广播；已修改 `GenericSmokeActivity` 在收到两条广播后再继续（不再依赖广播与 read 回调的相对时序），随后 `--create-avd` 与 `--serial` 均稳定 PASS。
 
-### 4. CI 集成（root 已接入 `.github/workflows/ci.yml`；供核对/调整）
+### 4. CI 集成
 
-```yaml
-# 在现有 android job 中（Linux/ubuntu 或 macOS runner）：
-- name: Android runtime unit tests
-  working-directory: android
-  run: ./gradlew -p sdk :runtime:testReleaseUnitTest --console=plain
-- name: Android API surface audit
-  run: node scripts/android-api-diff.mjs
+root `.github/workflows/ci.yml` 有两个 Android job：
 
-# 可选：模拟器 smoke（需要 runner 支持 KVM/HVF；macOS arm64 用 arm64-v8a 镜像，Linux 用 x86_64）
-- uses: reactivecircus/android-emulator-runner@v2
-  with:
-    api-level: 35
-    target: default
-    arch: arm64-v8a
-    profile: pixel_6
-    disable-animations: true
-    script: node scripts/android-smoke.mjs --skip-build   # 需在该 job 之前已构建 APK；或去掉 --skip-build
-```
+- `android` 构建并把 SDK 发布到本地 demo Maven 仓库，组装 Demo APK，运行 `:runtime:testReleaseUnitTest` 与 `node scripts/android-api-diff.mjs`，校验打包的 license 文件并上传构建产物。
+- `android-emulator` 安装 simulator 依赖（`npm --prefix simulator ci`）、构建 APK，通过 `reactivecircus/android-emulator-runner@v2` 启动 API 35 x86_64 模拟器，并运行 `node scripts/android-smoke.mjs --serial emulator-5554 --skip-build --diagnostics-dir smoke-diagnostics`。
 
-建议 root 在根 `package.json` 增加脚本（本轮未改 `package.json`）：`"android:test": "cd android && ./gradlew -p sdk :runtime:testReleaseUnitTest"`、`"android:api-diff": "node scripts/android-api-diff.mjs"`、`"android:smoke": "node scripts/android-smoke.mjs"`。同时请同步 `docs/sdk-coverage.md` 中 `setCharacteristicNotification` 旧描述（原为“映射 subscribe（不写 CCCD）”；现为本地置位 + CCCD 触发 subscribe）。
+模拟器 job 失败时上传 `android-emulator-diagnostics`：包含驱动的 `summary.json`、各场景 fixture 输出与 logcat、`emulator-log.txt`、`emulator-status.txt`（adb 状态）、`environment.txt`，以及 workflow 的 `ci-status.txt` / `ci-logcat.txt` 快照。可据此区分依赖/环境失败（例如 fixture 缺少 `ws` 模块）、模拟器启动失败与 App 执行失败。本地复现命令见上文及 [README 的 CI jobs 表](../README.zh-CN.md#ci-job)。
 
 ## 宿主 App 接入
 

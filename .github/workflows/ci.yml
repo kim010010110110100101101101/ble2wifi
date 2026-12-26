@@ -225,6 +225,13 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: '22'
+          cache: npm
+          cache-dependency-path: simulator/package-lock.json
+
+      # The generic and GATT-status fixtures import simulator runtime modules (and `ws`)
+      # from simulator/node_modules; without this step they exit with ERR_MODULE_NOT_FOUND.
+      - name: Install simulator dependencies
+        run: npm --prefix simulator ci
 
       - name: Set up JDK 17
         uses: actions/setup-java@v6
@@ -261,4 +268,80 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: node scripts/android-smoke.mjs --serial emulator-5554 --skip-build
+          script: node scripts/android-smoke.mjs --serial emulator-5554 --skip-build --diagnostics-dir smoke-diagnostics
+
+      # Runs after both a boot failure (the emulator action never invoked the script) and an
+      # app failure, while the action's post-step still keeps the emulator alive for this step.
+      - name: Collect Android emulator diagnostics
+        if: always()
+        run: |
+          set +e
+          mkdir -p smoke-diagnostics
+          {
+            echo "timestamp: $(date -u +%FT%TZ)"
+            echo "node: $(node --version 2>&1)"
+            echo "npm: $(npm --version 2>&1)"
+            echo "java: $(java -version 2>&1 | head -1)"
+            echo '--- adb devices -l ---'
+            timeout 20s adb devices -l 2>&1
+            echo '--- adb version ---'
+            timeout 20s adb version 2>&1
+            echo '--- sys.boot_completed ---'
+            timeout 20s adb -s emulator-5554 shell getprop sys.boot_completed 2>&1
+            echo '--- init.svc.bootanim ---'
+            timeout 20s adb -s emulator-5554 shell getprop init.svc.bootanim 2>&1
+            echo '--- pm path dev.ble2wifi.demo ---'
+            timeout 20s adb -s emulator-5554 shell pm path dev.ble2wifi.demo 2>&1
+          } > smoke-diagnostics/ci-status.txt
+          timeout 30s adb -s emulator-5554 logcat -d > smoke-diagnostics/ci-logcat.txt 2>&1
+          timeout 30s adb -s emulator-5554 shell dumpsys activity activities > smoke-diagnostics/ci-activities.txt 2>&1
+          timeout 20s adb -s emulator-5554 shell getprop > smoke-diagnostics/ci-getprop.txt 2>&1
+
+      - name: Upload Android emulator diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-emulator-diagnostics
+          path: smoke-diagnostics/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  ci-summary:
+    name: CI results summary
+    if: always()
+    needs: [node, ui, swift, android, android-emulator]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Combine Node, UI, Swift, Android and emulator results
+        env:
+          NODE_RESULT: ${{ needs.node.result }}
+          UI_RESULT: ${{ needs.ui.result }}
+          SWIFT_RESULT: ${{ needs.swift.result }}
+          ANDROID_RESULT: ${{ needs.android.result }}
+          EMULATOR_RESULT: ${{ needs.android-emulator.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          {
+            echo '## BLE2WiFi CI results'
+            echo
+            echo "[Workflow run]($RUN_URL) · commit \`${GITHUB_SHA}\`"
+            echo
+            echo '| Job | Result |'
+            echo '| --- | --- |'
+            echo "| Node 22 - simulator + electron | $NODE_RESULT |"
+            echo "| UI - Playwright Chromium + native Electron | $UI_RESULT |"
+            echo "| Swift SDK - macOS | $SWIFT_RESULT |"
+            echo "| Android SDK + Demo build | $ANDROID_RESULT |"
+            echo "| Android emulator runtime smoke | $EMULATOR_RESULT |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          failed=0
+          for result in "$NODE_RESULT" "$UI_RESULT" "$SWIFT_RESULT" "$ANDROID_RESULT" "$EMULATOR_RESULT"; do
+            [ "$result" = success ] || failed=1
+          done
+          if [ "$failed" -ne 0 ]; then
+            echo 'One or more required CI jobs did not pass; see the table in the job summary.' >&2
+            exit 1
+          fi
+          echo 'All five required CI jobs passed.'

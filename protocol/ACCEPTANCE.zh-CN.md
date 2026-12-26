@@ -2,6 +2,25 @@
 
 > [English](ACCEPTANCE.md) | **简体中文**
 
++## M1 安装与发布验收：2026-12-25
+
+[开发计划](../docs/development-plan.zh-CN.md#m1--安装与发布) 的 M1 修复了 Android 模拟器 CI job，新增统一的 CI 结果汇总，让 Release workflow 可按已有 `v*` 标签重跑，并验证了干净环境下的外部接入。命令见 [README.md](../README.zh-CN.md#运行测试)、[CI job 表](../README.zh-CN.md#ci-job) 与 [RELEASING.md](../RELEASING.md)。
+
+| 验证 | 结果 | 命令 / 证据 |
+| --- | --- | --- |
+| Android 模拟器 smoke | API 35 arm64 AVD：Generic **41 checks**、GattStatus **9 checks**、旧 Echo **PASS**；`--diagnostics-dir` 写出 `summary.json`、逐场景 fixture/logcat、模拟器日志与 adb 状态 | `node scripts/android-smoke.mjs --avd <new-avd> --create-avd --skip-build --diagnostics-dir <dir>` |
+| Node、UI、Swift | 模拟器 **207 / 207**、Electron **89 / 89**、Playwright + native Electron **50 / 50**、Swift **13 / 13** | `npm --prefix simulator test`；`npm --prefix electron test`；`npm --prefix electron run test:ui`；`npm --prefix simulator run test:ios` |
+| Android 构建与审计 | Android JVM **28 / 28**；Hook API 审计 **308 / 308**，0 missing / 0 conflicts | `npm run android:test`；`npm run android:api-diff` |
+| 静态与发布门禁 | `npm run check`：106 个 JS 文件 + ESLint 通过；`node scripts/release-check.mjs`：**36 passed / 0 failed**；`npm run test:pack`：34-file tarball，6 checks | M1 分支本地运行 |
+| 干净 CLI 接入 | 269 个文件的干净源码副本 `npm --prefix simulator ci` 后：profile `--check` 通过，`example:custom-device` **14 checks**，`example:hooks-pack` **6 checks** | 临时干净源码目录 |
+| 干净桌面接入 | 干净源码副本 `npm --prefix electron ci` 后打开 **BLE2WiFi · Workbench** 窗口，加载本地 `index.html`（校验标题与渲染后 body） | Playwright `_electron` 启动，Electron 45.4.1 runtime |
+| CocoaPods Git-tag 安装 | 干净临时 Podfile：`:git => 'file://<repo>', :tag => 'v0.1.1'` → `Installing BLE2WiFi (0.1.1)`、`Pod installation complete!` | 临时 Podfile（CocoaPods 1.16.2） |
+| 独立 Android 宿主 | 全新 Gradle 工程（namespace `com.example.independent`、AGP 8.9.2）从 `android/sdk/build/demo-maven` 解析 `dev.ble2wifi.hook:0.1.1` 与 `dev.ble2wifi:runtime:0.1.1`；`assembleDebug` 成功，`transformDebugClassesWithAsm` 执行，APK 含 `Ldev/ble2wifi/BridgeBle$*` 引用 | 临时独立 Gradle 工程 |
+| 发布资产 | `SHA256SUMS`、npm tarball、Maven 目录结构 Android 归档与 Linux 桌面归档校验；干净 tarball 安装、两个 bin 与 JS API 通过 | `node scripts/release-assets-verify.mjs release-assets` |
+
+**M1 边界**：要求同一提交上五个 job 全绿的 GitHub workflow 重跑、按标签手动触发 `workflow_dispatch` Release，以及由此生成的草稿 release 仍为 **BLOCKED**：本环境没有 GitHub push/workflow 凭据。workflow 变更通过 `scripts/release-check.mjs`（YAML 解析与结构断言）及上面的等价本地运行验证。未执行 `v0.1.2` 版本号提升/打标与任何发布。真机与外部目标 App 验收仍按下方记录为 BLOCKED。
+
+
 ## 后续修复验证：2026-12-23 Round 5（按开源 review 逐条修复）
 
 本轮针对模块缺口完成：模拟器 3 个确认缺陷、iOS/Android 单请求超时隔离、Android 28 项 JVM/Robolectric 测试与 API 表面审计、Android 模拟器 smoke 自动化、许可证/PII/tag 发布门禁、iOS 两个 Demo 的 Simulator CI 构建、社区与发布文档。同日后续补齐英文为主的界面国际化（可切换并持久化简体中文）、英文主文档 + 中文副本以及英文代码注释，随后完成 simulator/Electron/scripts CLI 与 iOS Demo 的运行时国际化（默认英文、可切中文）。可复现命令见 [README.md](../README.zh-CN.md#运行测试) 与 [RELEASING.md](../RELEASING.md)。
@@ -31,7 +50,7 @@
 
 ## 最新验证：2026-12-23 Round 4（开源化收尾）
 
-按 review 清单逐项实现：**hooks/Pack 加载入口（CLI + Electron）→ 通用抓包导入/回放 → SDK 缺口清单与兼容性自检 → 真实目标 App/硬件验收 → LICENSE / CI / 正式包发布 / 英文 README**。计划与边界见 [docs/open-source-readiness-plan.md](../docs/open-source-readiness-plan.zh-CN.md)。
+Round 4 增加了 CLI 和 Electron 的 hooks/Pack 加载、通用抓包导入与回放、SDK 兼容性自检、真机验收流程和发布自动化。[开发计划](../docs/development-plan.zh-CN.md) · [发布手册](../RELEASING.md)
 
 | 测试 | 结果 | 命令 |
 | --- | --- | --- |
@@ -44,10 +63,22 @@
 | 发布就绪检查（元数据、LICENSE、英文 README 链接、pack dry-run 等） | **25 passed / 0 failed** | `npm run release:check` |
 | 示例冒烟 | custom-device **14 checks**；hooks Pack **6 checks**；capture replay **8 步/8 result/1 event** | `npm run example:custom-device`；`npm run example:hooks-pack`；`npm run capture:replay -- ...` |
 | Android 构建（POM 元数据） | `gradlew -p sdk publish`、`gradlew -p demo assembleDebug` 成功；本轮**未重跑** Android 模拟器 smoke（上轮 2026-12-22：41 + 9 + Echo PASS） | 见下 |
-| iOS 真机 Demo 预验证 | **iPhone 16 上 4 次 Demo smoke PASS**（Swift VCI、ObjC VCI、ELM327 20 次/2 会话、VCI ECU 14 次/2 会话）；非真实目标 App | 见 [真机实测记录](../docs/real-device-acceptance-results.zh-CN.md) |
-| 外部真实目标 App / Android 真机 | **BLOCKED / NOT RUN**（无外部宿主 App、无 Android 真机）；不伪造通过 | 见实测记录 |
+| iOS 真机 Demo 预验证 | **4 次 Demo 冒烟通过** | [iPhone 16 Demo](#iphone-16-demo) |
+| 外部真实目标 App / Android 真机 | **BLOCKED / NOT RUN** | [iPhone 16 Demo](#iphone-16-demo) |
 
 Node/Swift/UI 自动测试合计 **324 项通过**（191 + 79 + 41 + 13），0 失败；工具测试 11 项、发布检查 25 项另计。Android 本轮只验证 Gradle 构建/POM；上一轮 API 35 模拟器的 41 checks + GattStatus 9 checks + 旧 Echo 仍是 Android 运行时的最后实测证据。
+
+### iPhone 16 Demo
+
+2026-12-23，Swift 与 Objective-C Demo 在搭载 iOS 27.2.1 的实体 iPhone 16 上运行，通过局域网 WebSocket 和 Bearer Token 连接。结果由 Demo 控制台与模拟器活动日志核对。
+
+| 用例 | 证据 |
+| --- | --- |
+| D-02 · VCI 指令体 | Swift 与 Objective-C 均在写入 69 字节后匹配到 78 字节的通知，写入和通知各分 4 片。 |
+| D-03 · ELM327 | 2 个会话共 20 次收发，覆盖 VIN 读回、重连和故障码保留。 |
+| D-04 · VCI ECU | 2 个会话共 14 次收发，覆盖重试、计数器回绕、读回和重连。 |
+
+两个 Demo 均完成自动签名、真机安装及测试后清理。该轮缺少 Android 实体设备与外部宿主 App。通用 GATT 真机路径、权限恢复、前后台切换和长稳仍待验收。[v0.1.1 标签中的完整实测](https://github.com/kim010010110110100101101101/ble2wifi/blob/v0.1.1/docs/real-device-acceptance-results.zh-CN.md)
 
 ### Round 4 覆盖
 
@@ -57,7 +88,7 @@ Node/Swift/UI 自动测试合计 **324 项通过**（191 + 79 + 41 + 13），0 �
 | 1. hooks/Pack 加载：Electron 设备库导入、只读、会话级、hooks 生效 | `electron/bridge.mjs` `loadExternalPackSource`/`importPackSource`、UI `导入 Pack`；device-bridge +3、actions +1、devices e2e +2（Pack 成功/失败）；`deviceLibrary` source=`pack` |
 | 2. 抓包导入/回放：格式校验、captureToProfile、replay、CLI、示例、UI 导入草稿 | `simulator/capture.mjs`、`capture-cli.mjs`、`capture.test.mjs`（30）；`examples/custom-device/capture.json`（8 步）；UI `导入抓包` + devices e2e +2（成功/失败） |
 | 3. SDK 缺口清单 + 兼容性自检 | `sdk-coverage.json`、`docs/sdk-coverage.md`、`scripts/sdk-selfcheck.mjs`（126 rules）、`sdk-selfcheck.test.mjs`（11）；Demo 试跑 210 supported / 21 localOnly / 0 unsupported / 0 unknown |
-| 4. 真实目标 App/硬件验收 | `docs/real-device-acceptance.md`（37 用例矩阵）、`scripts/real-device-preflight.mjs`、`docs/real-device-acceptance-results.md`；iPhone 16 4 次 Demo smoke PASS；目标 App/Android 真机 BLOCKED |
+| 4. 真实目标 App/硬件验收 | [37 条验收用例](../docs/real-device-acceptance.zh-CN.md)、`scripts/real-device-preflight.mjs` 与 [iPhone 16 Demo 结果](#iphone-16-demo) |
 | 5. 开源发布：Apache-2.0、CI、包元数据、英文 README、本地发布验证 | `LICENSE`/`NOTICE`/`THIRD_PARTY_NOTICES.md`、`README.en.md`、`CONTRIBUTING.md`/`SECURITY.md`/`CHANGELOG.md`、`.github/workflows/{ci,release}.yml`、包/Podspec/Gradle 元数据；`npm pack` 28 files 验证、Electron package、pod spec lint、Gradle POM、release-check 25 PASS |
 
 ### Round 4 边界与未验证
@@ -105,7 +136,7 @@ Node/Swift/UI 自动测试合计 **276 项通过，0 项失败**（151 simulator
 | 可导入示例：FFE0/FFE1/FFE2/FFE3、stream、写规则、linkState、descriptor、广播扩展、MTU | `examples/custom-device/device-profile.json`（`compileProfile` + CLI --check）；`npm run example:custom-device` → **14 checks PASS** |
 | Headless CLI：--check、单设备、多设备、LAN 自动 token | `simulator/serve-profile.test.mjs`（5）；`npm run serve -- --check ...` |
 | 设备库“校验 JSON”走后端完整 compile | `electron/device-bridge.test.mjs` validateDevice 1 项；`electron/e2e/devices.spec.mjs` 第 7 项（语义错误不保存、修复后编译成功） |
-| 新用户教程与文档修正 | `docs/custom-protocol-guide.md`、`examples/custom-device/README.md`、`docs/path-a-json-deviceprofile-plan.md`；修复旧表达式/配对表述与 Android 锚点 |
+| 新用户教程与文档修正 | [自定义设备教程](../examples/custom-device/README.zh-CN.md)，包括表达式、配对表述及 Android 锚点的修正 |
 
 ### Round 3 边界（仍未完成/未验证）
 
@@ -149,7 +180,7 @@ Node/Swift 自动测试合计 **197 项通过，0 项失败**。另有 Android D
 | 设备库持久化/UI（第一轮） | `electron/device-library.test.mjs` 9、`device-bridge.test.mjs` 5、`e2e/devices.spec.mjs` 3 |
 | 可复现时序：可注入手动时钟；stream/规则/队列确定；WS 短周期/事件等待；fixture 心率 120ms | `device-stream.test.mjs`、`device-server.test.mjs`、Generic SDK tests |
 
-默认值验证：未配置 options/descriptor/扩展广播时，`discover`、`scan.result`、通知事件、默认 512 写上限与旧测试预期一致。新 SDK 已映射可选操作；旧 SDK/自定义 WS 客户端忽略附加字段或继续使用原默认行为即可兼容。详见 [DeviceProfile v3](../docs/device-profile-v3.zh-CN.md)、[第二轮计划](../docs/generic-completion-plan.zh-CN.md) 与 [协议](../protocol/README.zh-CN.md#可选扩展操作)。
+默认值验证：未配置 options/descriptor/扩展广播时，`discover`、`scan.result`、通知事件、默认 512 写上限与旧测试预期一致。新 SDK 已映射可选操作；旧 SDK/自定义 WS 客户端忽略附加字段或继续使用原默认行为即可兼容。详见 [DeviceProfile v3](../docs/device-profile-v3.zh-CN.md) 与 [协议](README.zh-CN.md#可选扩展操作)。
 
 ## 历史记录（第一轮通用化与 Legacy 项目模式）
 

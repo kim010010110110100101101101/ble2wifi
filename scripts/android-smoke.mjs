@@ -21,7 +21,7 @@
 // Never pass an existing non-test AVD to --create-avd: the script refuses to overwrite AVDs
 // and only deletes an AVD it created itself in this run.
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -84,6 +84,8 @@ Options:
   --keep-emulator          Leave the emulator running after the run (still removes reverses/fixtures).
   --keep-avd               Keep a script-created AVD after the run (still kills the emulator).
   --verbose                Print full logcat for every scenario.
+  --diagnostics-dir <dir>  Write a failure diagnostics bundle (summary.json, per-scenario
+                           fixture output and logcat, adb/emulator status) into <dir>.
   --help, -h               Show this help.
 
 Environment: ANDROID_HOME (or ANDROID_SDK_ROOT) with platform-tools, emulator, cmdline-tools and
@@ -92,7 +94,7 @@ platforms/android-35; JAVA_HOME (or a JDK 17 java on PATH) for Gradle. macOS fal
 
 function parseArgs(argv) {
   const options = { scenario: 'all', serial: null, avd: null, createAvd: false, systemImage: null, skipBuild: false,
-    timeout: null, keepEmulator: false, keepAvd: false, verbose: false, help: false };
+    timeout: null, keepEmulator: false, keepAvd: false, verbose: false, diagnosticsDir: null, help: false };
   for (let index = 0; index < argv.length; index++) {
     const arg = argv[index];
     const next = () => {
@@ -109,6 +111,7 @@ function parseArgs(argv) {
     else if (arg === '--keep-emulator') options.keepEmulator = true;
     else if (arg === '--keep-avd') options.keepAvd = true;
     else if (arg === '--verbose') options.verbose = true;
+    else if (arg === '--diagnostics-dir') options.diagnosticsDir = resolve(next());
     else if (arg === '--help' || arg === '-h') options.help = true;
     else throw new Error('Unknown option: ' + arg);
   }
@@ -224,8 +227,75 @@ const state = {
   fixture: null, fixtureOutput: '',
   emulatorChild: null, emulatorLog: '', emulatorExit: null, launchedEmulator: false,
   createdAvd: null, reversedPorts: new Set(), keepEmulator: false, keepAvd: false,
-  cleanupPromise: null,
+  cleanupPromise: null, diagnosticsDir: null, results: [], phase: 'startup', fatalError: null,
 };
+
+function adbSnapshot(label, args, timeoutMs = 20000) {
+  if (!state.adb || !state.serial) return '';
+  const result = run(state.adb, ['-s', state.serial, ...args], { allowFailure: true, timeoutMs });
+  return '=== ' + label + ' ===\n' + ((result.stdout || '') + (result.stderr || '')).trim() + '\n\n';
+}
+
+// Collect enough state for a CI failure to be localised without re-running the workflow.
+// The driver writes this bundle itself so both local --create-avd runs and CI --serial runs
+// leave the same evidence (the workflow additionally snapshots adb after the runner action).
+function writeDiagnostics() {
+  const dir = state.diagnosticsDir;
+  if (!dir) return;
+  try {
+    mkdirSync(dir, { recursive: true });
+    const results = state.results;
+    const summary = {
+      generatedAt: new Date().toISOString(), phase: state.phase, fatalError: state.fatalError,
+      serial: state.serial, sdk: state.sdk, diagnosticsDir: dir,
+      platform: process.platform, arch: process.arch, node: process.version,
+      ci: process.env.CI === 'true' || process.env.CI === '1',
+      emulator: { launched: state.launchedEmulator, exit: state.emulatorExit, log: state.emulatorLog ? 'emulator-log.txt' : null },
+      scenarios: results.map((result) => ({
+        id: result.id, pass: result.pass, checks: result.checks ?? null, reason: result.reason ?? null,
+        durationMs: result.durationMs ?? null,
+      })),
+    };
+    writeFileSync(join(dir, 'summary.json'), JSON.stringify(summary, null, 2) + '\n');
+    const lines = [
+      'Android smoke diagnostics',
+      'generated: ' + summary.generatedAt,
+      'phase: ' + summary.phase,
+      'serial: ' + (summary.serial || '(none)'),
+      'sdk: ' + (summary.sdk || '(none)'),
+      'platform: ' + summary.platform + '/' + summary.arch + ' node ' + summary.node,
+      'fatal error: ' + (summary.fatalError || '(none)'),
+      '',
+      'scenarios:',
+      ...(results.length ? results.map((result) =>
+        '  ' + (result.pass ? 'PASS' : 'FAIL') + '  ' + result.id + '  ' +(result.checks ?? '-') + ' checks  ' + (result.reason || '')) : ['  (none recorded)']),
+    ];
+    writeFileSync(join(dir, 'summary.txt'), lines.join('\n') + '\n');
+    for (const result of results) {
+      writeFileSync(join(dir, 'scenario-' + result.id + '.logcat.txt'), result.log || '');
+      writeFileSync(join(dir, 'scenario-' + result.id + '.fixture.txt'), result.fixtureLog || '');
+    }
+    if (state.emulatorLog) writeFileSync(join(dir, 'emulator-log.txt'), state.emulatorLog);
+    let status = '';
+    if (state.adb) {
+      const devices = run(state.adb, ['devices', '-l'], { allowFailure: true, timeoutMs: 15000 });
+      status += '=== adb devices -l ===\n' + ((devices.stdout || '') + (devices.stderr || '')).trim() + '\n\n';
+    }
+    status += adbSnapshot('getprop', ['shell', 'getprop']);
+    status += adbSnapshot('pm path ' + DEMO_PACKAGE, ['shell', 'pm', 'path', DEMO_PACKAGE]);
+    status += adbSnapshot('pidof ' + DEMO_PACKAGE, ['shell', 'pidof', DEMO_PACKAGE]);
+    const activity = adbSnapshot('dumpsys activity activities (tail)', ['shell', 'dumpsys', 'activity', 'activities']);
+    status += activity ? activity.split(/\r?\n/).slice(-80).join('\n') + '\n\n' : '';
+    writeFileSync(join(dir, 'emulator-status.txt'), status);
+    const envLines = ['node=' + process.version, 'platform=' + process.platform + '/' + process.arch,
+      'CI=' + (process.env.CI || ''), 'GITHUB_JOB=' + (process.env.GITHUB_JOB || ''),
+      'ANDROID_HOME=' + (process.env.ANDROID_HOME || ''), 'JAVA_HOME=' + (process.env.JAVA_HOME || '')];
+    writeFileSync(join(dir, 'environment.txt'), envLines.join('\n') + '\n');
+    log('diagnostics written to ' + dir);
+  } catch (error) {
+    console.error('[android-smoke] could not write diagnostics to ' + dir + ': ' + error.message);
+  }
+}
 
 function stopFixture() {
   const fixture = state.fixture;
@@ -425,11 +495,11 @@ function adbOutput(serial, args, timeoutMs = 30000) {
 
 async function startFixture(scenario) {
   await stopFixture();
+  state.fixtureOutput = '';
   const script = join(ROOT, scenario.fixture.script);
   if (!existsSync(script)) throw new Error('Fixture script missing: ' + script);
   // Wait until a previous fixture that used the same port has released it.
   await waitForPort(scenario.port, 3000, false);
-  state.fixtureOutput = '';
   const child = spawn(process.execPath, [script], { cwd: ROOT, env: { ...process.env, PORT: String(scenario.port) }, stdio: ['ignore', 'pipe', 'pipe'] });
   state.fixture = { child, scenario };
   child.stdout.on('data', (chunk) => { state.fixtureOutput += chunk.toString(); });
@@ -521,6 +591,8 @@ async function main() {
   if (options.help) { console.log(USAGE); return; }
   state.keepEmulator = options.keepEmulator;
   state.keepAvd = options.keepAvd;
+  state.diagnosticsDir = options.diagnosticsDir;
+  state.phase = 'sdk';
   state.sdk = findSdk();
   if (!state.sdk) throw new Error('Android SDK with platform-tools and platforms/android-' + API_LEVEL + ' not found. Set ANDROID_HOME (or ANDROID_SDK_ROOT).');
   state.adb = resolveTool(state.sdk, 'platform-tools/adb', 'adb');
@@ -529,16 +601,20 @@ async function main() {
   if (!state.adb) throw new Error('adb not found under ' + state.sdk + '/platform-tools or PATH');
   log('SDK: ' + state.sdk);
 
+  state.phase = 'device';
   await ensureDevice(options);
+  state.phase = 'install';
   log('installing Debug Demo APK on ' + state.serial);
   const install = run(state.adb, ['-s', state.serial, 'install', '-r', APK], { timeoutMs: 180000 });
   if (!/Success/.test(install.stdout + install.stderr)) throw new Error('adb install did not report Success: ' + install.stdout + install.stderr);
 
   const ids = options.scenario === 'all' ? Object.keys(SCENARIOS) : [options.scenario];
-  const results = [];
+  const results = state.results;
   for (const id of ids) {
+    state.phase = 'scenario:' + id;
     log('scenario ' + id + ': starting ' + SCENARIOS[id].title);
     const result = await runScenario(id, options);
+    result.fixtureLog = state.fixtureOutput;
     results.push(result);
     if (options.verbose || !result.pass) console.log(result.log.trim());
     if (result.pass) log('scenario ' + id + ': PASS' + (result.checks !== null ? ' (' + result.checks + ' checks)' : '') + ' in ' + result.durationMs + ' ms');
@@ -551,21 +627,25 @@ async function main() {
     console.log('  ' + (result.pass ? 'PASS' : 'FAIL') + '  ' + result.id.padEnd(12) + (result.checks !== null ? String(result.checks).padStart(3) + ' checks' : '          ') + '  ' + (result.pass ? result.durationMs + ' ms' : result.reason));
   }
   if (failed.length) process.exitCode = 1;
+  state.phase = failed.length ? 'failed' : 'done';
 }
 
 let terminating = false;
 async function terminate(code) {
   if (terminating) return;
   terminating = true;
+  writeDiagnostics();
   try { await cleanup(); } catch (error) { console.error('[android-smoke] cleanup error: ' + error.message); }
   process.exit(code);
 }
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => { void terminate(130); });
 
 main().catch(async (error) => {
+  state.fatalError = error && error.message ? error.message : String(error);
   console.error('[android-smoke] ERROR: ' + error.message);
   process.exitCode = 1;
 }).finally(async () => {
+  writeDiagnostics();
   try { await cleanup(); } catch (error) { console.error('[android-smoke] cleanup error: ' + error.message); process.exitCode = 1; }
   if (state.launchedEmulator && !state.keepEmulator) log('done (emulator stopped)');
 });

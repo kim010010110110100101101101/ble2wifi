@@ -4,8 +4,7 @@
 
 > **输出语言**：`npm run serve` / `node simulator/serve-profile.mjs` 默认输出英文；中文输出需使用 `--lang zh-CN` 或设置 `BLE2WIFI_LANG=zh-CN`。示例存储的数据名（如 `Custom Sensor (JSON Example)`）在两种语言下都保持英文。
 
-这是 [用 JSON DeviceProfile 对接自己的 BLE 协议](../../docs/custom-protocol-guide.zh-CN.md) 的配套示例。
-它只用 JSON 声明，不需要写 JS/hooks，演示：
+可以用这个 JSON 示例作为自定义 BLE 协议的起点。示例包含以下行为。
 
 - 1 个自定义服务 `FFE0`、3 个特征（read/notify、write、read）、2901 descriptor；
 - 订阅后的周期遥测 stream；写入命令 → 修改 state → 立即通知；
@@ -24,6 +23,8 @@
 在仓库根目录：
 
 ```sh
+npm --prefix simulator ci
+
 # 1) 只校验
 npm run serve -- --check --profile examples/custom-device/device-profile.json
 
@@ -57,7 +58,7 @@ BLE2WIFI_LANG=zh-CN npm run serve -- --check --profile examples/custom-device/de
 
 非法语言值以退出码 2 失败，例如 `--lang fr` 报 `Unsupported language: fr (expected en or zh-CN)`，`BLE2WIFI_LANG=de` 报 `Invalid BLE2WIFI_LANG value: de (expected en or zh-CN)`。
 
-也可以在 Electron：`npm --prefix electron ci && npm start` → **设备库** → **导入 JSON** → 选择 `device-profile.json` → **校验 JSON** → **保存设备** → 联调台 → **通用设备模拟** → 启动。
+如需使用 Electron，在仓库根目录执行 `npm --prefix electron ci && npm --prefix electron start`。在**设备库**导入 `device-profile.json`，校验并保存，然后在联调台启动**通用设备模拟**。
 
 ## 协议速查
 
@@ -94,4 +95,6 @@ BLE2WIFI_LANG=zh-CN npm run serve -- --check --profile examples/custom-device/de
 4. `npm run serve -- --check --profile <你的文件>` 校验；`npm run serve -- --profile <你的文件>` 运行。
 5. 字段/表达式/故障注入/MTU 等完整说明见 [DeviceProfile v3](../../docs/device-profile-v3.zh-CN.md)。
 
-如果协议需要 CRC/加密/复杂帧状态机，JSON DSL 不适合：见 [JS hooks / Pack](../../docs/device-profile-v3.zh-CN.md#35-js-hooks受信任-pack-扩展点)（当前需要 Node 脚本/自定义 Pack，不在 Electron 设备库自动加载）。
+`state` 由设备的所有连接共享，使用 `linkState` 存放每条连接的独立值。十六进制模式 `01 ??` 恰好匹配两个字节，`01 ?? **` 还允许尾随字节。
+
+使用 [iOS SDK](../../ios/README.zh-CN.md) 或 [Android SDK](../../android/README.zh-CN.md) 接入宿主 App。需要自定义 JavaScript 行为时，可参考 [受信任的 Pack 示例](../hooks-pack/README.zh-CN.md)。

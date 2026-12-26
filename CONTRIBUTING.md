@@ -37,8 +37,21 @@ Optional suites:
   On Linux without a display, run under `xvfb-run -a`.
 - Swift SDK tests: `npm --prefix simulator run test:ios` (macOS/Xcode, starts temporary simulators).
 - Android: `cd android && ./gradlew -p sdk publish && ./gradlew -p demo assembleDebug`.
-- Release readiness: `npm run release:check` (`node scripts/release-check.mjs`).
+- Release readiness: `npm run release:check` (`node scripts/release-check.mjs`); verify downloaded
+  release archives with `node scripts/release-assets-verify.mjs <assets-dir>`.
 - Tooling tests and hooks/Pack smoke: `npm run test:tools`, `npm run example:hooks-pack`.
+
+### Continuous integration
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on pushes to `main`, pull requests and
+manual dispatch. It has five required jobs — `node`, `ui`, `swift`, `android` and
+`android-emulator` — plus `ci-summary`, which writes one result table to the run summary and fails
+unless all five pass. [The testing table](README.md#testing) lists the local command for every step;
+the `CI jobs` section there maps each job to the commands you can rerun. The Android emulator job
+installs simulator dependencies before driving the fixtures and uploads an
+`android-emulator-diagnostics` artifact on failure (driver summary, fixture output, logcat and
+emulator/adb state). Release workflow reruns for an existing tag are described in
+[RELEASING.md](RELEASING.md#rebuilding-or-re-running-an-existing-tag).
 
 The [English README](README.md) is the primary README and the [Chinese README](README.zh-CN.md)
 is its translation. Longer design and protocol documents under [`docs/`](docs) and [`protocol/`](protocol)
@@ -94,6 +107,17 @@ Notes:
   `scripts/release-check.mjs` together.
 - Keep generated artifacts out of releases: release workflows build artifacts in CI and never
   execute `npm publish` or Maven deployment (there are no registry credentials in the repository).
+
+## Branches and merging
+
+- Create a focused branch from the current upstream `main`. Use a descriptive name such as
+  `feat/capture-preview`, `fix/replay-timeout`, or `docs/profile-examples`.
+- Open a pull request into `main` and link the relevant issue or discussion when available. Use a
+  draft while work or verification is pending. Record the checks and any limits in the PR template.
+- Maintainers merge through GitHub after applicable CI checks pass for the current PR revision,
+  required reviews are complete, and review blockers are resolved. Squash is the default for a
+  focused PR when enabled. Verify the merge before deleting the topic branch. Submit reverts and
+  hotfixes through new pull requests.
 
 ## Pull request checklist
 

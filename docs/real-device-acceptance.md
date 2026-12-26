@@ -4,11 +4,11 @@
 
 > Applies to: BLE2WiFi workspace as of 2026-12-23 (protocol v1 + DeviceProfile v3 + Round 3 + Path A).
 > Companion materials:
-> - Actual test record: [real-device-acceptance-results.md](real-device-acceptance-results.md) (projects, blockers, and evidence summary measured on this machine on 2026-12-23)
+> - Actual test record: [iPhone 16 Demo results](../protocol/ACCEPTANCE.md#iphone-16-demo) (projects, blockers, and evidence summary measured on this machine on 2026-12-23)
 > - Preflight script: [scripts/real-device-preflight.mjs](../scripts/real-device-preflight.mjs)
 > - Automated tests and capability boundaries: [protocol/ACCEPTANCE.md](../protocol/ACCEPTANCE.md)
 > - Platform integration: [iOS SDK and integration Demo](../ios/README.md), [iOS Demo debugging](../ios/demo/README.md), [Android SDK and integration Demo](../android/README.md)
-> - Protocol and device definitions: [WebSocket protocol v1](../protocol/README.md), [DeviceProfile v3](device-profile-v3.md), [JSON DeviceProfile tutorial](custom-protocol-guide.md)
+> - Protocol and device definitions: [WebSocket protocol v1](../protocol/README.md), [DeviceProfile v3](device-profile-v3.md), [JSON DeviceProfile tutorial](../examples/custom-device/README.md)
 
 ## 1. Scope, Terminology, and Acceptance Principles
 
@@ -21,8 +21,6 @@ This manual is for moving BLE2WiFi from “repository automated tests / simulato
 3. Android real-device/emulator integration, Gradle Hook, `adb reverse`, Demo run, and log troubleshooting (§4);
 4. The 37-case acceptance matrix (§5);
 5. Evidence collection commands, pass criteria, record templates, and known boundaries (§6–§9).
-
-**This manual does not claim any result in advance.** The actual execution status, blockers, and evidence summary for the current environment on 2026-12-23 are recorded only in [real-device-acceptance-results.md](real-device-acceptance-results.md).
 
 ### 1.2 Terminology and Evidence Hierarchy
 
@@ -113,8 +111,6 @@ node scripts/real-device-preflight.mjs --target-app --bundle-id com.example.host
 node scripts/real-device-preflight.mjs --lang zh-CN
 ```
 
-> **Output language**: the preflight report (plain text and human-readable JSON text fields) is English by default; pass `--lang zh-CN` or set `BLE2WIFI_LANG=zh-CN` for Simplified Chinese. Statuses, check ids, paths, and counts stay unchanged. Earlier 2026-12-23 measured runs predate this default and are summarized in English in the [measurement record](real-device-acceptance-results.md); the Chinese CLI messages are historical, not a new measurement.
-
 **Parameters and exit codes**
 
 | Parameter | Purpose |
@@ -131,7 +127,7 @@ node scripts/real-device-preflight.mjs --lang zh-CN
 - Exit code `2` indicates invalid arguments; missing tools, no connected device, etc. do not crash the script — they are recorded as `available: false`, `fail/skip`, and it continues.
 - **`--strict` `fail` items**: Node version below 22.12 / npm missing; port occupied; when `target` includes android: adb unavailable, no online Android physical device, Android SDK missing, java missing; when `target` includes ios: non-macOS host, xcodebuild/xcrun missing, 0 valid signing identities, no connected iOS real device; acceptance support files missing.
 - **`warn` only (does not block strict)**: `--target-app` not declared; profile does not match / does not contain the connected device; CocoaPods missing; no available simulator; missing Demo simulator `.app`, Android Debug APK, or `node_modules`.
-- Preflight only answers “does the environment have the conditions to execute”; it is **not acceptance pass**. It does not install apps, does not execute cases, and cannot automatically detect whether an external target app is integrated. For the current measured preflight output, see [real-device-acceptance-results.md](real-device-acceptance-results.md#3-preflight-measurement-summary).
+- Preflight checks whether the environment is ready to execute the acceptance cases. Run the relevant cases with the chosen app and device to record acceptance results.
 - Note: team wildcard profiles (e.g., `TeamID.*`) can match any `--bundle-id`, so an `ok` for `ios-profiles` only means “signing material can be used for this Bundle ID (if the app exists)” — **it does not prove the target app exists, is installed, or is integrated**; a `target-app` `ok` also only means it was declared.
 
 ---
@@ -755,7 +751,7 @@ The boundaries below are consistent with [protocol/ACCEPTANCE.md](../protocol/AC
 7. **Legacy / real hardware**: Echo, VCI command bodies, ELM327, VCI ECU, and Thinkcar examples are all repository synthetic data/example configurations; they are not real vehicle ECUs, real VCI firmware, or user-specified project protocols; Legacy errors remain string `error` and do not send `gattStatus`; Thinkcar auto-integration only verifies explicitly integrated host sub-specs; real-hardware protocol conformance must be checked separately on real devices.
 8. **Multi-device/UI boundaries**: one run can simulate multiple universal devices (device library/multiple `--profile` for `serve-profile`/server `devices`); a single socket can carry multiple GATT links (up to 16 per device); in multi-device mode, the manual notification UI is disabled (the backend routes per link and works); the device library run lock only blocks non-first devices at the backend, not all grayed out; Windows/Linux native e2e is unverified; there is no graphical behavior editor.
 9. **Real target app integration self-check**: the preflight script cannot identify external target apps and cannot verify whether their business code/signing/permission handling is correct; whether the app has native BLE calls bypassing the SDK, precompiled closed-source libraries, or special lifecycle logic must be jointly confirmed with the host developers. Group E and the §2 registration in this manual cannot be omitted.
-10. **Additional limits of the current environment**: no Android physical device, no external real target app; iOS has only completed real-device verification of repository Demos, not target-app real-device verification; see [real-device-acceptance-results.md](real-device-acceptance-results.md) for details. Even if the environment is completed later, this manual requires re-recording per §8; old rounds' results cannot be reused.
+10. **Physical-device evidence** — record the build, device and results for each new acceptance run using §8.
 
 ---
 
@@ -795,9 +791,9 @@ Android-side automated smoke commands are in §4.4 (same commands for real devic
 
 ### 10.3 Related Documents
 
-- [Real-device measurement record (2026-12-23)](real-device-acceptance-results.md)
+- [Real-device measurement record (2026-12-23)](../protocol/ACCEPTANCE.md#iphone-16-demo)
 - [Testing and acceptance (automated tests and boundaries)](../protocol/ACCEPTANCE.md)
 - [iOS SDK and integration Demo](../ios/README.md) / [iOS Demo debugging](../ios/demo/README.md)
 - [Android SDK and integration Demo](../android/README.md)
-- [WebSocket protocol v1](../protocol/README.md) / [DeviceProfile v3](device-profile-v3.md) / [Custom protocol tutorial](custom-protocol-guide.md)
+- [WebSocket protocol v1](../protocol/README.md) / [DeviceProfile v3](device-profile-v3.md) / [Custom protocol tutorial](../examples/custom-device/README.md)
 - [Preflight script](../scripts/real-device-preflight.mjs)

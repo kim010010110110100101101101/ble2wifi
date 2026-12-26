@@ -10,6 +10,7 @@
 - [`smoke.mjs`](smoke.mjs) — 无依赖 WS 冒烟：自动 `serve-profile --pack` + 6 checks。
 
 ```sh
+npm --prefix simulator ci
 npm run serve -- --check --pack examples/hooks-pack/checksum-pack.mjs
 npm run serve -- --pack examples/hooks-pack/checksum-pack.mjs
 node examples/hooks-pack/smoke.mjs
@@ -24,8 +25,12 @@ BLE2WIFI_LANG=zh-CN npm run serve -- --check --pack examples/hooks-pack/checksum
 
 非法语言值以退出码 2 失败，例如 `Unsupported language: fr (expected en or zh-CN)` 或 `Invalid BLE2WIFI_LANG value: de (expected en or zh-CN)`。
 
-Electron：`npm start` → **设备库** → **导入 Pack** → 选择 `checksum-pack.mjs`（单文件，勿使用相对 import）→ 只读出现 `Pack` / `hooks N` 徽标 → **通用设备模拟** 启动。导入仅在本次会话有效。
+如需使用 Electron，在仓库根目录执行 `npm --prefix electron ci && npm --prefix electron start`。在 **设备库 → 导入 Pack** 中选择 `checksum-pack.mjs`，再启动**通用设备模拟**。Pack 仅在本次会话以只读方式显示。
 
 > **安全**：Pack 会在 Node 主进程/CLI 中以你的权限执行任意代码，没有沙箱；只导入可信文件。
 
-完整说明见 [hooks / Pack 加载入口](../../docs/hooks-and-packs.zh-CN.md) 与 [DeviceProfile §3.5](../../docs/device-profile-v3.zh-CN.md#35-js-hooks受信任-pack-扩展点)。
+## Pack 契约
+
+- ESM 模块通过默认导出或名为 `pack` 的导出提供 Pack。`profile` 为必填项，`hooks`、`id`、`name`、`description` 和 `category` 可选。
+- hooks 使用同步函数。运行时在加载时校验 Profile 和 hook 名称，参数与效果见 [DeviceProfile §3.5](../../docs/device-profile-v3.zh-CN.md#35-js-hooks受信任-pack-扩展点)。
+- 可重复使用 `--pack` 并与 `--profile` 一起运行多台设备。CLI 和 `loadPackFile` 以 Pack 文件所在目录解析相对导入，Electron 导入和 `loadPackSource` 接收单文件源码。

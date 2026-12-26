@@ -6,11 +6,11 @@
 
 > 适用版本：BLE2WiFi 工作区 2026-12-23 状态（协议 v1 + DeviceProfile v3 + Round 3 + Path A）。
 > 配套材料：
-> - 实测记录：[real-device-acceptance-results.md](real-device-acceptance-results.zh-CN.md)（2026-12-23 本机环境实测到的项目、阻塞项与证据摘要）
+> - 实测记录：[iPhone 16 Demo 实测](../protocol/ACCEPTANCE.zh-CN.md#iphone-16-demo)（2026-12-23 本机环境实测到的项目、阻塞项与证据摘要）
 > - 预检脚本：[scripts/real-device-preflight.mjs](../scripts/real-device-preflight.mjs)
 > - 自动测试与能力边界：[protocol/ACCEPTANCE.md](../protocol/ACCEPTANCE.zh-CN.md)
 > - 平台接入：[iOS SDK 与集成 Demo](../ios/README.zh-CN.md)、[iOS Demo 联调](../ios/demo/README.zh-CN.md)、[Android SDK 与集成 Demo](../android/README.zh-CN.md)
-> - 协议与设备定义：[WebSocket 协议 v1](../protocol/README.zh-CN.md)、[DeviceProfile v3](device-profile-v3.zh-CN.md)、[JSON DeviceProfile 教程](custom-protocol-guide.zh-CN.md)
+> - 协议与设备定义：[WebSocket 协议 v1](../protocol/README.zh-CN.md)、[DeviceProfile v3](device-profile-v3.zh-CN.md)、[JSON DeviceProfile 教程](../examples/custom-device/README.zh-CN.md)
 
 ## 1. 范围、术语与判定原则
 
@@ -23,8 +23,6 @@
 3. Android 真机/模拟器接入、Gradle Hook、`adb reverse`、Demo 运行与日志排查（§4）；
 4. 37 条验收用例矩阵（§5）；
 5. 证据采集命令、通过标准、记录模板与已知边界（§6–§9）。
-
-**本手册不预先声称任何结果。** 2026-12-23 当前环境的实际执行情况、阻塞原因与证据摘要只写在 [real-device-acceptance-results.md](real-device-acceptance-results.zh-CN.md)。
 
 ### 1.2 术语与证据层级
 
@@ -115,8 +113,6 @@ node scripts/real-device-preflight.mjs --target-app --bundle-id com.example.host
 node scripts/real-device-preflight.mjs --lang zh-CN
 ```
 
-> 2026-12-23 的实测预检发生在英文默认之前，属于历史记录；[实测记录](real-device-acceptance-results.zh-CN.md) 按当时状态概括结果，不代表新的实测。当前 CLI 默认英文，`--lang zh-CN` / `BLE2WIFI_LANG=zh-CN` 可复现中文消息。
-
 **参数与退出码**
 
 | 参数 | 作用 |
@@ -133,7 +129,7 @@ node scripts/real-device-preflight.mjs --lang zh-CN
 - 退出码 `2` 表示参数错误；工具缺失、设备未连接等不会让脚本崩溃，会以 `available: false`、`fail/skip` 记录并继续。
 - **`--strict` 的 `fail` 项**：Node 版本低于 22.12 / 缺 npm；端口被占用；`target` 含 android 时 adb 不可用、无在线 Android 实体设备、Android SDK 缺失、java 缺失；`target` 含 ios 时非 macOS 主机、xcodebuild/xcrun 缺失、有效签名身份为 0、无 connected iOS 真机；验收支撑文件缺失。
 - **只记 `warn`（不阻断 strict）**：未声明 `--target-app`；描述文件不匹配/不含已连接真机；缺 CocoaPods；无可用模拟器；缺 Demo 模拟器 `.app`、Android Debug APK 或 `node_modules`。
-- 预检只回答“环境是否具备执行条件”，**不是验收通过**；它不会安装 App、不会执行用例，也不能自动识别外部目标 App 是否已接入。当前实测的预检输出见 [real-device-acceptance-results.md](real-device-acceptance-results.zh-CN.md#3-预检实测摘要)。
+- 预检用于判断环境是否具备用例执行条件。选定 App 和设备后，按验收用例实测并记录结果。
 - 注意：团队通配描述文件（如 `TeamID.*`）可以匹配任意 `--bundle-id`，因此 `ios-profiles` 的 `ok` 只说明“签名材料可用于该 Bundle ID（若 App 存在）”，**不证明目标 App 存在、已安装或已接入**；`target-app` 的 `ok` 也只表示已声明。
 
 ---
@@ -753,7 +749,7 @@ adb shell screenrecord --time-limit 30 /sdcard/ble-demo.mp4 && adb pull /sdcard/
 7. **Legacy / 真实硬件**：Echo、VCI 指令体、ELM327、VCI ECU、Thinkcar 示例均为仓库合成数据/示例配置；不等于真实车辆 ECU、真实 VCI 固件或用户指定项目协议；Legacy 错误仍为字符串 `error`，不发送 `gattStatus`；Thinkcar 自动接入只验证显式接入的宿主子规格；真实硬件协议一致性需另行在真实设备上对照。
 8. **多设备/UI 边界**：一次运行可模拟多台通用设备（设备库/`serve-profile` 多 `--profile`/server `devices`），单 socket 可多 GATT link（同一设备上限 16）；多设备模式下手动通知 UI 禁用（后端按 link 路由可用）；设备库运行锁对非首台仅后端拦截、未全部置灰；Windows/Linux 原生 e2e 未验证；没有图形化行为编辑器。
 9. **真实目标 App 的接入自检**：预检脚本不能识别外部目标 App、不能验证其业务代码/签名/权限处理是否正确；App 内部是否还有绕过 SDK 的原生 BLE 调用、预编译闭源库或特殊生命周期逻辑，需要宿主开发共同确认。本手册的 E 组与 §2 登记不可省略。
-10. **本轮环境的额外限制**：无 Android 实体设备、无外部真实目标 App；iOS 仅完成仓库 Demo 真机验证，没有目标 App 真机验证；详见 [real-device-acceptance-results.md](real-device-acceptance-results.zh-CN.md)。即使未来补齐环境，本手册也要求按 §8 重新记录，不能沿用旧轮次结果。
+10. **真机验收证据** — 每轮验收按 §8 记录实际使用的构建、设备和结果。
 
 ---
 
@@ -793,9 +789,9 @@ Android 侧自动 smoke 命令见 §4.4（真机/模拟器同命令），结果�
 
 ### 10.3 相关文档
 
-- [真实设备实测记录（2026-12-23）](real-device-acceptance-results.zh-CN.md)
+- [真实设备实测记录（2026-12-23）](../protocol/ACCEPTANCE.zh-CN.md#iphone-16-demo)
 - [测试与验收（自动测试与边界）](../protocol/ACCEPTANCE.zh-CN.md)
 - [iOS SDK 与集成 Demo](../ios/README.zh-CN.md) / [iOS Demo 联调](../ios/demo/README.zh-CN.md)
 - [Android SDK 与集成 Demo](../android/README.zh-CN.md)
-- [WebSocket 协议 v1](../protocol/README.zh-CN.md) / [DeviceProfile v3](device-profile-v3.zh-CN.md) / [自定义协议教程](custom-protocol-guide.zh-CN.md)
+- [WebSocket 协议 v1](../protocol/README.zh-CN.md) / [DeviceProfile v3](device-profile-v3.zh-CN.md) / [自定义协议教程](../examples/custom-device/README.zh-CN.md)
 - [预检脚本](../scripts/real-device-preflight.mjs)

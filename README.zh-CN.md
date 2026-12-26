@@ -22,19 +22,34 @@ Electron 调试台通过 WebSocket 模拟 BLE 外设。iOS / Android App 接入 
 | [`electron/`](electron) | PC 联调台、WS 监听、连接管理、设备库、Mock 管理、请求历史与手动注入 |
 | [`electron/ui/`](electron/ui) | 联调台/设备库/Mock 管理/历史界面 |
 | [`simulator/`](simulator) | 通用 GATT/行为核心、内置设备 Pack、Legacy VCI driver、WS 服务端、`serve-profile.mjs` Profile/Pack CLI、`capture-cli.mjs` 抓包导入/回放与协议测试 |
-| [`examples/`](examples/custom-device/README.zh-CN.md) | 可导入的 JSON DeviceProfile 示例（自定义温湿度传感器）、hooks Pack 示例与抓包示例 |
+| [`examples/`](examples) | [JSON DeviceProfile 教程](examples/custom-device/README.zh-CN.md)（含可导入示例和抓包）及 [hooks Pack 示例](examples/hooks-pack/README.zh-CN.md) |
 | [`scripts/`](scripts) | 静态检查、SDK 兼容性自检、真机预检、发布检查 |
 | [`.github/workflows/`](.github/workflows) | CI（Node/UI/Swift/Android）与 tag 发布工作流 |
 | [`protocol/`](protocol/README.zh-CN.md) | WS 协议 v1 及[可选扩展操作](protocol/README.zh-CN.md#可选扩展操作) |
-| [`docs/`](docs) | [JSON DeviceProfile 教程](docs/custom-protocol-guide.zh-CN.md)、[DeviceProfile v3](docs/device-profile-v3.zh-CN.md)、[hooks / Pack](docs/hooks-and-packs.zh-CN.md)、[抓包格式](docs/capture-format.zh-CN.md)、[SDK 兼容矩阵](docs/sdk-coverage.zh-CN.md)、[真机验收](docs/real-device-acceptance.zh-CN.md)、[开源化清单](docs/open-source-readiness-plan.zh-CN.md)、[验收记录](protocol/ACCEPTANCE.zh-CN.md) |
+| [`docs/`](docs) | [DeviceProfile v3](docs/device-profile-v3.zh-CN.md)、[抓包格式](docs/capture-format.zh-CN.md)、[SDK 兼容矩阵](docs/sdk-coverage.zh-CN.md)、[真机验收](docs/real-device-acceptance.zh-CN.md)与[开发计划](docs/development-plan.zh-CN.md) |
 
-## 快速开始：通用蓝牙设备
+## 快速开始
+
+环境要求：Node.js **22.12+** 与 npm。构建 SDK Demo 另需 Xcode（iOS）或 JDK 17 + Android SDK 35（Android）。
 
 ```sh
-cd electron
-npm ci
-npm start
+git clone https://github.com/kim010010110110100101101101/ble2wifi.git
+cd ble2wifi
+
+# 桌面联调台（将本地 simulator 安装进 electron/node_modules）
+npm --prefix simulator ci
+npm --prefix electron ci
+npm --prefix electron start
+
+# 无界面：校验并启动示例 JSON DeviceProfile
+npm run serve -- --check --profile examples/custom-device/device-profile.json
+npm run serve -- --profile examples/custom-device/device-profile.json
+
+# 该示例的无依赖 WS 冒烟（启动临时 server）
+npm run example:custom-device
 ```
+
+默认端点为 `ws://127.0.0.1:8765/ble`。在工作台打开 **设备库** 编辑或导入设备，再在 **联调台** 选择 **通用设备模拟** 并开始监听。局域网或设备农场场景可传 `--host 0.0.0.0`；CLI 在非回环监听时会生成并打印 Bearer token。
 
 1. 打开左侧 **设备库**：内置“心率手环（标准 GATT）”和“UART Echo（原始字节）”，可复制为自定义设备、导入 JSON、**导入抓包** 生成 GATT 草稿或 **导入 Pack**（受信任 hooks，会话级只读）；**校验 JSON** 会调用后端 `compileProfile` 做完整语义校验并报告服务/特征数，保存时再规范化。格式见 [DeviceProfile v3 与可选能力](docs/device-profile-v3.zh-CN.md)。
 2. 回到 **联调台**，模拟模式选择 **通用设备模拟**，选择刚保存的设备；可勾选“多设备模式”并多选多台设备同时启动（默认 `ws://127.0.0.1:8765/ble`）。设备库支持 Profile JSON 导入/导出与行为模板插入（通知流/写规则）。
@@ -50,7 +65,7 @@ npm start
 
 ## 对接自己的 BLE 协议（JSON DeviceProfile）
 
-不需要写代码的主路径：用 `DeviceProfile v3` JSON 描述你的 service/characteristic、读写、通知、streams/rules、状态与可选能力。完整教程见 **[用 JSON DeviceProfile 对接自己的 BLE 协议](docs/custom-protocol-guide.zh-CN.md)**，可运行示例见 [examples/custom-device](examples/custom-device/README.zh-CN.md)。
+用 `DeviceProfile v3` JSON 描述你的 service/characteristic、读写、通知、streams/rules、状态与可选能力。[自定义设备教程与示例](examples/custom-device/README.zh-CN.md)
 
 ```sh
 # 校验示例 Profile（JSON 解析 + 完整 compileProfile）
@@ -78,7 +93,7 @@ npm run serve -- --pack examples/hooks-pack/checksum-pack.mjs
 npm run example:hooks-pack
 ```
 
-Electron：**设备库 → 导入 Pack → 选择 `.mjs`**。外部 Pack 在设备库只读（带 `Pack`/`hooks N` 徽标），仅本次会话有效、不写 `devices.json`。**安全**：Pack 在 Node 主进程/CLI 中执行任意代码、无沙箱；只导入可信文件。完整契约与边界见 [hooks / Pack 加载入口](docs/hooks-and-packs.zh-CN.md) 与 [示例](examples/hooks-pack/README.zh-CN.md)。
+在 Electron 的 **设备库 → 导入 Pack** 中选择 `.mjs`。外部 Pack 以只读方式显示，仅在本次会话生效。Pack 在 Node 主进程或 CLI 中以当前用户权限执行，只导入可信文件。[Pack 契约与示例](examples/hooks-pack/README.zh-CN.md)
 
 ## 抓包导入 / 回放
 
@@ -96,6 +111,44 @@ npm run capture:replay -- --capture examples/custom-device/capture.json --profil
 
 Electron 设备库还有 **导入抓包** 按钮：选择 `capture.json` 会载入未保存的 GATT 草稿（1 服务/3 特征、含抓包当前值），补充 behavior 后保存。格式、匹配规则与 API 见 [抓包格式](docs/capture-format.zh-CN.md)。
 
+## 连接应用
+
+### iOS（CocoaPods）
+
+在 Debug 配置加入 Pod，再通过 Swift/ObjC 兼容层接入，完整说明与局域网权限见 [iOS 指南](ios/README.zh-CN.md)。
+
+```ruby
+# ios/demo/Podfile
+pod 'BLE2WiFi', :path => '../sdk', :configurations => ['Debug']
+```
+
+Git 标签安装也可用：`pod 'BLE2WiFi', :git => 'https://github.com/kim010010110110100101101101/ble2wifi.git', :tag => 'v0.1.1', :configurations => ['Debug']`（根目录 `BLE2WiFi.podspec` 符号链接；`:podspec => 'ios/sdk/BLE2WiFi.podspec'` 也可）。尚未发布到 CocoaPods trunk。
+
+```swift
+#if BLE2WIFI
+import BLE2WiFi
+#else
+import CoreBluetooth
+#endif
+
+try BLE2WiFiConfiguration.configure(url: URL(string: "ws://127.0.0.1:8765/ble")!)
+```
+
+### Android（Gradle Hook）
+
+把 SDK 发布到 Maven 仓库（`./gradlew -p sdk publish` 会写入仓库内 demo 用 Maven 仓库），再在 Debug variant 应用 hook 插件和 runtime：
+
+```gradle
+plugins { id 'dev.ble2wifi.hook' version '0.1.1' }
+dependencies { debugImplementation 'dev.ble2wifi:runtime:0.1.1' }
+```
+
+在 `gradle.properties` 设置 `ble2wifi.packages=com.example.app.ble`，并在调用 BLE 前于主线程调用 `BridgeBle.configure(url, token, allowInsecure)`。仓库配置、允许的包范围、明文流量与本地网络权限见 [Android 指南](android/README.zh-CN.md)。
+
+### 原生 WebSocket 客户端
+
+通过 `ws://127.0.0.1:8765/ble` 实现 [协议 v1](protocol/README.zh-CN.md)；[examples/custom-device/smoke.mjs](examples/custom-device/smoke.mjs) 是不依赖第三方库的最小客户端。模拟器模拟 BLE Central / GATT Client 侧：scan、connect、discover、read、write、subscribe 与 disconnect。
+
 ## SDK 兼容性自检
 
 [SDK 兼容矩阵](docs/sdk-coverage.zh-CN.md) 与 [sdk-coverage.json](sdk-coverage.json) 列出 iOS/Android 已支持、明确不支持、仅本地 mock 的 API；`sdk-selfcheck` 扫描宿主 App 源码，按清单报告 `supported / unsupported / localOnly / unknown` 并提示 Gradle Hook / Pod 集成：
@@ -109,7 +162,7 @@ npm run test:tools                             # 自检工具测试（11 项）
 ## 真机验收
 
 - 手册与 37 条用例矩阵：[real-device-acceptance.md](docs/real-device-acceptance.zh-CN.md)；预检：`node scripts/real-device-preflight.mjs [--target ios|android|all] [--json]`。
-- 2026-12-23 实测：[real-device-acceptance-results.md](docs/real-device-acceptance-results.zh-CN.md)。在实体 iPhone 16（iOS 27.2.1）上完成 Swift/ObjC Demo 真机签名、安装与 4 次 LAN Demo smoke（VCI、ObjC VCI、ELM327 20 次/2 会话、VCI ECU 14 次/2 会话）全部 PASS，测试后已卸载。
+- 2026-12-23 实测：[iPhone 16 Demo 实测](protocol/ACCEPTANCE.zh-CN.md#iphone-16-demo)。在实体 iPhone 16（iOS 27.2.1）上完成 Swift/ObjC Demo 真机签名、安装与 4 次 LAN Demo smoke（VCI、ObjC VCI、ELM327 20 次/2 会话、VCI ECU 14 次/2 会话）全部 PASS，测试后已卸载。
 - **外部真实目标 App 验收、Android 真机、真机通用可选能力仍为 BLOCKED / NOT RUN**（当前无外部目标 App、无 Android 真机）；Demo 真机预验证不计作真实目标 App 通过，详见实测记录。
 
 ## 旧 VCI / Thinkcar / ECU 使用方式
@@ -142,13 +195,27 @@ npm run android:smoke -- --avd <新AVD名> --create-avd  # 临时 AVD 实跑 41+
 npm run release:check                        # 发布就绪检查（含 tag/许可证/PII/路径/打包校验）
 ```
 
-Android Debug Demo 可在 API 24+ 模拟器/真机验证通用 fixture（41 checks + GattStatus 9 checks）与旧 Echo：见 [Android README](android/README.zh-CN.md#generic-gatt)。2026-12-23 后续修复已在临时 API 35 AVD 上实跑 Generic 41、GattStatus 9、Echo 全 PASS；Android JVM 测试 28 项通过，JVM/Robolectric 与 API 审计已纳入 CI，模拟器 smoke 有独立 CI job（本地无远程，尚未在 GitHub 实跑）。
+Android Debug Demo 可在 API 24+ 模拟器/真机验证通用 fixture（41 checks + GattStatus 9 checks）与旧 Echo：见 [Android README](android/README.zh-CN.md#generic-gatt)。2026-12-23 后续修复已在临时 API 35 AVD 上实跑 Generic 41、GattStatus 9、Echo 全 PASS；Android JVM 测试 28 项通过，JVM/Robolectric 与 API 审计已纳入 CI，模拟器 smoke 有独立 CI job。首轮 GitHub CI 中 Node、UI、Swift 与 Android 构建通过；`android-emulator` job 因测试服务缺少 `ws` 失败，现已在该 job 补上 `npm --prefix simulator ci`，并在失败时上传 `android-emulator-diagnostics`。
 
-结果记录于 2026-12-23（Round 4：hooks/Pack、抓包、SDK 自检、真机验收套件、开源发布工程；Round 5：按 review 修复分片写/CLI/抓包 URL/双端超时、Android 测试与 API 补齐、发布脱敏与打包门禁）；之前 Round 3 与 Path A 记录保留在[验收记录](protocol/ACCEPTANCE.zh-CN.md)。真实目标 App/Android 真机仍未验收，见[实测记录](docs/real-device-acceptance-results.zh-CN.md)。修改 `simulator/` 后重新 `npm --prefix electron ci`（或等效同步 `electron/node_modules/ble2wifi-simulator`），再跑桌面与 UI 测试。测试使用随机本机端口与临时配置文件，不覆盖正常桌面数据。
+### CI job
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) 在 push 到 `main`、pull request 和手动触发时运行。五个必需 job 覆盖 Node、UI、Swift、Android 与 Android 模拟器；`ci-summary` 把结果汇总为运行摘要中的一张表，并在任一未通过时失败。对应的本地复现命令见上表：
+
+| Job | 本地复现 |
+| --- | --- |
+| `node` | `npm --prefix simulator ci && npm --prefix simulator run lint && npm --prefix simulator test`；`npm --prefix electron ci && npm --prefix electron run lint && npm --prefix electron test`；`npm run check`；`npm run test:tools`；`npm run example:custom-device`；`npm run example:hooks-pack`；`npm run test:pack`；`node scripts/release-check.mjs` |
+| `ui` | `npm --prefix simulator ci && npm --prefix electron ci`；`cd electron && npx playwright install chromium && npm run test:ui`（Linux 无显示器时加 `xvfb-run -a`） |
+| `swift` | `npm --prefix simulator ci`；`cd ios/sdk && xcrun swift build`；`npm --prefix simulator run test:ios`；`cd ios/demo && pod install`；再按 workflow 用 `xcodebuild ... -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO` 构建两个 Demo scheme |
+| `android` | `cd android && ./gradlew --no-daemon -p sdk publish && ./gradlew --no-daemon -p demo assembleDebug && ./gradlew --no-daemon -p sdk :runtime:testReleaseUnitTest`；`node scripts/android-api-diff.mjs` |
+| `android-emulator` | `npm --prefix simulator ci`；在已启动的 API 35 模拟器上运行 `node scripts/android-smoke.mjs --serial emulator-5554 --skip-build --diagnostics-dir smoke-diagnostics`（本地：`npm run android:smoke -- --avd <新AVD名> --create-avd`） |
+
+Android 模拟器 smoke 失败时，`android-emulator-diagnostics` artifact 包含驱动摘要 `summary.json`、各场景的 fixture 输出与 logcat、模拟器日志和 `adb`/设备状态；workflow 也会在 emulator runner 步骤之后快照 `adb devices`、logcat、`getprop` 与 `dumpsys activity`。
+
+结果记录于 2026-12-23（Round 4：hooks/Pack、抓包、SDK 自检、真机验收套件、开源发布工程；Round 5：按 review 修复分片写/CLI/抓包 URL/双端超时、Android 测试与 API 补齐、发布脱敏与打包门禁）；之前 Round 3 与 Path A 记录保留在[验收记录](protocol/ACCEPTANCE.zh-CN.md)。真实目标 App/Android 真机仍未验收，见[实测记录](protocol/ACCEPTANCE.zh-CN.md#iphone-16-demo)。修改 `simulator/` 后重新 `npm --prefix electron ci`（或等效同步 `electron/node_modules/ble2wifi-simulator`），再跑桌面与 UI 测试。测试使用随机本机端口与临时配置文件，不覆盖正常桌面数据。
 
 ## 真机与局域网
 
-iPhone 真机通过局域网连接时，在 Electron 选择 Mac 的局域网网卡并启动监听，App 使用界面给出的 WebSocket 地址与 Bearer Token；宿主 Info.plist 需声明本地网络权限，见 [iOS 真机联调](ios/README.zh-CN.md#真机与局域网联调)。Android 模拟器或 USB 调试真机可执行 `adb reverse tcp:8765 tcp:8765` 后使用 `ws://127.0.0.1:8765/ble`。2026-12-23 已在 iPhone 16 上完成 Demo 真机 smoke；外部真实目标 App/Android 真机仍待验证（见 [真机验收记录](docs/real-device-acceptance-results.zh-CN.md)）。
+iPhone 真机通过局域网连接时，在 Electron 选择 Mac 的局域网网卡并启动监听，App 使用界面给出的 WebSocket 地址与 Bearer Token；宿主 Info.plist 需声明本地网络权限，见 [iOS 真机联调](ios/README.zh-CN.md#真机与局域网联调)。Android 模拟器或 USB 调试真机可执行 `adb reverse tcp:8765 tcp:8765` 后使用 `ws://127.0.0.1:8765/ble`。2026-12-23 已在 iPhone 16 上完成 Demo 真机 smoke；外部真实目标 App/Android 真机仍待验证（见 [真机验收记录](protocol/ACCEPTANCE.zh-CN.md#iphone-16-demo)）。
 
 两端 SDK 默认要求 `wss://`；桌面调试服务使用明文 `ws://` 且默认仅监听本机。LAN 模式下 Bearer Token 不提供传输加密，只应在隔离调试网络使用，不要暴露到公网。SDK 模拟的是 BLE Central / GATT Client，不覆盖原生射频、配对/绑定、后台扫描或第三方闭源 App 接管。
 
@@ -156,10 +223,10 @@ iPhone 真机通过局域网连接时，在 Electron 选择 Mac 的局域网网�
 
 - **许可证**：Apache-2.0（[LICENSE](LICENSE)），另有 [NOTICE](NOTICE)、[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 - **英文文档**：[README.md](README.md)；[CONTRIBUTING.md](CONTRIBUTING.md)、[SECURITY.md](SECURITY.md)、[CHANGELOG.md](CHANGELOG.md)。
-- **CI / 发布**：[.github/workflows/ci.yml](.github/workflows/ci.yml)（Node/UI/Swift/Android 构建）、[release.yml](.github/workflows/release.yml)（`v*` tag 触发 draft release 与产物）；本地检查 `npm run release:check`。
+- **CI / 发布**：[.github/workflows/ci.yml](.github/workflows/ci.yml)（Node/UI/Swift/Android 构建与汇总）、[release.yml](.github/workflows/release.yml)（`v*` tag 或手动选择已有标签触发 draft release 与产物）；本地检查 `npm run release:check`。
 - **维护与社区**：[RELEASING.md](RELEASING.md)（发布/脱敏/registry 手册）、[CONTRIBUTING.md](CONTRIBUTING.md)、[SUPPORT.md](SUPPORT.md)、[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)、[SECURITY.md](SECURITY.md)；Issue/PR 模板与 CODEOWNERS 位于 [.github](.github)。
 - **包**：`simulator` 可 `npm pack`（`ble2wifi-serve-profile` / `ble2wifi-capture` bins）；Electron `npm run package` 可打包；Podspec 与 Android Maven POM 已补全元数据；本地产物已实测。
-- **发布状态**：源代码与 Git 标签可从本 GitHub 仓库获取。已在全新的 CocoaPods 项目中验证通过 Git 标签安装 `0.1.1`。打包、发布到包仓库及签名流程见 [RELEASING.md](RELEASING.md)。
+- **发布状态**：源代码与 Git 标签可从本 GitHub 仓库获取。已在全新的 CocoaPods 项目中验证通过 Git 标签安装 `0.1.1`。维护者可在 **Actions → Release → Run workflow** 选择已有 `v*` 标签重跑：校验 tag/版本，重建并验证归档，创建或刷新 draft release。打包、发布到包仓库及签名流程见 [RELEASING.md](RELEASING.md)。
 
 ## 能力边界
 

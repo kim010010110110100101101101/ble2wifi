@@ -68,6 +68,11 @@ function readJson(rel) {
 function git(args) {
   return spawnSync('git', ['-C', root, ...args], { encoding: 'utf8' });
 }
+function workingTreeFiles(patterns) {
+  const listed = git(['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', ...patterns]);
+  assert(listed.status === 0, `git ls-files failed: ${(listed.stderr || '').trim()}`);
+  return listed.stdout.split('\0').filter((rel) => rel && existsSync(join(root, rel)));
+}
 async function check(label, fn) {
   try {
     const detail = await fn();
@@ -108,7 +113,7 @@ await check('release automation files', () => requireFiles('automation', [
   '.github/workflows/ci.yml', '.github/workflows/release.yml',
   'scripts/release-check.mjs', 'scripts/check.mjs', 'scripts/sdk-selfcheck.mjs',
   'scripts/real-device-preflight.mjs', 'scripts/package-smoke.mjs',
-  'scripts/android-api-diff.mjs', 'scripts/android-smoke.mjs',
+  'scripts/android-api-diff.mjs', 'scripts/android-smoke.mjs', 'scripts/release-assets-verify.mjs',
   'electron/e2e/i18n.spec.mjs', 'electron/e2e/language.mjs',
   'electron/e2e/native-language.spec.mjs', 'ios/demo/verify-localization.mjs',
   'scripts/i18n.mjs', 'scripts/i18n-messages.mjs', 'scripts/i18n.test.mjs', 'scripts/test-locale.mjs',
@@ -138,10 +143,9 @@ await check('SDK files (iOS + Android)', () => requireFiles('sdk', [
 ]));
 await check('docs and examples', () => requireFiles('docs', [
   'examples/custom-device/device-profile.json', 'examples/custom-device/capture.json',
-  'examples/hooks-pack/checksum-pack.mjs', 'docs/custom-protocol-guide.md',
-  'docs/device-profile-v3.md', 'docs/hooks-and-packs.md', 'docs/capture-format.md',
-  'docs/sdk-coverage.md', 'docs/real-device-acceptance.md', 'docs/real-device-acceptance-results.md',
-  'docs/open-source-readiness-plan.md', 'sdk-coverage.json', 'protocol/README.md',
+  'examples/hooks-pack/checksum-pack.mjs', 'docs/device-profile-v3.md', 'docs/capture-format.md',
+  'docs/sdk-coverage.md', 'docs/real-device-acceptance.md',
+  'docs/development-plan.md', 'sdk-coverage.json', 'protocol/README.md',
   'protocol/ACCEPTANCE.md', 'ios/README.md', 'android/README.md', 'electron/README.md',
 ]));
 
@@ -207,12 +211,10 @@ await check('distributable artifacts bundle LICENSE / NOTICE / THIRD_PARTY_NOTIC
 // ---------------------------------------------------------------------------
 section('Release hygiene');
 await check('tracked documentation contains no unredacted emails, Apple signing identities or device UDIDs', () => {
-  // Include untracked, non-ignored Markdown so new docs are scanned before they are committed.
-  const listed = git(['ls-files', '--cached', '--others', '--exclude-standard', '--', '*.md']);
-  assert(listed.status === 0, `git ls-files failed: ${(listed.stderr || '').trim()}`);
+  const files = workingTreeFiles(['*.md']);
   const allowedEmails = /(?:github\.com|users\.noreply\.github\.com|example\.(?:test|com|invalid)|\.invalid)$/i;
   const findings = [];
-  for (const rel of listed.stdout.split('\n').filter(Boolean)) {
+  for (const rel of files) {
     const text = read(rel);
     for (const match of text.matchAll(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g)) {
       if (!allowedEmails.test(match[0])) findings.push(`${rel}: email ${match[0]}`);
@@ -228,15 +230,14 @@ await check('tracked documentation contains no unredacted emails, Apple signing 
     }
   }
   assert(findings.length === 0, findings.slice(0, 8).join('; '));
-  return `${listed.stdout.split('\n').filter(Boolean).length} tracked Markdown files scanned`;
+  return `${files.length} Markdown files scanned`;
 });
 await check('repository sources contain no hardcoded local home-directory paths', () => {
   const exts = ['*.mjs', '*.js', '*.cjs', '*.json', '*.gradle', '*.java', '*.kt', '*.swift', '*.m', '*.h',
     '*.yml', '*.yaml', '*.plist', '*.pbxproj', '*.sh', '*.properties', '*.txt', '*.md'];
-  const listed = git(['ls-files', '--cached', '--others', '--exclude-standard', '--', ...exts]);
-  assert(listed.status === 0, `git ls-files failed: ${(listed.stderr || '').trim()}`);
+  const files = workingTreeFiles(exts);
   const findings = [];
-  for (const rel of listed.stdout.split('\n').filter(Boolean)) {
+  for (const rel of files) {
     const text = read(rel);
     for (const match of text.matchAll(/\/Users\/([A-Za-z0-9._-]+)/g)) {
       if (match[1] === 'Shared') continue;
@@ -244,7 +245,7 @@ await check('repository sources contain no hardcoded local home-directory paths'
     }
   }
   assert(findings.length === 0, findings.slice(0, 8).join('; '));
-  return `${listed.stdout.split('\n').filter(Boolean).length} source/doc files scanned`;
+  return `${files.length} source/doc files scanned`;
 });
 
 // ---------------------------------------------------------------------------
@@ -311,10 +312,8 @@ section('Bilingual documentation');
 const bilingualPairs = [
   'README.md',
   'ios/README.md', 'android/README.md', 'electron/README.md', 'ios/demo/README.md',
-  ...['device-profile-v3', 'custom-protocol-guide', 'capture-format', 'hooks-and-packs',
-    'sdk-coverage', 'real-device-acceptance', 'real-device-acceptance-results',
-    'open-source-readiness-plan', 'ble-mock-generalization', 'refactor-plan',
-    'generic-completion-plan-round3', 'generic-completion-plan', 'path-a-json-deviceprofile-plan'].map((name) => 'docs/' + name + '.md'),
+  ...['device-profile-v3', 'capture-format', 'sdk-coverage', 'real-device-acceptance',
+    'development-plan'].map((name) => 'docs/' + name + '.md'),
   ...['README', 'PROJECTS', 'ACCEPTANCE'].map((name) => 'protocol/' + name + '.md'),
   'examples/custom-device/README.md', 'examples/hooks-pack/README.md',
 ];
@@ -337,7 +336,7 @@ await check('every English-primary guide has a zh-CN copy and visible language s
   return `${bilingualPairs.length} English/Chinese pairs with switchers`;
 });
 await check('relative Markdown links resolve across bilingual documentation', () => {
-  const files = git(['ls-files', '--cached', '--others', '--exclude-standard', '--', '*.md']).stdout.split('\n').filter(Boolean);
+  const files = workingTreeFiles(['*.md']);
   const broken = [];
   let checked = 0;
   for (const rel of files) {
@@ -671,8 +670,31 @@ await check('ci.yml covers Node 22, Playwright UI, Swift and Android jobs', () =
     assert(String(doc.jobs.swift['runs-on']).includes('macos'), 'swift job should run on macos-latest');
     assert(String(doc.jobs.android['runs-on']).includes('ubuntu'), 'android job should run on ubuntu-latest');
     assert(String(doc.jobs['android-emulator']['runs-on']).includes('ubuntu'), 'android-emulator job should run on ubuntu-latest');
+    assert(doc.jobs['ci-summary'], 'ci.yml missing job: ci-summary');
+    const summaryNeeds = doc.jobs['ci-summary'].needs || [];
+    for (const job of ['node', 'ui', 'swift', 'android', 'android-emulator']) {
+      assert(summaryNeeds.includes(job), `ci-summary must need ${job}`);
+    }
+    assert(String(doc.jobs['ci-summary'].if || '').includes('always()'), 'ci-summary must run with if: always()');
   }
-  return '5 jobs (node, ui, swift, android, android-emulator)';
+  return '5 jobs (node, ui, swift, android, android-emulator) + ci-summary';
+});
+await check('ci.yml android-emulator installs simulator deps and saves failure diagnostics', () => {
+  const text = read('.github/workflows/ci.yml');
+  assert(text.includes('--diagnostics-dir smoke-diagnostics'), 'android-emulator must pass --diagnostics-dir');
+  assert(text.includes('android-emulator-diagnostics'), 'android-emulator must upload its diagnostics artifact');
+  const doc = workflowDocs['.github/workflows/ci.yml'];
+  if (doc) {
+    const steps = doc.jobs['android-emulator'].steps || [];
+    assert(steps.some((step) => (step.run || '').includes('npm --prefix simulator ci')),
+      'android-emulator must run npm --prefix simulator ci (fixtures import simulator/node_modules)');
+    assert(steps.some((step) => String((step.run || '') + ' ' + (step.with && step.with.script || ''))
+      .includes('--diagnostics-dir smoke-diagnostics')),
+      'android-emulator must pass --diagnostics-dir smoke-diagnostics');
+    assert(steps.some((step) => String(step.uses || '').startsWith('actions/upload-artifact')
+      && /failure\(\)/.test(String(step.if || ''))), 'android-emulator must upload diagnostics on failure');
+  }
+  return 'simulator deps installed + diagnostics on failure';
 });
 await check('release.yml builds on v* tags without registry publishing', () => {
   const text = read('.github/workflows/release.yml');
@@ -681,6 +703,8 @@ await check('release.yml builds on v* tags without registry publishing', () => {
     '-p sdk publish', '-p demo assembleDebug', 'npm run test:ios', 'xcrun swift build',
     'actions/upload-artifact@', 'actions/download-artifact@', 'gh release create',
     '--draft', '--generate-notes', 'SHA256SUMS', 'contents: write',
+    'workflow_dispatch:', 'scripts/release-assets-verify.mjs', 'gh release view',
+    'gh release delete', '--verify-tag', 'inputs.tag || github.ref_name',
   ]) assert(text.includes(marker), `release.yml missing: ${marker}`);
   const active = text.split('\n').filter((line) => !/^\s*#/.test(line)).join('\n');
   const forbidden = [
@@ -697,8 +721,24 @@ await check('release.yml builds on v* tags without registry publishing', () => {
     for (const job of ['validate', 'simulator', 'desktop', 'android', 'ios']) {
       assert(Array.isArray(needs) && needs.includes(job), `release job must need ${job}`);
     }
+    const triggers = doc.on || doc['true'] || {};
+    const dispatch = triggers.workflow_dispatch || {};
+    assert(dispatch.inputs && dispatch.inputs.tag && dispatch.inputs.tag.required === true,
+      'release.yml workflow_dispatch must declare a required tag input');
+    for (const [id, job] of Object.entries(doc.jobs)) {
+      const steps = job.steps || [];
+      for (const step of steps) {
+        if (String(step.uses || '').startsWith('actions/checkout')) {
+          const ref = step.with && step.with.ref;
+          assert(String(ref || '').includes('inputs.tag'), `release.yml job ${id} checkout must select the dispatched tag`);
+        }
+      }
+    }
+    const releaseSteps = doc.jobs.release.steps || [];
+    assert(releaseSteps.some((step) => (step.run || '').includes('scripts/release-assets-verify.mjs')),
+      'release job must verify downloaded release assets');
   }
-  return 'validate + simulator + desktop + android + ios + draft release';
+  return 'validate + simulator + desktop + android + ios + draft release (manual tag reruns)';
 });
 
 // ---------------------------------------------------------------------------

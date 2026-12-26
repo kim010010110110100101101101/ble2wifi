@@ -10,6 +10,7 @@ This demonstrates the **Path B advanced entry point**: when the declarative DSL 
 - [`smoke.mjs`](smoke.mjs) — dependency-free WS smoke test: automatically starts `serve-profile --pack` + 6 checks.
 
 ```sh
+npm --prefix simulator ci
 npm run serve -- --check --pack examples/hooks-pack/checksum-pack.mjs
 npm run serve -- --pack examples/hooks-pack/checksum-pack.mjs
 node examples/hooks-pack/smoke.mjs
@@ -24,8 +25,12 @@ BLE2WIFI_LANG=zh-CN npm run serve -- --check --pack examples/hooks-pack/checksum
 
 An unsupported language value fails with exit code 2, for example `Unsupported language: fr (expected en or zh-CN)` or `Invalid BLE2WIFI_LANG value: de (expected en or zh-CN)`.
 
-Electron: `npm start` → **Device library** → **Import Pack** → select `checksum-pack.mjs` (single file; do not use relative imports) → it appears read-only with a `Pack` / `hooks N` badge → start **Generic device simulation**. The import is valid only for the current session.
+To use Electron, run `npm --prefix electron ci && npm --prefix electron start` from the root. In **Device library → Import Pack**, select `checksum-pack.mjs` and start **Generic device simulation**. The Pack appears read-only for the current session.
 
 > **Security**: Packs execute arbitrary code in the Node main process / CLI with your permissions and have no sandbox; only import files you trust.
 
-For full details, see [hooks / Pack loading entry points](../../docs/hooks-and-packs.md) and [DeviceProfile §3.5](../../docs/device-profile-v3.md#35-js-hooks-trusted-pack-extension-point).
+## Pack contract
+
+- An ESM module exports a Pack as the default export or as a named `pack` export. Supply `profile` and optionally `hooks`, `id`, `name`, `description` and `category`.
+- Hooks are synchronous functions. The runtime validates the hook names and Profile when loading the Pack. See [DeviceProfile §3.5](../../docs/device-profile-v3.md#35-js-hooks-trusted-pack-extension-point) for hook arguments and effects.
+- Repeat `--pack` and mix it with `--profile` to run multiple devices. The CLI and `loadPackFile` resolve relative imports from the Pack file's directory. Electron import and `loadPackSource` accept single-file source.

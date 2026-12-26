@@ -2,6 +2,25 @@
 
 > **English** | [简体中文](ACCEPTANCE.zh-CN.md)
 
++## M1 installation and release verification: 2026-12-25
+
+M1 of the [development plan](../docs/development-plan.md#m1--installation-and-release) fixed the Android emulator CI job, added a single CI result summary, made the release workflow rerunnable from an existing `v*` tag, and verified clean-environment integration. Commands are in [README.md](../README.md#testing), the [CI jobs table](../README.md#ci-jobs) and [RELEASING.md](../RELEASING.md).
+
+| Verification | Result | Command / evidence |
+| --- | --- | --- |
+| Android emulator smoke | API 35 arm64 AVD: Generic **41 checks**, GattStatus **9 checks**, legacy Echo **PASS**; `--diagnostics-dir` wrote `summary.json`, per-scenario fixture/logcat, emulator log and adb state | `node scripts/android-smoke.mjs --avd <new-avd> --create-avd --skip-build --diagnostics-dir <dir>` |
+| Node, UI, Swift | simulator **207 / 207**, Electron **89 / 89**, Playwright+native Electron **50 / 50**, Swift **13 / 13** | `npm --prefix simulator test`; `npm --prefix electron test`; `npm --prefix electron run test:ui`; `npm --prefix simulator run test:ios` |
+| Android build and audit | Android JVM **28 / 28**; Hook API audit **308 / 308**, 0 missing / 0 conflicts | `npm run android:test`; `npm run android:api-diff` |
+| Static and release gates | `npm run check`: 106 JS files + ESLint OK; `node scripts/release-check.mjs`: **36 passed / 0 failed**; `npm run test:pack`: 34-file tarball, 6 checks | local runs on the M1 branch |
+| Clean CLI setup | clean source copy (269 files) after `npm --prefix simulator ci`: profile `--check` passed, `example:custom-device` **14 checks**, `example:hooks-pack` **6 checks** | temporary clean source directory |
+| Clean desktop setup | clean source copy after `npm --prefix electron ci` opened the **BLE2WiFi · Workbench** window from its local `index.html` (title and rendered body checked) | Playwright `_electron` launch with the Electron 45.4.1 runtime |
+| CocoaPods Git-tag install | clean temp Podfile with `:git => 'file://<repo>', :tag => 'v0.1.1'` → `Installing BLE2WiFi (0.1.1)`, `Pod installation complete!` | temporary Podfile (CocoaPods 1.16.2) |
+| Independent Android host | fresh Gradle project (namespace `com.example.independent`, AGP 8.9.2) resolved `dev.ble2wifi.hook:0.1.1` and `dev.ble2wifi:runtime:0.1.1` from `android/sdk/build/demo-maven`; `assembleDebug` succeeded, `transformDebugClassesWithAsm` ran and the APK contains `Ldev/ble2wifi/BridgeBle$*` references | temporary independent Gradle project |
+| Release assets | `SHA256SUMS`, npm tarball, Maven-layout Android archive and Linux desktop archive verified; clean tarball install and both bins/JS API passed | `node scripts/release-assets-verify.mjs release-assets` |
+
+**M1 boundaries**: The GitHub workflow rerun that must show all five jobs green on one commit, the manual `workflow_dispatch` Release run for a tag, and the resulting draft release were **BLOCKED**: this environment had no GitHub push/workflow credentials. Workflow changes were validated by `scripts/release-check.mjs` (YAML parse and structural assertions) and by the local equivalents above. A `v0.1.2` version bump/tag and any publication were not performed. Real-device and external target-App acceptance remain BLOCKED as recorded below.
+
+
 ## Follow-up fix verification: 2026-12-23 Round 5 (item-by-item fixes from the open-source review)
 
 This round addressed module gaps: three confirmed simulator defects, iOS/Android single-request timeout isolation, Android 28 JVM/Robolectric tests and API surface audit, Android emulator smoke automation, license/PII/tag release gates, Simulator CI builds for both iOS Demos, and community/release documentation. Follow-ups on the same day added English-first UI internationalization (with a persisted Simplified Chinese switch), English-primary bilingual documentation and English code comments, then completed runtime internationalization across simulator/Electron/script CLIs and the iOS Demo (English default, Chinese switchable). Reproducible commands are in [README.md](../README.md#testing) and [RELEASING.md](../RELEASING.md).
@@ -31,7 +50,7 @@ This round addressed module gaps: three confirmed simulator defects, iOS/Android
 
 ## Latest verification: 2026-12-23 Round 4 (open-source wrap-up)
 
-Implemented item by item from the review checklist: **hooks/Pack loading entry points (CLI + Electron) → generic capture import/replay → SDK gap list and compatibility self-check → real target App/hardware acceptance → LICENSE / CI / formal package publishing / English README**. For the plan and boundaries, see [docs/open-source-readiness-plan.md](../docs/open-source-readiness-plan.md).
+Round 4 introduced hooks/Pack loading in the CLI and Electron, generic capture import and replay, SDK compatibility self-checks, a physical-device acceptance procedure and release automation. [Development plan](../docs/development-plan.md) · [Release guide](../RELEASING.md)
 
 | Test | Result | Command |
 | --- | --- | --- |
@@ -44,10 +63,22 @@ Implemented item by item from the review checklist: **hooks/Pack loading entry p
 | Release-readiness check (metadata, LICENSE, English README links, pack dry-run, etc.) | **25 passed / 0 failed** | `npm run release:check` |
 | Example smoke | custom-device **14 checks**; hooks Pack **6 checks**; capture replay **8 steps / 8 result / 1 event** | `npm run example:custom-device`; `npm run example:hooks-pack`; `npm run capture:replay -- ...` |
 | Android build (POM metadata) | `gradlew -p sdk publish`, `gradlew -p demo assembleDebug` succeeded; this round **did not re-run** Android emulator smoke (previous round 2026-12-22: 41 + 9 + Echo PASS) | see below |
-| iOS physical-device Demo pre-verification | **4 Demo smoke PASS on iPhone 16** (Swift VCI, ObjC VCI, ELM327 20 exchanges / 2 sessions, VCI ECU 14 exchanges / 2 sessions); not a real target App | see [real-device test record](../docs/real-device-acceptance-results.md) |
-| External real target App / Android physical device | **BLOCKED / NOT RUN** (no external host App, no Android physical device); no faked pass | see the test record |
+| iOS physical-device Demo pre-verification | **4 Demo smoke runs passed** | [iPhone 16 Demo](#iphone-16-demo) |
+| External target App / Android physical device | **BLOCKED / NOT RUN** | [iPhone 16 Demo](#iphone-16-demo) |
 
 Node/Swift/UI automated tests total **324 passed** (191 + 79 + 41 + 13), 0 failed; tool tests 11 and release checks 25 are counted separately. Android this round only verified Gradle builds/POM; the previous round's API 35 emulator 41 checks + GattStatus 9 checks + legacy Echo remain the last measured Android runtime evidence.
+
+### iPhone 16 Demo
+
+On 2026-12-23, the Swift and Objective-C Demos ran on a physical iPhone 16 with iOS 27.2.1 over LAN WebSocket with a Bearer token. Results were checked against the Demo console and simulator activity logs.
+
+| Case | Evidence |
+| --- | --- |
+| D-02 · VCI command body | Swift and Objective-C each matched the 78-byte notification after a 69-byte write. Both messages used four fragments. |
+| D-03 · ELM327 | 20 exchanges across two sessions covered VIN readback, reconnect and DTC retention. |
+| D-04 · VCI ECU | 14 exchanges across two sessions covered retry, counter wraparound, readback and reconnect. |
+
+Automatic signing, installation and cleanup succeeded for both Demos. Android hardware and an external host App were unavailable. Generic GATT on physical devices, permission recovery, foreground/background transitions and stability remain open acceptance cases. [Detailed measurements in the v0.1.1 tag](https://github.com/kim010010110110100101101101/ble2wifi/blob/v0.1.1/docs/real-device-acceptance-results.md)
 
 ### Round 4 coverage
 
@@ -57,7 +88,7 @@ Node/Swift/UI automated tests total **324 passed** (191 + 79 + 41 + 13), 0 faile
 | 1. hooks/Pack loading: Electron device library import, read-only, session-scoped, hooks effective | `electron/bridge.mjs` `loadExternalPackSource`/`importPackSource`, UI `Import Pack`; device-bridge +3, actions +1, devices e2e +2 (Pack success/failure); `deviceLibrary` source=`pack` |
 | 2. Capture import/replay: format validation, captureToProfile, replay, CLI, example, UI import draft | `simulator/capture.mjs`, `capture-cli.mjs`, `capture.test.mjs` (30); `examples/custom-device/capture.json` (8 steps); UI `Import capture` + devices e2e +2 (success/failure) |
 | 3. SDK gap list + compatibility self-check | `sdk-coverage.json`, `docs/sdk-coverage.md`, `scripts/sdk-selfcheck.mjs` (126 rules), `sdk-selfcheck.test.mjs` (11); Demo trial run 210 supported / 21 localOnly / 0 unsupported / 0 unknown |
-| 4. Real target App/hardware acceptance | `docs/real-device-acceptance.md` (37-case matrix), `scripts/real-device-preflight.mjs`, `docs/real-device-acceptance-results.md`; iPhone 16 4 Demo smoke PASS; target App/Android physical device BLOCKED |
+| 4. Real target App/hardware acceptance | [37-case matrix](../docs/real-device-acceptance.md), `scripts/real-device-preflight.mjs` and the [iPhone 16 Demo results](#iphone-16-demo) |
 | 5. Open-source release: Apache-2.0, CI, package metadata, English README, local release verification | `LICENSE`/`NOTICE`/`THIRD_PARTY_NOTICES.md`, `README.en.md`, `CONTRIBUTING.md`/`SECURITY.md`/`CHANGELOG.md`, `.github/workflows/{ci,release}.yml`, package/Podspec/Gradle metadata; `npm pack` 28 files verified, Electron package, pod spec lint, Gradle POM, release-check 25 PASS |
 
 ### Round 4 boundaries and unverified items
@@ -105,7 +136,7 @@ Node/Swift/UI automated tests total **276 passed, 0 failed** (151 simulator + 75
 | Importable example: FFE0/FFE1/FFE2/FFE3, stream, write rules, linkState, descriptor, advertising extensions, MTU | `examples/custom-device/device-profile.json` (`compileProfile` + CLI --check); `npm run example:custom-device` → **14 checks PASS** |
 | Headless CLI: --check, single device, multi-device, LAN auto token | `simulator/serve-profile.test.mjs` (5); `npm run serve -- --check ...` |
 | Device library "Validate JSON" uses full backend compile | `electron/device-bridge.test.mjs` 1 validateDevice test; `electron/e2e/devices.spec.mjs` item 7 (semantic errors are not saved; compiles after fix) |
-| New-user tutorial and doc corrections | `docs/custom-protocol-guide.md`, `examples/custom-device/README.md`, `docs/path-a-json-deviceprofile-plan.md`; fixed old expression/pairing wording and the Android anchor |
+| New-user tutorial and doc corrections | [Custom device tutorial](../examples/custom-device/README.md), including updated expression and pairing wording and the Android anchor |
 
 ### Round 3 boundaries (still incomplete/unverified)
 
@@ -149,7 +180,7 @@ Node/Swift automated tests total **197 passed, 0 failed**. In addition, the Andr
 | Device library persistence/UI (Round 1) | `electron/device-library.test.mjs` 9, `device-bridge.test.mjs` 5, `e2e/devices.spec.mjs` 3 |
 | Reproducible timing: injectable manual clock; stream/rule/queue deterministic; WS short-period/event waiting; fixture heart rate 120ms | `device-stream.test.mjs`, `device-server.test.mjs`, Generic SDK tests |
 
-Default-value verification: when options/descriptor/extended advertising are not configured, `discover`, `scan.result`, notification events, and the default 512 write limit match old test expectations. The new SDKs map the optional operations; old SDKs/custom WS clients can ignore extra fields or keep the original default behavior for compatibility. See [DeviceProfile v3](../docs/device-profile-v3.md), [Round 2 plan](../docs/generic-completion-plan.md), and [protocol](README.md#optional-extension-operations).
+Default-value verification: when options/descriptor/extended advertising are not configured, `discover`, `scan.result`, notification events, and the default 512 write limit match old test expectations. The new SDKs map the optional operations; old SDKs/custom WS clients can ignore extra fields or keep the original default behavior for compatibility. See [DeviceProfile v3](../docs/device-profile-v3.md) and [protocol](README.md#optional-extension-operations).
 
 ## Historical record (Round 1 generalization and Legacy project mode)
 
